@@ -15,12 +15,14 @@ import {
 import { computeVersionKpis } from '../utils/sgeAnalytics';
 import {
   formatLaneCodeAndLabel,
+  formatSgeCodeUnicode,
   formatStatusCodeDisplay,
   formatVariationCode,
   getLaneDisplayName,
   getSwatchForStatus,
   getVariationShortLabel,
   statusCodeToColorGroup,
+  stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
@@ -162,7 +164,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
           <div>
             <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <BarChart3 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <span>SGE-Kennzahlen & Gestapelte Versions-Auswertung (v0.0 – v2.2)</span>
+              <span>SGE-Kennzahlen & Gestapelte Generations-Auswertung (G₁ – G₂)</span>
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               Verteilung der ISEM-Kategorien, Carryover-Quote (CV) und Ungeplant-Quote (UD) je
@@ -239,7 +241,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                 borderTop: `1px solid ${sw.border}`,
                                 color: sw.text,
                               }}
-                              title={`${ver.versionKey} · ${seg.label}: ${val} RSE`}
+                              title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} RSE`}
                               className="flex items-center justify-center overflow-hidden font-mono text-[9px] font-bold"
                             >
                               {val >= 4 ? val : ''}
@@ -253,7 +255,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                       <SgeIndexSpan code={ver.engineeringGenId} />
                     </div>
                     <div className="font-mono text-[9.5px] text-slate-500">
-                      <SgeIndexSpan code={ver.generationId} /> · {ver.versionKey}
+                      <SgeIndexSpan code={ver.generationId} />
                     </div>
                     <div className="mt-0.5 flex flex-col items-center gap-0.5 text-[9px] tabular-nums text-slate-500 dark:text-slate-400">
                       <span>{formatVariationCode('CV', lang)} {Math.round(kpi.carryoverRatio * 100)}%</span>
@@ -282,7 +284,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                 <>
                   <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/50">
                     <div className="text-[10px] font-semibold uppercase text-slate-500">
-                      Aktive RSE ({selectedVersion.versionKey})
+                      Aktive RSE ({formatSgeCodeUnicode(selectedVersion.engineeringGenId)})
                     </div>
                     <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
                       {selKpi.activeCount}
@@ -358,12 +360,13 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                     }`}
                   >
                     <div className="text-[10px] font-semibold text-slate-500">
-                      <SgeIndexSpan code={ver.generationId} /> ·{' '}
+                      <SgeIndexSpan code={ver.generationId} />
+                    </div>
+                    <div className="text-xs font-bold">
                       <SgeIndexSpan code={ver.engineeringGenId} />
                     </div>
-                    <div className="font-mono text-xs font-bold">{ver.versionKey}</div>
                     <div className="truncate text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                      {ver.phaseName.replace(ver.versionKey, '').trim()}
+                      {stripVersionPrefix(ver.phaseName)}
                     </div>
                     {ver.isMilestone && (
                       <div className="mt-1 inline-flex items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950/70 dark:text-amber-200">
@@ -493,7 +496,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                   badge: codeVal,
                                   badgeSwatch: sw,
                                   title: `${row.rseId} · ${row.name}`,
-                                  subtitle: `${ver.phaseName}${ev ? ` (${ev.eventId})` : ''}`,
+                                  subtitle: `${formatSgeCodeUnicode(ver.engineeringGenId)} · ${stripVersionPrefix(ver.phaseName)}${ev ? ` (${ev.eventId})` : ''}`,
                                   description: ev?.stateDescription || master?.functionSummary,
                                   rationale: ev?.rationale || undefined,
                                 });

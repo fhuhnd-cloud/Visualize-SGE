@@ -7,6 +7,7 @@ import {
   ChevronUp,
   FileSpreadsheet,
   RotateCcw,
+  X,
 } from 'lucide-react';
 import { IntegrityReport } from '../types/sge';
 
@@ -17,6 +18,7 @@ interface IntegrityBannerProps {
   isExpanded: boolean;
   onToggleExpand: () => void;
   onReloadDefault: () => void;
+  onDismiss?: () => void;
   onJumpToRse?: (rseId: string) => void;
   rseIdSet: Set<string>;
 }
@@ -28,6 +30,7 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
   isExpanded,
   onToggleExpand,
   onReloadDefault,
+  onDismiss,
   onJumpToRse,
   rseIdSet,
 }) => {
@@ -85,7 +88,7 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {!isBundledDefault && (
             <button
               type="button"
@@ -93,7 +96,7 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
               className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
             >
               <RotateCcw className="h-3 w-3" />
-              <span>Standard-v14 laden</span>
+              <span>Standard laden</span>
             </button>
           )}
           <button
@@ -114,6 +117,17 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
               <ChevronDown className="h-3.5 w-3.5" />
             )}
           </button>
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              title="Datenbank-Zeile schließen"
+              aria-label="Datenbank-Zeile schließen"
+              className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 

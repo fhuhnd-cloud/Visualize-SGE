@@ -25,7 +25,9 @@ import {
   DEFAULT_SGE_PALETTE,
   SGE_LEGEND_ITEMS,
   VARIATION_MARKER_COLORS,
+  formatSgeCodeUnicode,
   formatVariationCode,
+  stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
@@ -92,17 +94,17 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
   return (
     <div className="z-20 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       {/* Row 1: Interactive Version Slider & Clickable Milestone Pills */}
-      <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-2.5 dark:border-slate-800/80 dark:bg-slate-950/50">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-1.5 dark:border-slate-800/80 dark:bg-slate-950/50">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Left: Prev/Slider/Next + Current Version Title */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 disabled={selectedVersionIndex <= 0}
                 onClick={() => onSelectVersionIndex(Math.max(0, selectedVersionIndex - 1))}
                 aria-label="Vorherige System-Version"
-                title="Vorherige Version (←)"
+                title="Vorherige Generation (←)"
                 className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -114,7 +116,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                   onSelectVersionIndex(Math.min(versions.length - 1, selectedVersionIndex + 1))
                 }
                 aria-label="Nächste System-Version"
-                title="Nächste Version (→)"
+                title="Nächste Generation (→)"
                 className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -122,9 +124,9 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
             </div>
 
             {/* Interactive Range Slider */}
-            <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 dark:border-slate-700 dark:bg-slate-900">
               <span className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                {versions[0]?.versionKey ?? 'v0.0'}
+                {formatSgeCodeUnicode(versions[0]?.engineeringGenId ?? 'G_1')}
               </span>
               <input
                 type="range"
@@ -133,11 +135,11 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                 step={1}
                 value={selectedVersionIndex}
                 onChange={(e) => onSelectVersionIndex(Number(e.target.value))}
-                aria-label="System-Version auswählen"
+                aria-label="System-Generation auswählen"
                 className="h-1.5 w-32 cursor-pointer accent-blue-600 sm:w-44 dark:accent-blue-400"
               />
               <span className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                {versions[versions.length - 1]?.versionKey ?? 'v2.2'}
+                {formatSgeCodeUnicode(versions[versions.length - 1]?.engineeringGenId ?? 'E_{2,6}')}
               </span>
             </div>
 
@@ -147,8 +149,8 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                   <SgeIndexSpan code={currentVersion.generationId} /> ·{' '}
                   <SgeIndexSpan code={currentVersion.engineeringGenId} />
                 </span>
-                <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
-                  {currentVersion.phaseName}
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  {stripVersionPrefix(currentVersion.phaseName)}
                 </span>
                 <button
                   type="button"
@@ -170,11 +172,11 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenModal({ kind: 'edit-version', version: currentVersion })}
-                    title="Aktuelle Version / Meilenstein bearbeiten"
+                    title="Aktuelle Generation / Meilenstein bearbeiten"
                     className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
                   >
                     <Edit3 className="h-3 w-3" />
-                    <span>Version</span>
+                    <span>Phase</span>
                   </button>
                 )}
               </div>
@@ -260,8 +262,8 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                   <span className="font-bold">
                     <SgeIndexSpan code={ver.engineeringGenId} />
                   </span>
-                  <span className="hidden lg:inline max-w-[110px] truncate text-[10.5px] opacity-85">
-                    {ver.versionKey} · {ver.phaseName.replace(ver.versionKey, '').trim()}
+                  <span className="hidden lg:inline max-w-[115px] truncate text-[10.5px] opacity-85">
+                    {stripVersionPrefix(ver.phaseName)}
                   </span>
                 </button>
 
@@ -274,7 +276,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                         prev === ver.versionKey ? null : ver.versionKey
                       );
                     }}
-                    title={`Meilenstein-Details zu ${ver.versionKey} anzeigen`}
+                    title={`Meilenstein-Details zu ${formatSgeCodeUnicode(ver.engineeringGenId)} anzeigen`}
                     className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors whitespace-nowrap ${
                       ver.isMilestone
                         ? infoVersionKey === ver.versionKey
@@ -294,11 +296,12 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
 
         {/* Expandable Milestone / Version System State Info Card */}
         {inspectedVersion && (
-          <div className="mt-2.5 flex items-start justify-between gap-4 rounded-lg border border-amber-200/90 bg-amber-50/70 px-3.5 py-2.5 text-xs dark:border-amber-800/70 dark:bg-amber-950/35">
+          <div className="mt-2 flex items-start justify-between gap-4 rounded-lg border border-amber-200/90 bg-amber-50/70 px-3.5 py-2 text-xs dark:border-amber-800/70 dark:bg-amber-950/35">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono font-bold text-slate-900 dark:text-white">
-                  {inspectedVersion.phaseName}
+                <span className="font-bold text-slate-900 dark:text-white">
+                  <SgeIndexSpan code={inspectedVersion.engineeringGenId} /> ·{' '}
+                  {stripVersionPrefix(inspectedVersion.phaseName)}
                 </span>
                 {inspectedVersion.milestoneBadge && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-900/60 dark:text-amber-200">
@@ -558,7 +561,34 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
         </div>
       </div>
 
-      {/* Mode legend note when using CV/AV/PV mode */}
+      {/* Mode legend note for ISEM or CV/AV/PV mode */}
+      {colorMode === 'planning' && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 bg-slate-50/70 px-4 py-1 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1 font-semibold">
+            <Layers className="h-3 w-3" />
+            ISEM (Entwicklungs- & Planungskategorien):
+          </span>
+          {SGE_LEGEND_ITEMS.map((item) => {
+            const sw = palette[item.group];
+            return (
+              <span key={item.group} className="inline-flex items-center gap-1">
+                <span
+                  style={{
+                    backgroundColor: sw.bg,
+                    borderColor: sw.border,
+                    borderStyle: sw.dashed ? 'dashed' : 'solid',
+                  }}
+                  className="h-2.5 w-2.5 rounded-xs border"
+                />
+                <span>
+                  <strong className="font-mono text-[10px]">{item.codeLabel}</strong> ({item.title})
+                </span>
+              </span>
+            );
+          })}
+        </div>
+      )}
+
       {colorMode === 'variation' && (
         <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 bg-slate-50/70 px-4 py-1 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
           <span className="inline-flex items-center gap-1 font-semibold">

@@ -71,6 +71,40 @@ export function splitSgeSubscript(raw: string): { prefix: string; sub: string; s
   return { prefix: trimmed, sub: '', suffix: '' };
 }
 
+const SUBSCRIPT_MAP: Record<string, string> = {
+  '0': '₀',
+  '1': '₁',
+  '2': '₂',
+  '3': '₃',
+  '4': '₄',
+  '5': '₅',
+  '6': '₆',
+  '7': '₇',
+  '8': '₈',
+  '9': '₉',
+  ',': ',',
+  '-': '₋',
+  '+': '₊',
+  n: 'ₙ',
+  j: 'ⱼ',
+};
+
+/** Formats SGE code like "G_1" -> "G₁", "E_{2,3}" -> "E₂,₃", "ME G_2" -> "ME G₂" for plain-text contexts */
+export function formatSgeCodeUnicode(raw: string): string {
+  const { prefix, sub, suffix } = splitSgeSubscript(raw);
+  if (!sub) return raw.trim();
+  const uniSub = sub
+    .split('')
+    .map((ch) => SUBSCRIPT_MAP[ch] ?? ch)
+    .join('');
+  return `${prefix}${uniSub}${suffix}`;
+}
+
+/** Strips legacy version prefixes like "v0.0 ", "v1.1 ", "v2.2 " from phase names */
+export function stripVersionPrefix(phaseName: string): string {
+  return phaseName.replace(/^v\d+\.\d+\s*[-–:]?\s*/i, '').trim() || phaseName.trim();
+}
+
 export const CARD_LIFECYCLE_STYLES: Record<
   CardLifecycleStatus,
   {

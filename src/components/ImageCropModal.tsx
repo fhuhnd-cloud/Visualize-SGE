@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Crop, RotateCcw, RotateCw, X } from 'lucide-react';
 
 export type AspectPreset = 'free' | '4:3' | '3:4' | '16:9' | '9:16';
@@ -249,13 +250,13 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     );
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Bild zuschneiden und drehen"
       onClick={onCancel}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -424,6 +425,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

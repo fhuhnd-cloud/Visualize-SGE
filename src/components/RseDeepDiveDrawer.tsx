@@ -35,10 +35,12 @@ import {
   ALL_STATUS_CODES,
   EDGE_STYLES,
   VARIATION_MARKER_COLORS,
+  formatSgeCodeUnicode,
   formatStatusCodeDisplay,
   formatVariationCode,
   getLaneDisplayName,
   getSwatchForStatus,
+  stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
 import { EventMediaCarousel } from './EventMediaCarousel';
@@ -449,7 +451,9 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                     : ''
                 } ${isCurrent ? 'ring-2 ring-slate-900 dark:ring-white' : 'hover:brightness-95'}`}
               >
-                <span className="font-mono text-[10px] font-semibold">{ver.versionKey}</span>
+                <span className="text-[10px] font-semibold">
+                  <SgeIndexSpan code={ver.engineeringGenId} />
+                </span>
                 <span className="font-mono text-[9px] font-bold">
                   {stCode || (isEdit ? '+' : '—')}
                 </span>
@@ -761,7 +765,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                           <SgeIndexSpan code={ver.generationId} /> ·{' '}
                           <SgeIndexSpan code={ver.engineeringGenId} />
                         </span>
-                        <span className="font-mono font-bold">{ver.phaseName}</span>
+                        <span className="font-bold">{stripVersionPrefix(ver.phaseName)}</span>
                         {isEdit && effectiveStatus ? (
                           <select
                             value={effectiveStatus}

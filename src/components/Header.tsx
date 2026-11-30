@@ -1,11 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AlertCircle,
-  AlertTriangle,
   Archive,
   BarChart3,
   Camera,
-  CheckCircle2,
   ChevronDown,
   Download,
   Eye,
@@ -24,8 +21,6 @@ import {
 import {
   AppMode,
   DetailLevel,
-  IntegrityReport,
-  NomenclatureLang,
   WorkspaceView,
 } from '../types/sge';
 
@@ -36,11 +31,6 @@ interface HeaderProps {
   onChangeAppMode: (mode: AppMode) => void;
   detailLevel: DetailLevel;
   onChangeDetailLevel: (level: DetailLevel) => void;
-  lang: NomenclatureLang;
-  onChangeLang: (lang: NomenclatureLang) => void;
-  report: IntegrityReport;
-  integrityOpen: boolean;
-  onToggleIntegrity: () => void;
   mediaCount: number;
   changeCount: number;
   onExcelFileSelected: (file: File) => void;
@@ -62,11 +52,6 @@ export const Header: React.FC<HeaderProps> = ({
   onChangeAppMode,
   detailLevel,
   onChangeDetailLevel,
-  lang,
-  onChangeLang,
-  report,
-  integrityOpen,
-  onToggleIntegrity,
   mediaCount,
   changeCount,
   onExcelFileSelected,
@@ -95,8 +80,6 @@ export const Header: React.FC<HeaderProps> = ({
     return () => document.removeEventListener('mousedown', onOutside);
   }, []);
 
-  const hasErrors = report.errorCount > 0;
-  const hasWarnings = report.warningCount > 0;
   const isEditMode = appMode === 'edit';
 
   const viewItems: { key: WorkspaceView; label: string; icon: React.ReactNode }[] = [
@@ -138,17 +121,17 @@ export const Header: React.FC<HeaderProps> = ({
           : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-        {/* Zone 1: Brand + View Switcher (Darstellungsart) */}
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
+      <div className="flex items-center justify-between gap-2 px-3 py-1.5 overflow-x-auto">
+        {/* Zone 1: Brand + View Switcher + Detail Depth */}
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
           <button
             type="button"
             onClick={() => onChangeView('swimlane2d')}
-            className="flex items-center gap-2 text-left text-[15px] font-bold tracking-tight text-slate-900 transition-opacity hover:opacity-80 dark:text-slate-100 whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 text-left text-sm font-bold tracking-tight text-slate-900 transition-opacity hover:opacity-80 dark:text-slate-100 whitespace-nowrap shrink-0"
           >
             <svg
-              width="20"
-              height="20"
+              width="18"
+              height="18"
               viewBox="0 0 24 24"
               fill="none"
               aria-hidden="true"
@@ -161,9 +144,6 @@ export const Header: React.FC<HeaderProps> = ({
               <path d="M6 9V17.75H14.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             <span>Duckomat</span>
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              SGE v14
-            </span>
           </button>
 
           {/* A) Darstellungsart (View Switcher) */}
@@ -178,7 +158,7 @@ export const Header: React.FC<HeaderProps> = ({
                   key={item.key}
                   type="button"
                   onClick={() => onChangeView(item.key)}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'bg-white font-semibold text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -187,7 +167,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {item.icon}
                   <span>{item.label}</span>
                   {item.key === 'media' && mediaCount > 0 && (
-                    <span className="rounded-full bg-teal-100 px-1.5 font-mono text-[10px] font-bold text-teal-800 dark:bg-teal-900/70 dark:text-teal-200">
+                    <span className="rounded-full bg-teal-100 px-1 font-mono text-[9.5px] font-bold text-teal-800 dark:bg-teal-900/70 dark:text-teal-200">
                       {mediaCount}
                     </span>
                   )}
@@ -201,12 +181,9 @@ export const Header: React.FC<HeaderProps> = ({
             <div
               role="group"
               aria-label="Detailtiefe"
-              title="Detailtiefe der Knoten umschalten (Stufe 1 Kompakt → Stufe 3 Deep Dive)"
-              className="hidden md:inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-800/80"
+              title="Detailtiefe umschalten (1 Kompakt → 3 Deep Dive)"
+              className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
             >
-              <span className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Tiefe
-              </span>
               {(
                 [
                   { level: 1, label: '1 · Kompakt' },
@@ -219,7 +196,7 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => onChangeDetailLevel(d.level)}
                   aria-pressed={detailLevel === d.level}
-                  className={`rounded-md px-2 py-1 font-medium transition-colors whitespace-nowrap ${
+                  className={`rounded-md px-1.5 py-0.5 font-medium transition-colors whitespace-nowrap ${
                     detailLevel === d.level
                       ? 'bg-slate-900 text-white dark:bg-blue-600'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -232,40 +209,9 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* Zone 2: Global Mode Toggle (Präsentation vs. Bearbeiten) + Nomenklatur + Export + Import */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {/* Canonical SGE Nomenclature Toggle: CV/AV/PV (EN) vs ÜV/AV/PV (DE) */}
-          <div
-            role="group"
-            aria-label="SGE-Nomenklatur"
-            title="Nomenklatur: Model of SGE Standard (CV / AV / PV) oder Deutsch (ÜV / AV / PV)"
-            className="hidden xl:inline-flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 font-mono text-[10px] dark:border-slate-700 dark:bg-slate-800"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeLang('en')}
-              className={`rounded px-1.5 py-1 font-bold transition-colors ${
-                lang === 'en'
-                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-              }`}
-            >
-              CV/AV/PV
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeLang('de')}
-              className={`rounded px-1.5 py-1 font-bold transition-colors ${
-                lang === 'de'
-                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-              }`}
-            >
-              ÜV/AV/PV
-            </button>
-          </div>
-
-          {/* Prominent Global Mode Switcher */}
+        {/* Zone 2: Präsentation/Bearbeiten + Export + Dark Mode + Import (kompakt in einer Zeile) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Global Mode Switcher */}
           <div
             role="group"
             aria-label="Globaler Modus"
@@ -279,71 +225,44 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => onChangeAppMode('presentation')}
               aria-pressed={!isEditMode}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-all whitespace-nowrap ${
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold transition-all whitespace-nowrap ${
                 !isEditMode
                   ? 'bg-slate-900 text-white shadow-2xs dark:bg-blue-600'
                   : 'text-slate-700 hover:text-slate-950 dark:text-slate-300'
               }`}
             >
-              <Eye className="h-3.5 w-3.5" />
+              <Eye className="h-3 w-3" />
               <span>Präsentation</span>
             </button>
             <button
               type="button"
               onClick={() => onChangeAppMode('edit')}
               aria-pressed={isEditMode}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-all whitespace-nowrap ${
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold transition-all whitespace-nowrap ${
                 isEditMode
                   ? 'bg-amber-500 text-slate-950 shadow-2xs'
                   : 'text-slate-700 hover:text-slate-950 dark:text-slate-300'
               }`}
             >
-              <Pencil className="h-3.5 w-3.5" />
+              <Pencil className="h-3 w-3" />
               <span>Bearbeiten</span>
               {changeCount > 0 && (
-                <span className="rounded-full bg-white/80 px-1.5 font-mono text-[10px] font-bold text-slate-900">
+                <span className="rounded-full bg-white/80 px-1 font-mono text-[9.5px] font-bold text-slate-900">
                   {changeCount}
                 </span>
               )}
             </button>
           </div>
 
-          {/* Integrity Status Pill */}
-          <button
-            type="button"
-            onClick={onToggleIntegrity}
-            title="Daten-Integritätsbericht anzeigen"
-            className={`hidden 2xl:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-              hasErrors
-                ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200'
-                : hasWarnings
-                  ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200'
-                  : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-200'
-            }`}
-          >
-            {hasErrors ? (
-              <AlertCircle className="h-3.5 w-3.5 text-red-600 shrink-0" />
-            ) : hasWarnings ? (
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-            ) : (
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-            )}
-            <span className="tabular-nums">
-              {hasErrors
-                ? `${report.errorCount} Fehler`
-                : `${report.stats.rseCount} RSE · ${report.stats.eventCount} Ev. · 0 Fehler`}
-            </span>
-          </button>
-
           {/* Export / Import Dropdown */}
           <div ref={exportMenuRef} className="relative">
             <button
               type="button"
               onClick={() => setExportOpen((p) => !p)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Export</span>
+              <Download className="h-3 w-3" />
+              <span>Export</span>
               <ChevronDown className="h-3 w-3 opacity-60" />
             </button>
 
@@ -493,9 +412,9 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onToggleDarkMode}
             aria-label={darkMode ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren'}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
           >
-            {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           </button>
 
           <input
@@ -512,10 +431,10 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={() => excelInputRef.current?.click()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500 whitespace-nowrap"
+            className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500 whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5" />
-            <span>Excel laden</span>
+            <span>Import</span>
           </button>
         </div>
       </div>

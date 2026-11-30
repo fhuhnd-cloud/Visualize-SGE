@@ -54,6 +54,7 @@ import {
   SYSTEM_DOMAINS,
   VARIATION_MARKER_COLORS,
   formatLaneCodeAndLabel,
+  formatSgeCodeUnicode,
   formatStatusCodeDisplay,
   formatVariationCode,
   getLaneDisplayName,
@@ -61,6 +62,7 @@ import {
   resolveLaneSystemDomain,
   statusCodeToColorGroup,
   statusCodeToVariationKind,
+  stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
 import { EventMediaCarousel } from './EventMediaCarousel';
@@ -87,6 +89,9 @@ interface Swimlane2DGraphViewProps {
   mediaMap: Record<string, MediaAttachment>;
   selectedRseId: string | null;
   selectedArrowId: string | null;
+  topMenuCollapsed?: boolean;
+  onToggleTopMenu?: () => void;
+  onCollapseGlobalDeepDive?: () => void;
   onSelectRse: (rseId: string, versionIndex?: number) => void;
   onSelectArrow: (arrowId: string) => void;
   onQuickStatusChange: (rseId: string, versionKey: string, nextStatus: StatusCode) => void;
@@ -164,6 +169,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   mediaMap,
   selectedRseId,
   selectedArrowId,
+  topMenuCollapsed = false,
+  onToggleTopMenu,
+  onCollapseGlobalDeepDive,
   onSelectRse,
   onSelectArrow,
   onQuickStatusChange,
@@ -183,11 +191,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const headerInnerRef = useRef<HTMLDivElement>(null);
   const quickPhotoInputRef = useRef<HTMLInputElement>(null);
 
-  // Collapsible Domains ("Waschanlage" / "Sortiermodul"), Lanes, Generations, & Per-Lane Deep Dive
+  // Collapsible Domains ("Waschanlage" / "Sortiermodul"), Lanes, Generations, & Per-Lane / Per-RSE Deep Dive
   // Default: G_1 collapsed to its final state G_1 (ME G_1) if optional E_{1,j} reviews exist; G_2 expanded (E_{2,1}..E_{2,6})
   const [collapsedDomains, setCollapsedDomains] = useState<Set<SystemDomainId>>(new Set());
   const [collapsedLanes, setCollapsedLanes] = useState<Set<string>>(new Set());
   const [deepDiveLanes, setDeepDiveLanes] = useState<Set<string>>(new Set());
+  const [deepDiveRses, setDeepDiveRses] = useState<Set<string>>(new Set());
   const [collapsedGenerations, setCollapsedGenerations] = useState<Set<string>>(
     () => new Set(['G_1'])
   );
@@ -257,6 +266,10 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     () => new Map(dataset.causes.map((c) => [c.id, c])),
     [dataset.causes]
   );
+  const versionByKey = useMemo(
+    () => new Map(dataset.versions.map((v) => [v.versionKey, v])),
+    [dataset.versions]
+  );
   const versionKeyByNr = useMemo(
     () => new Map(dataset.versions.map((v) => [v.sortOrder, v.versionKey])),
     [dataset.versions]
@@ -312,7 +325,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             versions: [ver],
             primaryVersion: ver,
             labelTop: ver.engineeringGenId || ver.versionKey,
-            labelSub: ver.phaseName,
+            labelSub: stripVersionPrefix(ver.phaseName),
             milestoneLabel: ver.milestoneLabel || ver.milestoneBadge,
             isMilestone: ver.isMilestone,
           });
@@ -421,13 +434,26 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
       const fromRse = rseById.get(fromRseId);
       const toRse = rseById.get(toRseId);
-      const fromCollapsed = fromRse ? collapsedLanes.has(fromRse.spur) : false;
-      const toCollapsed = toRse ? collapsedLanes.has(toRse.spur) : false;
+      const fromDomain = fromRse
+        ? dashboardBySpur.get(fromRse.spur)?.systemDomain ?? resolveLaneSystemDomain(fromRse.spur)
+        : null;
+      const toDomain = toRse
+        ? dashboardBySpur.get(toRse.spur)?.systemDomain ?? resolveLaneSystemDomain(toRse.spur)
+        : null;
+      const fromCollapsed = Boolean(
+        fromRse &&
+          (collapsedLanes.has(fromRse.spur) || (fromDomain && collapsedDomains.has(fromDomain)))
+      );
+      const toCollapsed = Boolean(
+        toRse &&
+          (collapsedLanes.has(toRse.spur) || (toDomain && collapsedDomains.has(toDomain)))
+      );
 
-      const fromKey = fromCollapsed
-        ? `LANE::${fromRse!.spur}::${fromCol}`
-        : `${fromRseId}::${fromCol}`;
-      const toKey = toCollapsed ? `LANE::${toRse!.spur}::${toCol}` : `${toRseId}::${toCol}`;
+      // Hide arrows whenever source or target lane/domain is collapsed
+      if (fromCollapsed || toCollapsed) continue;
+
+      const fromKey = `${fromRseId}::${fromCol}`;
+      const toKey = `${toRseId}::${toCol}`;
 
       list.push({
         arrow,
@@ -435,8 +461,10 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         toKey,
         fromRseId,
         toRseId,
-        fromLabel: fromVerKey,
-        toLabel: toVerKey,
+        fromLabel: formatSgeCodeUnicode(
+          versionByKey.get(fromVerKey)?.engineeringGenId ?? fromVerKey
+        ),
+        toLabel: formatSgeCodeUnicode(versionByKey.get(toVerKey)?.engineeringGenId ?? toVerKey),
         sameColumn: fromCol === toCol,
         sameNode: fromKey === toKey,
       });
@@ -447,9 +475,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     dataset.steps,
     enabledArrowTypes,
     versionKeyByNr,
+    versionByKey,
     colIdByVersionKey,
     rseById,
+    dashboardBySpur,
     collapsedLanes,
+    collapsedDomains,
   ]);
 
   // Index outgoing arrow categories per nodeKey (for colored right-edge connector pins!)
@@ -516,6 +547,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     collapsedDomains,
     collapsedLanes,
     deepDiveLanes,
+    deepDiveRses,
     collapsedGenerations,
     expandedCards,
     cardActiveTab,
@@ -661,6 +693,28 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       next.delete(spurId);
       return next;
     });
+  };
+
+  const toggleRseDeepDive = (rseId: string) => {
+    setDeepDiveRses((prev) => {
+      const next = new Set(prev);
+      if (next.has(rseId)) next.delete(rseId);
+      else next.add(rseId);
+      return next;
+    });
+  };
+
+  const hasAnyDeepDive =
+    deepDiveLanes.size > 0 ||
+    deepDiveRses.size > 0 ||
+    expandedCards.size > 0 ||
+    detailLevel === 3;
+
+  const collapseAllDeepDives = () => {
+    setDeepDiveLanes(new Set());
+    setDeepDiveRses(new Set());
+    setExpandedCards(new Set());
+    onCollapseGlobalDeepDive?.();
   };
 
   const toggleGeneration = (genId: string) => {
@@ -902,6 +956,18 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             </button>
           )}
 
+          {hasAnyDeepDive && (
+            <button
+              type="button"
+              onClick={collapseAllDeepDives}
+              title="Alle ausgeklappten Spuren-, RSE- und Karten-Deep-Dives wieder einklappen"
+              className="inline-flex items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200"
+            >
+              <Layers className="h-3 w-3" />
+              <span>Deep Dives einklappen</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() =>
@@ -953,6 +1019,32 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
           </div>
+
+          {onToggleTopMenu && (
+            <button
+              type="button"
+              onClick={onToggleTopMenu}
+              title={
+                topMenuCollapsed
+                  ? 'Oberes Menüband wieder einblenden'
+                  : 'Oberes Menüband einklappen (nur Fokus & Zoom behalten)'
+              }
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                topMenuCollapsed
+                  ? 'border-blue-500 bg-blue-600 text-white hover:bg-blue-700'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              {topMenuCollapsed ? (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                  <span>Menü</span>
+                </>
+              ) : (
+                <ChevronUp className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -1223,12 +1315,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           }}
           className="relative inline-block min-w-max pb-28 pr-28"
         >
-          {/* SVG Causal Arrow Overlay */}
+          {/* SVG Causal Arrow Overlay (BEHIND cards by default: z-[2] < card z-10) */}
           {arrowMode !== 'off' && computedArrowPaths.length > 0 && (
             <svg
               width={contentSize.width}
               height={contentSize.height}
-              className="pointer-events-none absolute left-0 top-0 z-20 overflow-visible"
+              className="pointer-events-none absolute left-0 top-0 z-[2] overflow-visible"
             >
               <defs>
                 {EDGE_ORDER.map((cat) => {
@@ -1256,10 +1348,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                 const style = EDGE_STYLES[arrow.category];
                 const stroke = darkMode ? style.strokeDark : style.strokeLight;
                 const isSelected = selectedArrowId === arrow.id;
+                const isHovered = hoveredArrowId === arrow.id;
                 const isHighlighted = !activeArrowIds || activeArrowIds.has(arrow.id);
                 const strokeW = isSelected
                   ? style.strokeWidth + 1.4
-                  : hoveredArrowId === arrow.id
+                  : isHovered
                     ? style.strokeWidth + 1
                     : style.strokeWidth;
                 const firstCause =
@@ -1309,6 +1402,49 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                   </g>
                 );
               })}
+            </svg>
+          )}
+
+          {/* SVG Foreground Layer (z-30): lifts ONLY the hovered or clicked arrow above all cards */}
+          {arrowMode !== 'off' && (hoveredArrowId || selectedArrowId) && (
+            <svg
+              width={contentSize.width}
+              height={contentSize.height}
+              className="pointer-events-none absolute left-0 top-0 z-30 overflow-visible"
+            >
+              {computedArrowPaths
+                .filter(
+                  ({ resolved }) =>
+                    resolved.arrow.id === hoveredArrowId || resolved.arrow.id === selectedArrowId
+                )
+                .map(({ resolved, path }) => {
+                  const { arrow } = resolved;
+                  const style = EDGE_STYLES[arrow.category];
+                  const stroke = darkMode ? style.strokeDark : style.strokeLight;
+                  const isSelected = selectedArrowId === arrow.id;
+                  const strokeW = isSelected ? style.strokeWidth + 1.6 : style.strokeWidth + 1.2;
+
+                  return (
+                    <g key={`fg-${arrow.id}`}>
+                      <path
+                        d={path}
+                        fill="none"
+                        stroke={darkMode ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.92)'}
+                        strokeWidth={strokeW + 3.5}
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d={path}
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth={strokeW}
+                        strokeDasharray={style.dashArray}
+                        strokeLinecap="round"
+                        markerEnd={`url(#sge-arrow-${arrow.category})`}
+                      />
+                    </g>
+                  );
+                })}
             </svg>
           )}
 
@@ -1542,6 +1678,10 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                 {laneRses.map((rse) => {
                                   const isSelectedRow = selectedRseId === rse.rseId;
                                   const allRseEvents = eventsByRseId.get(rse.rseId) ?? [];
+                                  const isRseDeepDive = deepDiveRses.has(rse.rseId);
+                                  const rowDetailLevel: DetailLevel =
+                                    isLaneDeepDive || isRseDeepDive ? 3 : detailLevel;
+                                  const isRowCompact = rowDetailLevel === 1;
 
                                   return (
                                     <div
@@ -1555,8 +1695,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                     >
                                       {/* RSE Row Label */}
                                       <div
-                                        className={`flex items-center justify-between gap-1.5 border-r border-slate-200 dark:border-slate-800 ${
-                                          isLaneCompact ? 'px-2.5 py-1' : 'px-3 py-2'
+                                        className={`flex items-center justify-between gap-1 border-r border-slate-200 dark:border-slate-800 ${
+                                          isRowCompact ? 'px-2.5 py-1' : 'px-3 py-2'
                                         }`}
                                       >
                                         <button
@@ -1591,17 +1731,38 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           </div>
                                         </button>
 
-                                        {isEdit && (
+                                        <div className="flex items-center gap-0.5 shrink-0">
                                           <button
                                             type="button"
                                             data-interactive-node="true"
-                                            onClick={() => onOpenModal({ kind: 'edit-rse', rse })}
-                                            title={`RSE ${rse.rseId} bearbeiten`}
-                                            className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-900 shrink-0"
+                                            onClick={() => toggleRseDeepDive(rse.rseId)}
+                                            aria-pressed={isRseDeepDive}
+                                            title={
+                                              isRseDeepDive
+                                                ? `Deep Dive für ${rse.rseId} beenden`
+                                                : `${rse.rseId} in den Deep Dive ausklappen`
+                                            }
+                                            className={`inline-flex items-center rounded border px-1 py-0.5 font-mono text-[8.5px] font-bold transition-colors ${
+                                              isRseDeepDive
+                                                ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
+                                                : 'border-slate-200 bg-white text-slate-500 hover:border-indigo-400 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                                            }`}
                                           >
-                                            <Edit3 className="h-3 w-3" />
+                                            DD
                                           </button>
-                                        )}
+
+                                          {isEdit && (
+                                            <button
+                                              type="button"
+                                              data-interactive-node="true"
+                                              onClick={() => onOpenModal({ kind: 'edit-rse', rse })}
+                                              title={`RSE ${rse.rseId} bearbeiten`}
+                                              className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-900 shrink-0"
+                                            >
+                                              <Edit3 className="h-3 w-3" />
+                                            </button>
+                                          )}
+                                        </div>
                                       </div>
 
                                       {/* Version / Generation Cells: ZERO boxes for pure CV! */}
@@ -1692,7 +1853,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         const incomingArrow = primaryIncomingArrowByNodeKey.get(nodeKey);
 
                                         const isExpanded =
-                                          expandedCards.has(nodeKey) || laneDetailLevel === 3;
+                                          expandedCards.has(nodeKey) || rowDetailLevel === 3;
                                         const activeSubTab = cardActiveTab[nodeKey] ?? 'causes';
 
                                         const cardTitle =
@@ -1749,7 +1910,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           <div
                                             key={col.colId}
                                             className={`group/cell relative flex flex-col justify-center border-r border-slate-100 last:border-r-0 dark:border-slate-800/70 ${
-                                              isLaneCompact ? 'px-2.5 py-1' : 'px-3 py-2'
+                                              isRowCompact ? 'px-2.5 py-1' : 'px-3 py-2'
                                             }`}
                                           >
                                             <div
@@ -1785,7 +1946,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       dashed: cardStyle.dashed,
                                                     },
                                                     title: `${rse.rseId} · ${cardTitle}`,
-                                                    subtitle: `${col.labelTop} · ${laneName} (${activeEv.eventId})`,
+                                                    subtitle: `${formatSgeCodeUnicode(col.labelTop)} · ${laneName} (${activeEv.eventId})`,
                                                     description:
                                                       activeEv.stateDescription || rse.functionSummary,
                                                     rationale: activeEv.rationale || undefined,
@@ -1810,7 +1971,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   borderStyle: cardStyle.dashed ? 'dashed' : 'solid',
                                                 }}
                                                 className={`relative z-10 rounded-xl border-[1.75px] bg-white text-left shadow-xs transition-all dark:bg-slate-900 ${
-                                                  isLaneCompact ? 'px-2 py-1' : 'px-2.5 py-2'
+                                                  isRowCompact ? 'px-2 py-1' : 'px-2.5 py-2'
                                                 } ${
                                                   hoveredNodeKey === nodeKey ||
                                                   stage3Focus?.nodeKey === nodeKey
@@ -1844,7 +2005,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 )}
 
                                                 {/* COMPACT MODE (Stufe 1): Ultra-slim layout — NO header row, NO footer row, just short ID (E01) + title */}
-                                                {isLaneCompact ? (
+                                                {isRowCompact ? (
                                                   <div className="flex items-start justify-between gap-1.5">
                                                     <div className="min-w-0 flex-1">
                                                       <h4
@@ -2091,13 +2252,13 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 )}
 
                                                 {/* DEEP DIVE ONLY: Multi-Foto-Karussell (1 Foto + < 1 / N > Pfeile) */}
-                                                {laneDetailLevel === 3 &&
+                                                {rowDetailLevel === 3 &&
                                                   (eventPhotos.length > 0 || isEdit) && (
                                                     <div className="mt-2">
                                                       <EventMediaCarousel
                                                         eventId={activeEv.eventId}
                                                         mediaRef={activeEv.mediaRef}
-                                                        title={`${rse.rseId} (${col.labelTop}) – ${cardTitle}`}
+                                                        title={`${rse.rseId} (${formatSgeCodeUnicode(col.labelTop)}) – ${cardTitle}`}
                                                         mediaMap={mediaMap}
                                                         appMode={appMode}
                                                         compact

@@ -39,6 +39,7 @@ import {
   SYSTEM_DOMAINS,
   VARIATION_MARKER_COLORS,
   formatLaneCodeAndLabel,
+  formatSgeCodeUnicode,
   formatStatusCodeDisplay,
   formatVariationCode,
   getLaneDisplayName,
@@ -47,6 +48,7 @@ import {
   resolveLaneSystemDomain,
   statusCodeToColorGroup,
   statusCodeToVariationKind,
+  stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
@@ -266,7 +268,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             badge: effectiveCode || undefined,
             badgeSwatch: swatch,
             title: `${rse.rseId} · ${rse.name}`,
-            subtitle: `${selectedVersion.phaseName}${eventAtVersion ? ` (${eventAtVersion.eventId})` : ''}`,
+            subtitle: `${formatSgeCodeUnicode(selectedVersion.engineeringGenId)} · ${stripVersionPrefix(selectedVersion.phaseName)}${eventAtVersion ? ` (${eventAtVersion.eventId})` : ''}`,
             description: activeDescription,
             rationale: activeEvent?.rationale || undefined,
             causeLabel: c0 ? `${c0.id}: ${c0.title}` : undefined,
@@ -447,7 +449,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             <div className="mt-1.5 space-y-0.5 text-[10px] font-medium text-red-900">
               <div>
                 {presence === 'removed_here'
-                  ? `Entfernt / ersetzt in ${selectedVersion.versionKey}`
+                  ? `Entfernt / ersetzt in ${formatSgeCodeUnicode(selectedVersion.engineeringGenId)}`
                   : `Bereits entfernt seit ${st.removedInVersionLabel ?? rse.removalVersion}`}
               </div>
               {rse.predecessorOrReplacement && (
@@ -533,7 +535,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             <SgeIndexSpan code={selectedVersion.engineeringGenId} />
           </span>
           <span className="text-slate-600">|</span>
-          <span>{selectedVersion.phaseName}</span>
+          <span>{stripVersionPrefix(selectedVersion.phaseName)}</span>
         </div>
       </div>
 
@@ -759,7 +761,8 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
               <div className="p-3">
                 {laneItems.length === 0 ? (
                   <p className="py-2 text-xs italic text-slate-400 dark:text-slate-500">
-                    Keine aktiven RSE in dieser Spur bei {selectedVersion.versionKey}.
+                    Keine aktiven RSE in dieser Spur bei{' '}
+                    {formatSgeCodeUnicode(selectedVersion.engineeringGenId)}.
                   </p>
                 ) : (
                   <div
@@ -790,7 +793,8 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             <div className="flex items-center gap-2">
               <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
               <h3 className="text-sm font-bold text-red-900 dark:text-red-200">
-                Entfernte / Ersetzte RSE (Stand {selectedVersion.versionKey})
+                Entfernte / Ersetzte RSE (Stand{' '}
+                {formatSgeCodeUnicode(selectedVersion.engineeringGenId)})
               </h3>
               <span className="rounded-full bg-red-200/80 px-2 py-0.5 font-mono text-[11px] font-bold text-red-900 dark:bg-red-900/70 dark:text-red-100">
                 {removedList.length}
@@ -814,7 +818,8 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             <span className="inline-flex items-center gap-2">
               <Clock className="h-3.5 w-3.5" />
               <span>
-                Noch nicht eingeführte RSE bei {selectedVersion.versionKey}:{' '}
+                Noch nicht eingeführte RSE bei{' '}
+                {formatSgeCodeUnicode(selectedVersion.engineeringGenId)}:{' '}
                 <strong className="font-mono">{futureList.length}</strong>
               </span>
             </span>

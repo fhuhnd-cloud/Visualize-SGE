@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { Edit3, Plus } from 'lucide-react';
 import { AppMode, CustomPalette, SgeDataset } from '../types/sge';
-import { getSwatchForStatus } from '../utils/sgeVisualConfig';
+import {
+  formatSgeCodeUnicode,
+  getSwatchForStatus,
+  stripVersionPrefix,
+} from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
 
 interface DataTablesViewProps {
@@ -134,7 +138,7 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
                   <th className="px-3 py-2">Systemspur</th>
                   <th className="px-3 py-2">Rolle im Gesamtsystem</th>
                   <th className="px-3 py-2">RSE</th>
-                  <th className="px-3 py-2">Aktiv v2.2</th>
+                  <th className="px-3 py-2">Aktiv E₂,₆</th>
                   <th className="px-3 py-2">Entf.</th>
                   <th className="px-3 py-2">Kombi</th>
                   <th className="px-3 py-2">Events</th>
@@ -206,13 +210,17 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
                       </div>
                     </td>
                     <td className="px-3 py-2 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                      {v.generationId}
+                      {formatSgeCodeUnicode(v.generationId)}
                     </td>
                     <td className="px-3 py-2 font-mono text-blue-700 dark:text-blue-400 whitespace-nowrap">
-                      {v.engineeringGenId}
+                      {formatSgeCodeUnicode(v.engineeringGenId)}
                     </td>
-                    <td className="px-3 py-2 font-mono">{v.versionKey}</td>
-                    <td className="px-3 py-2 font-semibold whitespace-nowrap">{v.phaseName}</td>
+                    <td className="px-3 py-2 font-mono text-slate-500">
+                      {formatSgeCodeUnicode(v.engineeringGenId)}
+                    </td>
+                    <td className="px-3 py-2 font-semibold whitespace-nowrap">
+                      {stripVersionPrefix(v.phaseName)}
+                    </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       {v.milestoneLabel || v.milestoneBadge ? (
                         <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200">
@@ -378,7 +386,7 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
                   <th className="px-3 py-2">Kombi</th>
                   {dataset.versions.map((v) => (
                     <th key={v.versionKey} className="px-2 py-2 text-center font-mono">
-                      {v.versionKey}
+                      {formatSgeCodeUnicode(v.engineeringGenId)}
                     </th>
                   ))}
                 </tr>
@@ -761,7 +769,7 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
                   <th className="px-3 py-2">SGE_Kennzahl / Status_Code</th>
                   {dataset.versions.map((v) => (
                     <th key={v.versionKey} className="px-2 py-2 text-center font-mono">
-                      {v.versionKey}
+                      {formatSgeCodeUnicode(v.engineeringGenId)}
                     </th>
                   ))}
                   <th className="px-3 py-2 text-right">Gesamt / Stand</th>

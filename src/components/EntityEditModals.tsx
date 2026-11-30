@@ -15,8 +15,10 @@ import {
 } from '../types/sge';
 import {
   ALL_STATUS_CODES,
+  formatSgeCodeUnicode,
   getLaneDisplayName,
   getSwatchForStatus,
+  stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 
 export type ModalState =
@@ -320,7 +322,7 @@ const AddRseForm: React.FC<
             >
               {dataset.versions.map((v) => (
                 <option key={v.versionKey} value={v.versionKey}>
-                  {v.phaseName}
+                  {formatSgeCodeUnicode(v.engineeringGenId)} · {stripVersionPrefix(v.phaseName)}
                 </option>
               ))}
             </select>
@@ -545,7 +547,7 @@ const UpsertEventForm: React.FC<
           >
             {dataset.versions.map((v) => (
               <option key={v.versionKey} value={v.versionKey}>
-                {v.engineeringGenId} · {v.phaseName}
+                {formatSgeCodeUnicode(v.engineeringGenId)} · {stripVersionPrefix(v.phaseName)}
               </option>
             ))}
           </select>
@@ -776,7 +778,7 @@ const UpsertArrowForm: React.FC<
             >
               {dataset.versions.map((v) => (
                 <option key={v.versionKey} value={v.versionKey}>
-                  {v.phaseName}
+                  {formatSgeCodeUnicode(v.engineeringGenId)} · {stripVersionPrefix(v.phaseName)}
                 </option>
               ))}
             </select>
@@ -807,7 +809,7 @@ const UpsertArrowForm: React.FC<
             >
               {dataset.versions.map((v) => (
                 <option key={v.versionKey} value={v.versionKey}>
-                  {v.phaseName}
+                  {formatSgeCodeUnicode(v.engineeringGenId)} · {stripVersionPrefix(v.phaseName)}
                 </option>
               ))}
             </select>

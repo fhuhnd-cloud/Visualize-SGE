@@ -87,10 +87,12 @@ export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('swimlane2d');
   const [appMode, setAppMode] = useState<AppMode>('presentation');
   const [detailLevel, setDetailLevel] = useState<DetailLevel>(1);
-  const [lang, setLang] = useState<NomenclatureLang>('en');
+  const lang: NomenclatureLang = 'en';
 
   const [darkMode, setDarkMode] = useState(false);
   const [integrityOpen, setIntegrityOpen] = useState(false);
+  const [integrityDismissed, setIntegrityDismissed] = useState(false);
+  const [topMenuCollapsed, setTopMenuCollapsed] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
   // Version Slider, SGE Color Filters, Color Mode (default: ISEM), Custom Palette, Search
@@ -394,7 +396,9 @@ export default function App() {
   };
 
   const mediaCount = Object.keys(mediaMap).length;
-  const showTimelineBar = dataset && (activeView === 'board' || activeView === 'matrix');
+  const effectiveTopMenuCollapsed = topMenuCollapsed && activeView === 'swimlane2d';
+  const showTimelineBar =
+    !effectiveTopMenuCollapsed && dataset && (activeView === 'board' || activeView === 'matrix');
 
   return (
     <div
@@ -403,7 +407,7 @@ export default function App() {
       onDrop={handleDrop}
       className="flex h-screen w-screen flex-col overflow-hidden bg-[#F8FAFC] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100"
     >
-      {report && dataset && (
+      {report && dataset && !effectiveTopMenuCollapsed && (
         <Header
           activeView={activeView}
           onChangeView={setActiveView}
@@ -411,11 +415,6 @@ export default function App() {
           onChangeAppMode={setAppMode}
           detailLevel={detailLevel}
           onChangeDetailLevel={setDetailLevel}
-          lang={lang}
-          onChangeLang={setLang}
-          report={report}
-          integrityOpen={integrityOpen}
-          onToggleIntegrity={() => setIntegrityOpen((p) => !p)}
           mediaCount={mediaCount}
           changeCount={changeCount}
           onExcelFileSelected={handleExcelFileSelected}
@@ -459,7 +458,7 @@ export default function App() {
         </div>
       )}
 
-      {report && dataset && (
+      {report && dataset && !integrityDismissed && !effectiveTopMenuCollapsed && (
         <IntegrityBanner
           sourceName={dataset.sourceName}
           isBundledDefault={dataset.isBundledDefault && changeCount === 0}
@@ -467,6 +466,7 @@ export default function App() {
           isExpanded={integrityOpen}
           onToggleExpand={() => setIntegrityOpen((p) => !p)}
           onReloadDefault={handleResetLocalChanges}
+          onDismiss={() => setIntegrityDismissed(true)}
           onJumpToRse={(rseId) => {
             setSelectedArrowId(null);
             setSelectedRseId(rseId);
@@ -531,6 +531,11 @@ export default function App() {
                 mediaMap={mediaMap}
                 selectedRseId={selectedRseId}
                 selectedArrowId={selectedArrowId}
+                topMenuCollapsed={effectiveTopMenuCollapsed}
+                onToggleTopMenu={() => setTopMenuCollapsed((p) => !p)}
+                onCollapseGlobalDeepDive={() => {
+                  if (detailLevel === 3) setDetailLevel(1);
+                }}
                 onSelectRse={(id, verIdx) => {
                   setSelectedArrowId(null);
                   setSelectedRseId(id);
