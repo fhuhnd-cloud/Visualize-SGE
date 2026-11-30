@@ -27,6 +27,23 @@ export type DetailLevel = 1 | 2 | 3;
 
 export type WorkspaceView = 'swimlane2d' | 'board' | 'matrix' | 'media' | 'tables';
 
+/** Two-level system hierarchy under overall system "Wasch- und Sortieranlage" */
+export type SystemDomainId = 'waschanlage' | 'sortiermodul';
+
+/** Flexible causal arrow visibility in 2D Swimlane */
+export type ArrowDisplayMode = 'focus' | 'all' | 'off';
+
+/** Lifecycle badge for compact Swimlane cards */
+export type CardLifecycleStatus = 'FINAL' | 'UEBERARBEITET' | 'ENTFALL' | 'REFERENZ';
+
+/** Structured planned (Soll) vs actual (Ist) metrics for EC vs UD evidence */
+export interface PlanActualMetric {
+  metricLabel?: string;   // Kennwert_Label (e.g. "Rutschquote Nasslauf", "Steigung")
+  plannedValue?: string;  // Soll_Wert (e.g. "< 5", "max. 4")
+  actualValue?: string;   // Ist_Wert (e.g. "35", "6")
+  metricUnit?: string;    // Einheit (e.g. "%", "°", "mm", "s")
+}
+
 export interface PaletteSwatch {
   bg: string;
   border: string;
@@ -49,6 +66,7 @@ export interface RseReferenceLink {
 /** 1. Überblick_Dashboard */
 export interface SpurDashboardRow {
   spurId: string;
+  systemDomain: SystemDomainId;
   name: string;
   role: string;
   totalRse: number;
@@ -62,14 +80,14 @@ export interface SpurDashboardRow {
   rowIndex: number;
 }
 
-/** 2. Phasen_Konfiguration (extended with G_n & E_{n,m} SGE hierarchy) */
+/** 2. Phasen_Konfiguration (strict Model of SGE hierarchy: G_0, G_1, G_2 & E_{n,m} — NO G_3) */
 export interface PhaseVersionConfig {
   versionKey: string;           // Version_Key (v0.0 .. v2.2)
   sortOrder: number;            // Sortier_Nr (1 .. 7)
-  generationId: string;         // Generation_ID (G_0, G_1, G_2, G_3)
-  generationName: string;       // e.g. "Referenzsystem", "GSD-Abschluss", "Entenrennen", "Antrittsvorlesung / Aktuell"
-  engineeringGenId: string;     // Engineering_Gen_ID (G_0, E_{1,1}, E_{2,1}, E_{3,1} ..)
-  milestoneLabel: string;       // Meilenstein_Label (e.g. "ME G_1", "ME G_2", "ME G_3")
+  generationId: string;         // Generation_ID (G_0, G_1, G_2)
+  generationName: string;       // e.g. "Referenzsystem (Gen. n-1)", "GSD-Abschluss", "Aktuelle Entwicklung"
+  engineeringGenId: string;     // Engineering_Gen_ID (G_0, E_{1,1}, E_{2,1}..E_{2,5})
+  milestoneLabel: string;       // Meilenstein_Label (e.g. "Ref. G_0", "ME G_1", "M1: Entenrennen", "ME G_2")
   phaseName: string;            // Phasen_Name (e.g., "v1.1 Entenrennen")
   milestoneBadge: string;       // Meilenstein_Badge (e.g., "M1: Entenrennen", "")
   isMilestone: boolean;         // true for ME G_n / M1 / M2 / M3
@@ -81,6 +99,7 @@ export interface PhaseVersionConfig {
 export interface RseMaster {
   rseId: string;
   spur: string;
+  systemDomain: SystemDomainId;
   name: string;
   origin: string;
   firstVersion: string;
@@ -100,7 +119,7 @@ export interface RseMaster {
 }
 
 /** 4. RSE_Phasenwechsel */
-export interface RsePhaseEvent {
+export interface RsePhaseEvent extends PlanActualMetric {
   eventId: string;
   rseId: string;
   spur: string;
@@ -173,7 +192,7 @@ export interface MicroIteration {
 }
 
 /** 8. Entwicklungsschritte */
-export interface DevelopmentStep {
+export interface DevelopmentStep extends PlanActualMetric {
   id: string;
   spur: string;
   rseIds: string[];
@@ -190,7 +209,7 @@ export interface DevelopmentStep {
 }
 
 /** 9. Ursachen_Tests_Befunde */
-export interface CauseFinding {
+export interface CauseFinding extends PlanActualMetric {
   id: string;
   category: string;
   laneRef: string;

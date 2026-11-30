@@ -1,4 +1,5 @@
 import {
+  CardLifecycleStatus,
   ColorMode,
   CustomPalette,
   EdgeCategory,
@@ -7,7 +8,120 @@ import {
   SgeVariationKind,
   StatusCode,
   StatusColorGroup,
+  SystemDomainId,
 } from '../types/sge';
+
+/** Overall system wrapper above the two main collapsible domains */
+export const OVERALL_SYSTEM_NAME = 'Wasch- und Sortieranlage';
+
+export interface SystemDomainMeta {
+  id: SystemDomainId;
+  code: string;
+  title: string;
+  subtitle: string;
+}
+
+export const SYSTEM_DOMAINS: SystemDomainMeta[] = [
+  {
+    id: 'waschanlage',
+    code: 'WA',
+    title: 'Waschanlage',
+    subtitle: "Teilsysteme & RSE (Miles' Bereich)",
+  },
+  {
+    id: 'sortiermodul',
+    code: 'SM',
+    title: 'Sortiermodul',
+    subtitle: 'Systemspuren S1–S9 (Duckomat-Sortierung)',
+  },
+];
+
+export function resolveLaneSystemDomain(
+  spurId: string,
+  explicitDomain?: string
+): SystemDomainId {
+  const exp = (explicitDomain || '').trim().toLowerCase();
+  if (exp.includes('wasch') || exp === 'wa') return 'waschanlage';
+  if (exp.includes('sortier') || exp === 'sm') return 'sortiermodul';
+  const raw = spurId.trim().toLowerCase();
+  if (raw.startsWith('w') && /^w\d+/.test(raw)) return 'waschanlage';
+  if (raw.includes('wasch')) return 'waschanlage';
+  return 'sortiermodul';
+}
+
+export function getLaneSubsystemSup(spurId: string): string {
+  const sMatch = spurId.match(/^S(\d+)/i);
+  if (sMatch) return `TS${sMatch[1]}`;
+  const wMatch = spurId.match(/^W(\d+)/i);
+  if (wMatch) return `TW${wMatch[1]}`;
+  return 'TS';
+}
+
+/** Splits codes like "G_2", "E_{2,2}", "ME G_1" into display base + subscript */
+export function splitSgeSubscript(raw: string): { prefix: string; sub: string; suffix: string } {
+  const trimmed = raw.trim();
+  const braceMatch = trimmed.match(/^(.*?)_\{([^}]+)\}(.*)$/);
+  if (braceMatch) {
+    return { prefix: braceMatch[1], sub: braceMatch[2], suffix: braceMatch[3] };
+  }
+  const simpleMatch = trimmed.match(/^(.*?)_([A-Za-z0-9,+-]+)(.*)$/);
+  if (simpleMatch) {
+    return { prefix: simpleMatch[1], sub: simpleMatch[2], suffix: simpleMatch[3] };
+  }
+  return { prefix: trimmed, sub: '', suffix: '' };
+}
+
+export const CARD_LIFECYCLE_STYLES: Record<
+  CardLifecycleStatus,
+  {
+    label: string;
+    border: string;
+    tabBg: string;
+    tabText: string;
+    pillBg: string;
+    pillText: string;
+    pillBorder: string;
+    dashed?: boolean;
+  }
+> = {
+  FINAL: {
+    label: 'FINAL',
+    border: '#16A34A',
+    tabBg: '#16A34A',
+    tabText: '#FFFFFF',
+    pillBg: '#DCFCE7',
+    pillText: '#15803D',
+    pillBorder: '#86EFAC',
+  },
+  UEBERARBEITET: {
+    label: 'ÜBERARBEITET',
+    border: '#EA580C',
+    tabBg: '#EA580C',
+    tabText: '#FFFFFF',
+    pillBg: '#FFEDD5',
+    pillText: '#C2410C',
+    pillBorder: '#FDBA74',
+  },
+  ENTFALL: {
+    label: 'ENTFALL',
+    border: '#DC2626',
+    tabBg: '#DC2626',
+    tabText: '#FFFFFF',
+    pillBg: '#FEE2E2',
+    pillText: '#B91C1C',
+    pillBorder: '#FCA5A5',
+    dashed: true,
+  },
+  REFERENZ: {
+    label: 'REFERENZ',
+    border: '#64748B',
+    tabBg: '#475569',
+    tabText: '#FFFFFF',
+    pillBg: '#F1F5F9',
+    pillText: '#334155',
+    pillBorder: '#CBD5E1',
+  },
+};
 
 export const CANONICAL_SGE_LANES = [
   'S1_Rahmen_Peripherie',
@@ -341,7 +455,10 @@ export function getVariationShortLabel(
 }
 
 export function formatLaneCodeAndLabel(raw: string): { code: string; label: string } {
-  const match = raw.match(/^(S\d+)_(.*)$/i);
+  if (/^S0(?:[_\s-]|$)/i.test(raw.trim())) {
+    return { code: 'SM', label: 'Sortiermodul' };
+  }
+  const match = raw.match(/^([SW]\d+)_(.*)$/i);
   if (match) {
     return {
       code: match[1].toUpperCase(),
@@ -369,7 +486,10 @@ export const LANE_DISPLAY_NAMES: Record<string, string> = {
 };
 
 export function getLaneDisplayName(spurId: string, dashboardName?: string): string {
-  if (dashboardName) return dashboardName;
+  if (/^S0(?:[_\s-]|$)/i.test(spurId.trim())) return 'Sortiermodul';
+  if (dashboardName) {
+    return dashboardName.replace(/S0\s*Gesamtsystem/gi, 'Sortiermodul');
+  }
   if (LANE_DISPLAY_NAMES[spurId]) return LANE_DISPLAY_NAMES[spurId];
   return formatLaneCodeAndLabel(spurId).label;
 }

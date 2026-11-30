@@ -1,5 +1,7 @@
 import {
+  CardLifecycleStatus,
   CauseFinding,
+  DevelopmentStep,
   KombiIntegration,
   MethodikLearning,
   MicroIteration,
@@ -49,9 +51,9 @@ export interface VersionKpiSnapshot {
   carryoverRatio: number;       // CV / activeCount
 }
 
-/** Group of Engineering Generations E_{n,m} belonging to one System Generation G_n */
+/** Group of Engineering Generations E_{n,m} belonging to one System Generation G_n (strictly G_0, G_1, G_2) */
 export interface GenerationGroup {
-  generationId: string;         // G_0, G_1, G_2, G_3
+  generationId: string;         // G_0, G_1, G_2
   generationName: string;
   milestoneLabel: string;
   versions: PhaseVersionConfig[];
@@ -346,9 +348,137 @@ export function getLearningsForEvent(
 
 export function getCausesForEvent(event: RsePhaseEvent, dataset: SgeDataset): CauseFinding[] {
   const causeMap = new Map(dataset.causes.map((c) => [c.id, c]));
-  return event.causeIds
-    .map((id) => causeMap.get(id))
-    .filter((c): c is CauseFinding => Boolean(c));
+  const result: CauseFinding[] = [];
+  const seen = new Set<string>();
+
+  for (const id of event.causeIds) {
+    const c = causeMap.get(id);
+    if (c && !seen.has(c.id)) {
+      seen.add(c.id);
+      result.push(c);
+    }
+  }
+
+  // Also include causes linked via stepIds (affectedStepId or triggeredStepId)
+  if (event.stepIds.length > 0) {
+    const stepSet = new Set(event.stepIds);
+    for (const c of dataset.causes) {
+      if (seen.has(c.id)) continue;
+      if (
+        (c.affectedStepId && stepSet.has(c.affectedStepId)) ||
+        (c.triggeredStepId && stepSet.has(c.triggeredStepId))
+      ) {
+        seen.add(c.id);
+        result.push(c);
+      }
+    }
+  }
+
+  return result;
+}
+
+export function getStepsForEvent(event: RsePhaseEvent, dataset: SgeDataset): DevelopmentStep[] {
+  if (event.stepIds.length > 0) {
+    const stepMap = new Map(dataset.steps.map((s) => [s.id, s]));
+    const matched = event.stepIds
+      .map((id) => stepMap.get(id))
+      .filter((s): s is DevelopmentStep => Boolean(s));
+    if (matched.length > 0) return matched;
+  }
+  return dataset.steps.filter(
+    (s) => s.rseIds.includes(event.rseId) && s.versionNr === event.versionNr
+  );
+}
+
+/** Determines card lifecycle badge (FINAL / ÜBERARBEITET / ENTFALL / REFERENZ) */
+export function deriveEventLifecycleStatus(
+  ev: RsePhaseEvent,
+  allEventsForRse: RsePhaseEvent[],
+  primaryStep?: DevelopmentStep
+): CardLifecycleStatus {
+  if (ev.statusCode === 'REM') return 'ENTFALL';
+  const standLower = (primaryStep?.stand || '').toLowerCase();
+  if (standLower.includes('entfall') || standLower.includes('entfernt')) return 'ENTFALL';
+  if (standLower.includes('überarbeitet') || standLower.includes('abgelöst') || standLower.includes('ersetzt')) {
+    return 'UEBERARBEITET';
+  }
+  if (standLower.includes('final') || standLower.includes('aktuell')) {
+    return 'FINAL';
+  }
+  const hasLaterChange = allEventsForRse.some(
+    (other) => other.versionNr > ev.versionNr && other.statusCode !== 'CV'
+  );
+  if (ev.statusCode === 'BASE') {
+    return hasLaterChange ? 'UEBERARBEITET' : 'REFERENZ';
+  }
+  return hasLaterChange ? 'UEBERARBEITET' : 'FINAL';
+}
+
+/** Computes left RSE-register-tab summary counts: total involved RSE, added (+), removed (×) */
+export function getRseTabCountsForEvent(
+  ev: RsePhaseEvent,
+  dataset: SgeDataset
+): { totalRse: number; addedCount: number; removedCount: number } {
+  const rseIds = new Set<string>([ev.rseId]);
+  for (const ref of ev.references) {
+    if (ref.refRseId && ref.refRseId !== 'EXTERN') rseIds.add(ref.refRseId);
+  }
+  for (const kId of ev.kombiPartIds) {
+    const k = dataset.kombis.find((x) => x.kombiId === kId);
+    if (k) k.involvedRseIds.forEach((id) => rseIds.add(id));
+  }
+  for (const sId of ev.stepIds) {
+    const s = dataset.steps.find((x) => x.id === sId);
+    if (s) s.rseIds.forEach((id) => rseIds.add(id));
+  }
+
+  let addedCount = ev.statusCode === 'NEW' ? 1 : 0;
+  let removedCount = ev.statusCode === 'REM' ? 1 : 0;
+  for (const ref of ev.references) {
+    if (ref.originGeneration.toLowerCase().includes('neu') || ref.originGeneration.toLowerCase().includes('extern')) {
+      if (ev.statusCode !== 'NEW') addedCount++;
+    }
+    if (ref.variationType === 'REM' && ev.statusCode !== 'REM') {
+      removedCount++;
+    }
+  }
+
+  return {
+    totalRse: Math.max(1, rseIds.size),
+    addedCount,
+    removedCount,
+  };
+}
+
+export interface ExtractedMetricTile {
+  value: string;
+  caption: string;
+}
+
+/**
+ * Extracts up to 2 crisp quantitative metric callout tiles from observation/hypothesis text
+ * (e.g. "35 %", "ab 6°", "μ < 0,18", "120 mm") for the Stage 3 Detail Panel.
+ */
+export function extractMetricTilesFromText(text: string): ExtractedMetricTile[] {
+  if (!text) return [];
+  const tiles: ExtractedMetricTile[] = [];
+  const regex =
+    /(?:(?:ab|ca\.?|~|≥|≤|<|>|μ\s*[<≤>≥≈]?|±)\s*)?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:%|°C|°|mm|cm\/s|cm|m\/s|m\b|kg|g\b|Nm|N\b|V\b|A\b|W\b|Hz|ms|s\b|min|bar|rpm|Enten\/min|Stück|Enten|RSE)/gi;
+
+  let match: RegExpExecArray | null;
+  const seen = new Set<string>();
+  while ((match = regex.exec(text)) !== null && tiles.length < 2) {
+    const val = match[0].trim();
+    if (seen.has(val)) continue;
+    seen.add(val);
+    const start = Math.max(0, match.index - 18);
+    const end = Math.min(text.length, match.index + val.length + 52);
+    let snippet = text.slice(start, end).replace(/\s+/g, ' ').trim();
+    if (start > 0) snippet = `…${snippet}`;
+    if (end < text.length) snippet = `${snippet}…`;
+    tiles.push({ value: val, caption: snippet });
+  }
+  return tiles;
 }
 
 export function getKombisForRse(rseId: string, dataset: SgeDataset): KombiIntegration[] {

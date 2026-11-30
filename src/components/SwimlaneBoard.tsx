@@ -25,6 +25,7 @@ import {
   SgeDataset,
   StatusCode,
   StatusColorGroup,
+  SystemDomainId,
 } from '../types/sge';
 import {
   RseStateAtVersion,
@@ -34,6 +35,8 @@ import {
 } from '../utils/sgeAnalytics';
 import {
   ALL_STATUS_CODES,
+  OVERALL_SYSTEM_NAME,
+  SYSTEM_DOMAINS,
   VARIATION_MARKER_COLORS,
   formatLaneCodeAndLabel,
   formatStatusCodeDisplay,
@@ -41,6 +44,7 @@ import {
   getLaneDisplayName,
   getSwatchForStatus,
   getVariationShortLabel,
+  resolveLaneSystemDomain,
   statusCodeToColorGroup,
   statusCodeToVariationKind,
 } from '../utils/sgeVisualConfig';
@@ -94,6 +98,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   onOpenModal,
 }) => {
   const isEdit = appMode === 'edit';
+  const [collapsedDomains, setCollapsedDomains] = useState<Set<SystemDomainId>>(new Set());
   const [expandedLanes, setExpandedLanes] = useState<Set<string>>(new Set());
   const [showFutureSection, setShowFutureSection] = useState(false);
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
@@ -102,6 +107,28 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     () => new Map(dataset.dashboard.map((d) => [d.spurId, d])),
     [dataset.dashboard]
   );
+
+  const lanesByDomain = useMemo(() => {
+    const map: Record<SystemDomainId, string[]> = {
+      waschanlage: [],
+      sortiermodul: [],
+    };
+    for (const lane of dataset.lanes) {
+      const dash = dashboardBySpur.get(lane);
+      const dom = dash?.systemDomain ?? resolveLaneSystemDomain(lane);
+      map[dom].push(lane);
+    }
+    return map;
+  }, [dataset.lanes, dashboardBySpur]);
+
+  const toggleDomain = (domId: SystemDomainId) => {
+    setCollapsedDomains((prev) => {
+      const next = new Set(prev);
+      if (next.has(domId)) next.delete(domId);
+      else next.add(domId);
+      return next;
+    });
+  };
 
   const photoInfoByRse = useMemo(() => {
     const countMap = new Map<string, number>();
@@ -361,17 +388,17 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
               {linkedCauses.length > 0 && (
                 <div className="space-y-1">
                   {linkedCauses.map((c) => (
-                    <div key={c.id} className="rounded bg-white/80 p-1.5 text-slate-800">
+                    <div key={c.id} className="rounded bg-white/90 p-1.5 text-slate-800">
                       <div className="flex items-center gap-1 font-mono font-bold text-amber-800">
                         <FlaskConical className="h-2.5 w-2.5" />
                         <span>{c.id}: {c.title}</span>
                       </div>
-                      <p className="mt-0.5 line-clamp-2 text-[10px] text-slate-700">
-                        <strong>Fakt:</strong> {c.observation}
+                      <p className="mt-1 rounded border border-emerald-400 bg-emerald-50/60 px-1.5 py-1 line-clamp-2 text-[10px] text-slate-800">
+                        <strong className="text-emerald-800">Fakt:</strong> {c.observation}
                       </p>
                       {c.hypothesis && (
-                        <p className="mt-0.5 line-clamp-2 text-[10px] text-slate-600">
-                          <strong>Hypothese:</strong> {c.hypothesis}
+                        <p className="mt-1 rounded border border-dashed border-amber-400 bg-amber-50/60 px-1.5 py-1 line-clamp-2 text-[10px] text-slate-700">
+                          <strong className="text-amber-800">Hypothese:</strong> {c.hypothesis}
                         </p>
                       )}
                     </div>
@@ -491,8 +518,103 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-      <div className="space-y-3">
-        {dataset.lanes.map((spurId) => {
+      {/* Overall System Header Frame ("Wasch- und Sortieranlage") */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-900 px-4 py-2.5 text-white dark:border-slate-700 dark:bg-slate-950">
+        <div className="flex items-center gap-2.5">
+          <span className="rounded bg-blue-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-300 ring-1 ring-blue-400/40">
+            Gesamtsystem
+          </span>
+          <h2 className="text-sm font-bold tracking-tight">{OVERALL_SYSTEM_NAME}</h2>
+        </div>
+        <div className="flex items-center gap-2 font-mono text-[11px] text-slate-300">
+          <span>{selectedVersion.generationId} · {selectedVersion.engineeringGenId}</span>
+          <span className="text-slate-600">|</span>
+          <span>{selectedVersion.phaseName}</span>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        {SYSTEM_DOMAINS.map((domain) => {
+          const domainLanes = lanesByDomain[domain.id];
+          const isDomCollapsed = collapsedDomains.has(domain.id);
+          const domainActiveCount = domainLanes.reduce(
+            (sum, s) => sum + (activeByLane.get(s)?.length ?? 0),
+            0
+          );
+
+          return (
+            <div
+              key={domain.id}
+              className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/30"
+            >
+              {/* Collapsible Domain Header (Waschanlage / Sortiermodul) */}
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-slate-800 ${
+                  domain.id === 'waschanlage'
+                    ? 'bg-sky-50/90 dark:bg-sky-950/35'
+                    : 'bg-indigo-50/75 dark:bg-indigo-950/30'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleDomain(domain.id)}
+                  className="flex items-center gap-2 text-left"
+                >
+                  {isDomCollapsed ? (
+                    <ChevronRight className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+                  )}
+                  <span
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white ${
+                      domain.id === 'waschanlage' ? 'bg-sky-700' : 'bg-indigo-700'
+                    }`}
+                  >
+                    {domain.code}
+                  </span>
+                  <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    {domain.title}
+                  </span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    — {domain.subtitle}
+                  </span>
+                </button>
+                <div className="flex items-center gap-2 text-[11px] font-mono">
+                  <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                    {domainLanes.length} Spuren · {domainActiveCount} aktiv
+                  </span>
+                  {isEdit && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenModal({
+                          kind: 'add-rse',
+                          defaultSpur:
+                            domain.id === 'waschanlage'
+                              ? domainLanes[0] || 'W1_Waschmodul'
+                              : domainLanes[0] || 'S1_Rahmen_Peripherie',
+                          defaultVersionKey: selectedVersion.versionKey,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2 py-0.5 font-sans text-[11px] font-semibold text-white hover:bg-blue-700"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>RSE</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {!isDomCollapsed && domainLanes.length === 0 && (
+                <div className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+                  Noch keine Spuren/RSE für <strong>{domain.title}</strong> geladen (im Datenmodell
+                  & Excel-Template über <code>Systembereich = Waschanlage</code> vorbereitet).
+                </div>
+              )}
+
+              {!isDomCollapsed && domainLanes.length > 0 && (
+                <div className="space-y-3 p-3">
+                  {domainLanes.map((spurId) => {
           const laneItems = activeByLane.get(spurId) ?? [];
           const dash = dashboardBySpur.get(spurId);
           const { code } = formatLaneCodeAndLabel(spurId);
@@ -648,6 +770,11 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                 )}
               </div>
             </section>
+          );
+                  })}
+                </div>
+              )}
+            </div>
           );
         })}
       </div>

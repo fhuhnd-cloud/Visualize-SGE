@@ -20,6 +20,7 @@ import {
   derivePlanningCategoryFromStatus,
   deriveVariationTypeFromStatus,
   isPlannedStatusCode,
+  resolveLaneSystemDomain,
   statusCodeToVariationKind,
 } from './sgeVisualConfig';
 
@@ -190,6 +191,7 @@ export function updateSpur(
         ...dataset.dashboard,
         {
           spurId,
+          systemDomain: resolveLaneSystemDomain(spurId),
           name: patch.name ?? spurId,
           role: patch.role ?? '',
           totalRse: 0,
@@ -258,6 +260,7 @@ export function addRse(
   const newRse: RseMaster = {
     rseId,
     spur: input.spur,
+    systemDomain: resolveLaneSystemDomain(input.spur),
     name: input.name.trim() || rseId,
     origin: input.origin || 'Neu / Extern',
     firstVersion: version?.phaseName ?? input.firstVersionKey,
@@ -333,9 +336,12 @@ export function updateRse(
   const rseList = dataset.rseList.map((r) => {
     if (r.rseId !== rseId) return r;
     const kombiRaw = patch.currentKombiIdRaw !== undefined ? patch.currentKombiIdRaw : r.currentKombiIdRaw;
+    const nextSpur = patch.spur ?? r.spur;
     return {
       ...r,
       ...patch,
+      spur: nextSpur,
+      systemDomain: resolveLaneSystemDomain(nextSpur),
       currentKombiIdRaw: kombiRaw,
       currentKombiIds: parseIdList(kombiRaw),
     };
@@ -381,6 +387,10 @@ export function upsertRseEvent(
     stepIdRaw?: string;
     kombiPartIdRaw?: string;
     mediaRef?: string;
+    metricLabel?: string;
+    plannedValue?: string;
+    actualValue?: string;
+    metricUnit?: string;
   }
 ): SgeDataset {
   const rse = dataset.rseList.find((r) => r.rseId === input.rseId);
@@ -415,6 +425,10 @@ export function upsertRseEvent(
         kombiPartIdRaw: kombiRaw,
         kombiPartIds: parseIdList(kombiRaw),
         mediaRef: input.mediaRef !== undefined ? input.mediaRef : e.mediaRef,
+        metricLabel: input.metricLabel !== undefined ? input.metricLabel : e.metricLabel,
+        plannedValue: input.plannedValue !== undefined ? input.plannedValue : e.plannedValue,
+        actualValue: input.actualValue !== undefined ? input.actualValue : e.actualValue,
+        metricUnit: input.metricUnit !== undefined ? input.metricUnit : e.metricUnit,
       };
     });
     return reconcileDerivedFields({ ...dataset, events });
@@ -424,6 +438,9 @@ export function upsertRseEvent(
   const causeRaw = input.causeIdRaw ?? '';
   const stepRaw = input.stepIdRaw ?? '';
   const kombiRaw = input.kombiPartIdRaw ?? '';
+  const prevVersion = [...dataset.versions]
+    .reverse()
+    .find((v) => v.sortOrder < ver.sortOrder);
   const newEv: RsePhaseEvent = {
     eventId: newEventId,
     rseId: rse.rseId,
@@ -446,12 +463,16 @@ export function upsertRseEvent(
     stepIds: parseIdList(stepRaw),
     reviewStatus: 'Bearbeitet',
     mediaRef: input.mediaRef ?? '',
+    metricLabel: input.metricLabel ?? '',
+    plannedValue: input.plannedValue ?? '',
+    actualValue: input.actualValue ?? '',
+    metricUnit: input.metricUnit ?? '',
     references: [
       {
         id: `${newEventId}_ref_1`,
         refRseId: rse.rseId,
         refName: rse.name,
-        originGeneration: ver.sortOrder > 1 ? `G_${Math.max(0, ver.sortOrder - 2)}` : 'G_0',
+        originGeneration: prevVersion ? prevVersion.generationId : 'G_0',
         variationType: sgeVar,
         rationale: input.rationale || 'Neu erfasste Referenz',
       },
@@ -755,6 +776,10 @@ export function upsertCause(
     observation: string;
     hypothesis: string;
     learningsRaw: string;
+    metricLabel?: string;
+    plannedValue?: string;
+    actualValue?: string;
+    metricUnit?: string;
   },
   attachToEventId?: string
 ): SgeDataset {
@@ -770,6 +795,10 @@ export function upsertCause(
     observation: input.observation,
     hypothesis: input.hypothesis,
     learnings: parseIdList(input.learningsRaw),
+    metricLabel: input.metricLabel ?? '',
+    plannedValue: input.plannedValue ?? '',
+    actualValue: input.actualValue ?? '',
+    metricUnit: input.metricUnit ?? '',
     rowIndex: dataset.causes.length + 2,
   };
   const causes = exists

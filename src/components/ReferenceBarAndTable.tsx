@@ -318,7 +318,6 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
                         <option value="G_0">G_0</option>
                         <option value="G_1">G_1</option>
                         <option value="G_2">G_2</option>
-                        <option value="G_3">G_3</option>
                         <option value="Extern">Extern</option>
                       </select>
                       <select

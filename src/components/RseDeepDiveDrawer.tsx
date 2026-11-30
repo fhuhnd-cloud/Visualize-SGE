@@ -44,6 +44,7 @@ import { ModalState } from './EntityEditModals';
 import { LightboxPayload } from './LightboxModal';
 import { MediaDropzone } from './MediaDropzone';
 import { ReferenceBarAndTable } from './ReferenceBarAndTable';
+import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
 interface RseDeepDiveDrawerProps {
   rseId: string | null;
@@ -283,11 +284,17 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                       )}
                     </div>
                     <div className="mt-1 font-semibold text-slate-900 dark:text-white">{c.title}</div>
-                    <p className="mt-1.5 rounded bg-white/80 p-1.5 text-[11px] dark:bg-slate-900/70">
-                      <strong className="text-emerald-700">Fakt:</strong> {c.observation}
+                    <p className="mt-2 rounded-lg border-2 border-emerald-500 bg-emerald-50/50 p-2 text-[11px] dark:border-emerald-600 dark:bg-emerald-950/25">
+                      <strong className="text-emerald-800 dark:text-emerald-300">
+                        Dokumentierte Beobachtung (Fakt):
+                      </strong>{' '}
+                      {c.observation}
                     </p>
-                    <p className="mt-1 rounded bg-white/80 p-1.5 text-[11px] dark:bg-slate-900/70">
-                      <strong className="text-amber-700">Hypothese:</strong> {c.hypothesis}
+                    <p className="mt-1.5 rounded-lg border-2 border-dashed border-amber-500 bg-amber-50/50 p-2 text-[11px] dark:border-amber-500/80 dark:bg-amber-950/25">
+                      <strong className="text-amber-800 dark:text-amber-300">
+                        Hypothese / Grenze der Nachweiskraft:
+                      </strong>{' '}
+                      {c.hypothesis}
                     </p>
                   </div>
                 ))
@@ -749,8 +756,9 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                       className="flex flex-wrap items-center justify-between gap-2 rounded-t-[10px] border-b px-3 py-2 text-xs"
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded bg-white/85 px-1.5 py-0.2 font-mono text-[10px] font-bold text-slate-800">
-                          {ver.generationId} · {ver.engineeringGenId}
+                        <span className="rounded bg-white/85 px-1.5 py-0.5 text-[10px] font-bold text-slate-800">
+                          <SgeIndexSpan code={ver.generationId} /> ·{' '}
+                          <SgeIndexSpan code={ver.engineeringGenId} />
                         </span>
                         <span className="font-mono font-bold">{ver.phaseName}</span>
                         {isEdit && effectiveStatus ? (
@@ -837,6 +845,27 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                             </div>
                           )}
 
+                          {(ev.plannedValue || ev.actualValue) && (
+                            <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-slate-50/80 p-2 text-[11px] dark:border-slate-700 dark:bg-slate-950/40">
+                              <div>
+                                <div className="text-[9.5px] font-bold uppercase tracking-wide text-blue-700 dark:text-blue-400">
+                                  Soll ({ev.metricLabel || 'Planung'})
+                                </div>
+                                <div className="font-mono font-bold text-slate-900 dark:text-white">
+                                  {ev.plannedValue || '—'} {ev.plannedValue ? ev.metricUnit || '' : ''}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-[9.5px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+                                  Ist ({ev.isPlanned ? 'EC' : 'UD'})
+                                </div>
+                                <div className="font-mono font-bold text-slate-900 dark:text-white">
+                                  {ev.actualValue || '—'} {ev.actualValue ? ev.metricUnit || '' : ''}
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
                           {/* Linked Ursachen */}
                           {(linkedCauses.length > 0 || isEdit) && (
                             <div className="space-y-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
@@ -889,20 +918,31 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                   <div className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">
                                     {cause.title}
                                   </div>
-                                  <div className="mt-1.5 grid gap-1.5 text-[11px]">
-                                    <div className="rounded bg-white/80 p-1.5 dark:bg-slate-900/70">
-                                      <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                                        Fakt (Beobachtung):{' '}
+                                  <div className="mt-1.5 grid gap-2 text-[11px]">
+                                    {(cause.plannedValue || cause.actualValue) && (
+                                      <div className="flex items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2 py-1 font-mono text-[10.5px] dark:border-slate-700 dark:bg-slate-900">
+                                        <span className="font-sans font-semibold text-slate-500">
+                                          {cause.metricLabel || 'Soll / Ist'}
+                                        </span>
+                                        <span className="font-bold text-slate-800 dark:text-slate-100">
+                                          Soll {cause.plannedValue || '—'} → Ist {cause.actualValue || '—'}{' '}
+                                          {cause.metricUnit || ''}
+                                        </span>
+                                      </div>
+                                    )}
+                                    <div className="rounded-lg border-2 border-emerald-500 bg-emerald-50/50 p-2 dark:border-emerald-600 dark:bg-emerald-950/25">
+                                      <span className="font-bold text-emerald-800 dark:text-emerald-300">
+                                        Dokumentierte Beobachtung (Fakt):{' '}
                                       </span>
-                                      <span className="text-slate-800 dark:text-slate-200">
+                                      <span className="text-slate-800 dark:text-slate-100">
                                         {cause.observation || '—'}
                                       </span>
                                     </div>
-                                    <div className="rounded bg-white/80 p-1.5 dark:bg-slate-900/70">
-                                      <span className="font-bold text-amber-700 dark:text-amber-400">
-                                        Hypothese / Grenze:{' '}
+                                    <div className="rounded-lg border-2 border-dashed border-amber-500 bg-amber-50/50 p-2 dark:border-amber-500/80 dark:bg-amber-950/25">
+                                      <span className="font-bold text-amber-800 dark:text-amber-300">
+                                        Hypothese / Grenze der Nachweiskraft:{' '}
                                       </span>
-                                      <span className="text-slate-700 dark:text-slate-300">
+                                      <span className="text-slate-700 dark:text-slate-200">
                                         {cause.hypothesis || '—'}
                                       </span>
                                     </div>

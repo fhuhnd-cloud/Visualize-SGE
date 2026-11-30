@@ -129,9 +129,12 @@ export default function App() {
     try {
       if (!ignoreSaved) {
         const persisted = await loadPersistedDatasetFromIndexedDb();
-        // Verify schema has Model of SGE fields (generationId + references) before restoring
+        // Verify schema has updated G_0–G_2 hierarchy (no legacy G_3) + systemDomain + references
+        const hasLegacyG3 = persisted?.dataset?.versions?.some((v) => /^G_?3$/i.test(v.generationId));
         const hasNewSchema =
           Boolean(persisted?.dataset?.versions?.[0]?.generationId) &&
+          !hasLegacyG3 &&
+          Boolean(persisted?.dataset?.rseList?.[0]?.systemDomain) &&
           Array.isArray(persisted?.dataset?.events?.[0]?.references);
         if (persisted?.dataset && persisted.dataset.rseList.length > 0 && hasNewSchema) {
           setDataset(persisted.dataset);
@@ -555,6 +558,10 @@ export default function App() {
                   )
                 }
                 onOpenModal={setModal}
+                onUploadMedia={handleUploadMedia}
+                onUpdateMediaCaption={handleUpdateMediaCaption}
+                onDeleteMedia={handleDeleteMedia}
+                onOpenLightbox={setLightboxItem}
               />
             )}
 

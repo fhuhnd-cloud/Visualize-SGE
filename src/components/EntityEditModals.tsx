@@ -62,6 +62,10 @@ interface EntityEditModalsProps {
     stepIdRaw?: string;
     kombiPartIdRaw?: string;
     mediaRef?: string;
+    metricLabel?: string;
+    plannedValue?: string;
+    actualValue?: string;
+    metricUnit?: string;
   }) => void;
   onDeleteEvent: (eventId: string) => void;
   onUpsertArrow: (input: {
@@ -97,6 +101,10 @@ interface EntityEditModalsProps {
       observation: string;
       hypothesis: string;
       learningsRaw: string;
+      metricLabel?: string;
+      plannedValue?: string;
+      actualValue?: string;
+      metricUnit?: string;
     },
     attachToEventId?: string
   ) => void;
@@ -255,6 +263,9 @@ const AddRseForm: React.FC<
               onChange={(e) => setSpur(e.target.value)}
               className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800"
             >
+              {!dataset.lanes.includes('W1_Waschmodul') && (
+                <option value="W1_Waschmodul">W1_Waschmodul (Waschanlage)</option>
+              )}
               {dataset.lanes.map((l) => (
                 <option key={l} value={l}>
                   {l} ({getLaneDisplayName(l)})
@@ -487,6 +498,10 @@ const UpsertEventForm: React.FC<
   const [rationale, setRationale] = useState(existing?.rationale ?? '');
   const [causeIdRaw, setCauseIdRaw] = useState(existing?.causeIdRaw ?? '');
   const [kombiPartIdRaw, setKombiPartIdRaw] = useState(existing?.kombiPartIdRaw ?? '');
+  const [metricLabel, setMetricLabel] = useState(existing?.metricLabel ?? '');
+  const [plannedValue, setPlannedValue] = useState(existing?.plannedValue ?? '');
+  const [actualValue, setActualValue] = useState(existing?.actualValue ?? '');
+  const [metricUnit, setMetricUnit] = useState(existing?.metricUnit ?? '');
 
   return (
     <form
@@ -501,6 +516,10 @@ const UpsertEventForm: React.FC<
           rationale,
           causeIdRaw,
           kombiPartIdRaw,
+          metricLabel,
+          plannedValue,
+          actualValue,
+          metricUnit,
         });
         onClose();
       }}
@@ -512,7 +531,7 @@ const UpsertEventForm: React.FC<
             ? `Versions-Event ${existing.eventId} bearbeiten`
             : `Neues Versions-Event für ${modal.rseId}`
         }
-        subtitle={`RSE ${modal.rseId} · ISEM-Farbcode & Begründung zuweisen`}
+        subtitle={`RSE ${modal.rseId} · ISEM-Farbcode, Begründung & Soll-/Ist-Kennwerte`}
         onClose={onClose}
       />
       <div className="space-y-3 overflow-y-auto p-5 text-xs">
@@ -526,7 +545,7 @@ const UpsertEventForm: React.FC<
           >
             {dataset.versions.map((v) => (
               <option key={v.versionKey} value={v.versionKey}>
-                {v.phaseName}
+                {v.engineeringGenId} · {v.phaseName}
               </option>
             ))}
           </select>
@@ -544,7 +563,7 @@ const UpsertEventForm: React.FC<
             Kurzbeschreibung Zustand
           </label>
           <textarea
-            rows={3}
+            rows={2}
             value={stateDescription}
             onChange={(e) => setStateDescription(e.target.value)}
             className="mt-1 w-full rounded-md border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-800"
@@ -559,6 +578,63 @@ const UpsertEventForm: React.FC<
             onChange={(e) => setRationale(e.target.value)}
             className="mt-1 w-full rounded-md border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-800"
           />
+        </div>
+
+        {/* Soll-/Planungsdaten vs. Ist-/Messwert */}
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/40">
+          <div className="mb-2 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+            Soll- / Planungsdaten vs. Ist-Messwert (EC / UD Nachweis)
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="col-span-2 sm:col-span-1">
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Kennwert-Label
+              </label>
+              <input
+                type="text"
+                value={metricLabel}
+                onChange={(e) => setMetricLabel(e.target.value)}
+                placeholder="z. B. Rutschquote Nasslauf"
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Einheit
+              </label>
+              <input
+                type="text"
+                value={metricUnit}
+                onChange={(e) => setMetricUnit(e.target.value)}
+                placeholder="z. B. %, °, mm, s"
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                Soll- / Planungswert
+              </label>
+              <input
+                type="text"
+                value={plannedValue}
+                onChange={(e) => setPlannedValue(e.target.value)}
+                placeholder="z. B. < 5"
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                Ist- / Messwert
+              </label>
+              <input
+                type="text"
+                value={actualValue}
+                onChange={(e) => setActualValue(e.target.value)}
+                placeholder="z. B. 35"
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -970,6 +1046,10 @@ const UpsertCauseForm: React.FC<
   const [observation, setObservation] = useState(ex?.observation ?? '');
   const [hypothesis, setHypothesis] = useState(ex?.hypothesis ?? '');
   const [learningsRaw, setLearningsRaw] = useState(ex?.learnings.join(', ') ?? '');
+  const [metricLabel, setMetricLabel] = useState(ex?.metricLabel ?? '');
+  const [plannedValue, setPlannedValue] = useState(ex?.plannedValue ?? '');
+  const [actualValue, setActualValue] = useState(ex?.actualValue ?? '');
+  const [metricUnit, setMetricUnit] = useState(ex?.metricUnit ?? '');
 
   return (
     <form
@@ -987,6 +1067,10 @@ const UpsertCauseForm: React.FC<
             observation,
             hypothesis,
             learningsRaw,
+            metricLabel,
+            plannedValue,
+            actualValue,
+            metricUnit,
           },
           modal.attachToEventId
         );
@@ -1030,27 +1114,63 @@ const UpsertCauseForm: React.FC<
             className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800"
           />
         </div>
-        <div>
-          <label className="font-semibold text-slate-600 dark:text-slate-300">
-            Dokumentierte Beobachtung / Fakt
+        <div className="rounded-lg border-2 border-emerald-400/80 bg-emerald-50/40 p-2.5 dark:border-emerald-700 dark:bg-emerald-950/20">
+          <label className="font-bold text-emerald-800 dark:text-emerald-300">
+            Dokumentierte Beobachtung (Fakt)
           </label>
           <textarea
             rows={3}
             value={observation}
             onChange={(e) => setObservation(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-800"
+            className="mt-1 w-full rounded-md border border-emerald-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-800"
           />
         </div>
-        <div>
-          <label className="font-semibold text-slate-600 dark:text-slate-300">
+        <div className="rounded-lg border-2 border-dashed border-amber-400 bg-amber-50/40 p-2.5 dark:border-amber-600 dark:bg-amber-950/20">
+          <label className="font-bold text-amber-900 dark:text-amber-300">
             Hypothese / Grenze der Nachweiskraft
           </label>
           <textarea
             rows={2}
             value={hypothesis}
             onChange={(e) => setHypothesis(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-800"
+            className="mt-1 w-full rounded-md border border-amber-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-800"
           />
+        </div>
+        {/* Soll-/Ist-Kennwerte */}
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/40">
+          <div className="mb-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+            Soll- / Ist-Kennwert (optional)
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={metricLabel}
+              onChange={(e) => setMetricLabel(e.target.value)}
+              placeholder="Kennwert-Label (z. B. Rutschquote)"
+              className="rounded border border-slate-300 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-800"
+            />
+            <input
+              type="text"
+              value={metricUnit}
+              onChange={(e) => setMetricUnit(e.target.value)}
+              placeholder="Einheit (z. B. %, °, mm)"
+              className="rounded border border-slate-300 bg-white px-2 py-1 font-mono dark:border-slate-700 dark:bg-slate-800"
+            />
+            <input
+              type="text"
+              value={plannedValue}
+              onChange={(e) => setPlannedValue(e.target.value)}
+              placeholder="Soll- / Planungswert"
+              className="rounded border border-slate-300 bg-white px-2 py-1 font-mono dark:border-slate-700 dark:bg-slate-800"
+            />
+            <input
+              type="text"
+              value={actualValue}
+              onChange={(e) => setActualValue(e.target.value)}
+              placeholder="Ist- / Messwert"
+              className="rounded border border-slate-300 bg-white px-2 py-1 font-mono dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
         </div>
       </div>
       <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 dark:border-slate-800">
@@ -1320,7 +1440,7 @@ const EditVersionForm: React.FC<
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="font-semibold text-slate-600 dark:text-slate-300">
-              Generation_ID (z. B. G_0 .. G_3)
+              Generation_ID (G_0, G_1, G_2)
             </label>
             <input
               type="text"
@@ -1331,7 +1451,7 @@ const EditVersionForm: React.FC<
           </div>
           <div>
             <label className="font-semibold text-slate-600 dark:text-slate-300">
-              Engineering_Gen_ID (z. B. E_{'{3,2}'})
+              Engineering_Gen_ID (z. B. E_{'{2,2}'})
             </label>
             <input
               type="text"

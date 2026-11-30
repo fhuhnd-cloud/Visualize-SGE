@@ -30,6 +30,7 @@ import {
   derivePlanningCategoryFromStatus,
   deriveVariationTypeFromStatus,
   isPlannedStatusCode,
+  resolveLaneSystemDomain,
   statusCodeToVariationKind,
 } from './sgeVisualConfig';
 
@@ -188,12 +189,16 @@ export function sortSgeLanes(lanesFromData: string[]): string[] {
 }
 
 /**
- * Default SGE Generation Hierarchy ("Model of SGE" – Albers et al.) for legacy v14 workbooks
- * that do not yet carry explicit Generation_ID / Engineering_Gen_ID columns:
- * - G_0: Referenzsystem (Gen. n-1, v0.0)
- * - G_1: GSD-Abschluss (v1.0 -> E_{1,1}, ME G_1)
- * - G_2: Entenrennen (v1.1 -> E_{2,1}, ME G_2)
- * - G_3: Antrittsvorlesung / Aktueller Stand (v1.2 E_{3,1}, v2.0 E_{3,2}, v2.1 E_{3,3}, v2.2 E_{3,4} -> ME G_3)
+ * Canonical SGE Generation Hierarchy ("Model of SGE" – Albers et al. & ICED27):
+ * STRICTLY G_0, G_1, G_2 (NO G_3!):
+ * - G_0: Referenzsystem (Gen. n-1) -> v0.0 Vorgängersystem
+ * - G_1: Systemgeneration 1 (GSD-Abschluss) -> v1.0 Dreigurt-Förderband (E_{1,1} .. ME G_1)
+ * - G_2: Systemgeneration 2 (Aktuelle Entwicklung):
+ *     E_{2,1}: v1.1 Entenrennen (M1: Entenrennen)
+ *     E_{2,2}: v1.2 Antrittsvorlesung (M2: Antrittsvorlesung)
+ *     E_{2,3}: v2.0 Ultraschall-Umbau
+ *     E_{2,4}: v2.1 GSD-Auftakt / Ein-Sensor-Betrieb (M3: GSD-Auftakt)
+ *     E_{2,5}: v2.2 Aktueller Konsolidierungsstand (ME G_2)
  */
 function inferDefaultGenerationMeta(
   versionKey: string,
@@ -225,47 +230,48 @@ function inferDefaultGenerationMeta(
   if (vk === 'v1.1' || sortOrder === 3) {
     return {
       generationId: 'G_2',
-      generationName: 'Entenrennen',
+      generationName: 'Aktuelle Entwicklung',
       engineeringGenId: 'E_{2,1}',
-      milestoneLabel: 'ME G_2',
+      milestoneLabel: milestoneBadge || 'M1: Entenrennen',
     };
   }
   if (vk === 'v1.2' || sortOrder === 4) {
     return {
-      generationId: 'G_3',
-      generationName: 'Antrittsvorlesung / Aktueller Stand',
-      engineeringGenId: 'E_{3,1}',
-      milestoneLabel: milestoneBadge ? 'M2' : '',
+      generationId: 'G_2',
+      generationName: 'Aktuelle Entwicklung',
+      engineeringGenId: 'E_{2,2}',
+      milestoneLabel: milestoneBadge || 'M2: Antrittsvorlesung',
     };
   }
   if (vk === 'v2.0' || sortOrder === 5) {
     return {
-      generationId: 'G_3',
-      generationName: 'Antrittsvorlesung / Aktueller Stand',
-      engineeringGenId: 'E_{3,2}',
+      generationId: 'G_2',
+      generationName: 'Aktuelle Entwicklung',
+      engineeringGenId: 'E_{2,3}',
       milestoneLabel: '',
     };
   }
   if (vk === 'v2.1' || sortOrder === 6) {
     return {
-      generationId: 'G_3',
-      generationName: 'Antrittsvorlesung / Aktueller Stand',
-      engineeringGenId: 'E_{3,3}',
-      milestoneLabel: milestoneBadge ? 'M3' : '',
+      generationId: 'G_2',
+      generationName: 'Aktuelle Entwicklung',
+      engineeringGenId: 'E_{2,4}',
+      milestoneLabel: milestoneBadge || 'M3: GSD-Auftakt',
     };
   }
   if (vk === 'v2.2' || sortOrder === 7) {
     return {
-      generationId: 'G_3',
-      generationName: 'Antrittsvorlesung / Aktueller Stand',
-      engineeringGenId: 'E_{3,4}',
-      milestoneLabel: 'ME G_3',
+      generationId: 'G_2',
+      generationName: 'Aktuelle Entwicklung',
+      engineeringGenId: 'E_{2,5}',
+      milestoneLabel: 'ME G_2',
     };
   }
+  const extraIdx = Math.max(1, sortOrder - 2);
   return {
-    generationId: `G_${Math.max(1, sortOrder - 3)}`,
-    generationName: `Generation ${Math.max(1, sortOrder - 3)}`,
-    engineeringGenId: `E_{${Math.max(1, sortOrder - 3)},1}`,
+    generationId: 'G_2',
+    generationName: 'Aktuelle Entwicklung',
+    engineeringGenId: `E_{2,${extraIdx}}`,
     milestoneLabel: milestoneBadge || '',
   };
 }
@@ -835,12 +841,25 @@ export function parseExcelBuffer(
       const milestoneBadge = milestoneBadgeRaw === '-' ? '' : milestoneBadgeRaw;
       const inferred = inferDefaultGenerationMeta(versionKey, sortOrder, milestoneBadge);
 
-      const generationId = acc.get(['Generation_ID']) || inferred.generationId;
-      const generationName = acc.get(['Generation_Name']) || inferred.generationName;
-      const engineeringGenId = acc.get(['Engineering_Gen_ID']) || inferred.engineeringGenId;
+      const rawGenId = acc.get(['Generation_ID']);
+      const isLegacyG3 = /^G_?3$/i.test(rawGenId.trim());
+      const generationId = !rawGenId || isLegacyG3 ? inferred.generationId : rawGenId;
+      const generationName =
+        !acc.get(['Generation_Name']) || isLegacyG3
+          ? inferred.generationName
+          : acc.get(['Generation_Name']);
+      const rawEngGen = acc.get(['Engineering_Gen_ID']);
+      const engineeringGenId =
+        !rawEngGen || isLegacyG3 || /E_?\{?3,/i.test(rawEngGen)
+          ? inferred.engineeringGenId
+          : rawEngGen;
       const milestoneLabelRaw = acc.get(['Meilenstein_Label']);
       const milestoneLabel =
-        milestoneLabelRaw === '-' ? '' : milestoneLabelRaw || inferred.milestoneLabel;
+        milestoneLabelRaw === '-'
+          ? ''
+          : !milestoneLabelRaw || /ME\s*G_?3/i.test(milestoneLabelRaw)
+            ? inferred.milestoneLabel
+            : milestoneLabelRaw;
 
       const isMilestone =
         /^ME\s*G/i.test(milestoneLabel) ||
@@ -878,9 +897,14 @@ export function parseExcelBuffer(
       const acc = makeAccessor(row);
       const spurIdRaw = acc.get(['Spur_ID']);
       if (!spurIdRaw) continue;
+      const resolvedSpurId =
+        spurIdRaw.toUpperCase() === 'SUMME' ? 'SUMME' : resolveCanonicalLane(spurIdRaw);
+      const rawDomain = acc.get(['Systembereich', 'Subsystem_Bereich', 'Bereich']);
+      const rawName = acc.get(['Systemspur / Baugruppe', 'Systemspur']);
       const item: SpurDashboardRow = {
-        spurId: spurIdRaw.toUpperCase() === 'SUMME' ? 'SUMME' : resolveCanonicalLane(spurIdRaw),
-        name: acc.get(['Systemspur / Baugruppe', 'Systemspur']),
+        spurId: resolvedSpurId,
+        systemDomain: resolveLaneSystemDomain(resolvedSpurId, rawDomain),
+        name: rawName.replace(/S0\s*Gesamtsystem/gi, 'Sortiermodul'),
         role: acc.get(['Rolle im Gesamtsystem']),
         totalRse: parseNumber(acc.get(['RSE gesamt'])),
         activeRseV22: parseNumber(acc.get(['Aktive RSE (v2.2)', 'Aktive RSE'])),
@@ -920,9 +944,12 @@ export function parseExcelBuffer(
             ? resolveVersionNrFromText(removalVersion, versions)
             : null;
       const currentKombiIdRaw = acc.get(['Aktuelle_Kombi_ID']);
+      const resolvedSpur = resolveCanonicalLane(acc.get(['Spur']));
+      const rawDomain = acc.get(['Systembereich', 'Subsystem_Bereich', 'Bereich']);
       rseList.push({
         rseId,
-        spur: resolveCanonicalLane(acc.get(['Spur'])),
+        spur: resolvedSpur,
+        systemDomain: resolveLaneSystemDomain(resolvedSpur, rawDomain),
         name: acc.get(['RSE_Bezeichnung']),
         origin: acc.get(['Herkunft']),
         firstVersion: firstVerRaw,
@@ -1000,6 +1027,10 @@ export function parseExcelBuffer(
         stepIds: parseIdList(stepIdRaw),
         reviewStatus: acc.get(['Pruefstatus_Inhalt']),
         mediaRef: acc.get(['Medien_Ref']),
+        metricLabel: acc.get(['Kennwert_Label', 'Kennwert']),
+        plannedValue: acc.get(['Soll_Wert', 'Soll_Planungswert', 'Planungswert']),
+        actualValue: acc.get(['Ist_Wert', 'Ist_Messwert', 'Messwert']),
+        metricUnit: acc.get(['Einheit', 'Kennwert_Einheit']),
         references: [],
         rowIndex: row.rowIndex,
       });
@@ -1216,6 +1247,10 @@ export function parseExcelBuffer(
         stand: acc.get(['Automatischer_Stand']),
         detailBox: acc.get(['Detail_Box']),
         learnings: parseIdList(acc.get(['Learnings'])),
+        metricLabel: acc.get(['Kennwert_Label', 'Kennwert']),
+        plannedValue: acc.get(['Soll_Wert', 'Soll_Planungswert', 'Planungswert']),
+        actualValue: acc.get(['Ist_Wert', 'Ist_Messwert', 'Messwert']),
+        metricUnit: acc.get(['Einheit', 'Kennwert_Einheit']),
         rowIndex: row.rowIndex,
       });
     }
@@ -1240,6 +1275,10 @@ export function parseExcelBuffer(
         observation: acc.get(['Dokumentierte Beobachtung / Fakt', 'Beobachtung']),
         hypothesis: acc.get(['Hypothese / Grenze der Nachweiskraft', 'Hypothese']),
         learnings: parseIdList(acc.get(['Learnings'])),
+        metricLabel: acc.get(['Kennwert_Label', 'Kennwert']),
+        plannedValue: acc.get(['Soll_Wert', 'Soll_Planungswert', 'Planungswert']),
+        actualValue: acc.get(['Ist_Wert', 'Ist_Messwert', 'Messwert']),
+        metricUnit: acc.get(['Einheit', 'Kennwert_Einheit']),
         rowIndex: row.rowIndex,
       });
     }
@@ -1499,6 +1538,7 @@ export function buildUpdatedWorkbookBytes(
   // 1. Überblick_Dashboard
   const dashRows = dataset.dashboard.map((d) => ({
     Spur_ID: d.spurId,
+    Systembereich: d.systemDomain === 'waschanlage' ? 'Waschanlage' : 'Sortiermodul',
     'Systemspur / Baugruppe': d.name,
     'Rolle im Gesamtsystem': d.role,
     'RSE gesamt': d.totalRse,
@@ -1514,6 +1554,7 @@ export function buildUpdatedWorkbookBytes(
     const t = dataset.dashboardTotal;
     dashRows.push({
       Spur_ID: 'SUMME',
+      Systembereich: 'Gesamtsystem',
       'Systemspur / Baugruppe': t.name,
       'Rolle im Gesamtsystem': t.role,
       'RSE gesamt': t.totalRse,
@@ -1550,6 +1591,7 @@ export function buildUpdatedWorkbookBytes(
     XLSX.utils.json_to_sheet(
       dataset.rseList.map((r) => ({
         RSE_ID: r.rseId,
+        Systembereich: r.systemDomain === 'waschanlage' ? 'Waschanlage' : 'Sortiermodul',
         Spur: r.spur,
         RSE_Bezeichnung: r.name,
         Herkunft: r.origin,
@@ -1587,6 +1629,10 @@ export function buildUpdatedWorkbookBytes(
         Kombi_Bauteil_ID: e.kombiPartIdRaw,
         Kurzbeschreibung_Zustand: e.stateDescription,
         Begruendung: e.rationale,
+        Kennwert_Label: e.metricLabel ?? '',
+        Soll_Wert: e.plannedValue ?? '',
+        Ist_Wert: e.actualValue ?? '',
+        Einheit: e.metricUnit ?? '',
         Ursache_ID: e.causeIdRaw,
         Schritt_ID: e.stepIdRaw,
         Pruefstatus_Inhalt: e.reviewStatus,
@@ -1668,6 +1714,10 @@ export function buildUpdatedWorkbookBytes(
         'Konstruktive / Logische Ausführung (Was wurde gebaut/geändert?)': s.implementation,
         Automatischer_Stand: s.stand,
         Detail_Box: s.detailBox,
+        Kennwert_Label: s.metricLabel ?? '',
+        Soll_Wert: s.plannedValue ?? '',
+        Ist_Wert: s.actualValue ?? '',
+        Einheit: s.metricUnit ?? '',
         Learnings: s.learnings.join(', '),
       }))
     ),
@@ -1687,6 +1737,10 @@ export function buildUpdatedWorkbookBytes(
         'Kurz_Titel (Befund / Test / Problem)': c.title,
         'Dokumentierte Beobachtung / Fakt': c.observation,
         'Hypothese / Grenze der Nachweiskraft': c.hypothesis,
+        Kennwert_Label: c.metricLabel ?? '',
+        Soll_Wert: c.plannedValue ?? '',
+        Ist_Wert: c.actualValue ?? '',
+        Einheit: c.metricUnit ?? '',
         Learnings: c.learnings.join(', '),
       }))
     ),
@@ -1800,12 +1854,13 @@ export function downloadSampleProjectXlsx(
   mediaMap: Record<string, MediaAttachment> = {}
 ): void {
   const bytes = buildUpdatedWorkbookBytes(dataset, undefined, mediaMap);
-  triggerXlsxDownload(bytes, 'Duckomat_SGE_Beispielprojekt_G0_G3.xlsx');
+  triggerXlsxDownload(bytes, 'Duckomat_SGE_Beispielprojekt_G0_G2.xlsx');
 }
 
 /**
  * Generates and downloads a clean empty SGE Excel template including an instructional
- * sheet ("Anleitung_SGE_Modell") explaining G_n, E_{n,m}, ME G_n, CV/AV/PV, and RSE_Referenzen.
+ * sheet ("Anleitung_SGE_Modell") explaining G_0–G_2, E_{n,m}, ME G_n, CV/AV/PV,
+ * two-level system domains (Waschanlage / Sortiermodul), Soll-/Ist-Kennwerte, and RSE_Referenzen.
  */
 export function buildEmptySgeTemplateBytes(): Uint8Array {
   const wb = XLSX.utils.book_new();
@@ -1813,49 +1868,63 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
   // Sheet 0: Anleitung_SGE_Modell
   const guideRows = [
     {
-      Abschnitt: '1. Generationen-Hierarchie (G_n & E_{n,m})',
-      Konzept: 'Systemgenerationen G_0 .. G_n',
+      Abschnitt: '1. Generationen-Hierarchie (G_0 – G_2 & E_{n,m})',
+      Konzept: 'Systemgenerationen G_0, G_1, G_2 (kein G_3)',
       Erklaerung:
-        'G_0 bezeichnet das Referenzsystem (Gen. n-1). G_1, G_2, G_3 ... sind die Systemgenerationen (z. B. G_1: GSD-Abschluss, G_2: Entenrennen, G_3: Antrittsvorlesung / Aktueller Stand).',
-      Beispiel: 'Generation_ID = G_1; Engineering_Gen_ID = E_{1,1}; Meilenstein_Label = ME G_1',
+        'G_0 bezeichnet das Referenzsystem (Gen. n-1). G_1 ist Systemgeneration 1 (GSD-Abschluss, ME G_1). G_2 ist Systemgeneration 2 (Aktuelle Entwicklung mit E_{2,1} Entenrennen, E_{2,2} Antrittsvorlesung, E_{2,3} Ultraschall, E_{2,4} GSD-Auftakt, E_{2,5} Aktueller Stand bis ME G_2).',
+      Beispiel: 'Generation_ID = G_2; Engineering_Gen_ID = E_{2,2}; Meilenstein_Label = M2: Antrittsvorlesung',
     },
     {
-      Abschnitt: '1. Generationen-Hierarchie (G_n & E_{n,m})',
+      Abschnitt: '1. Generationen-Hierarchie (G_0 – G_2 & E_{n,m})',
       Konzept: 'Engineering Generations E_{n,m}',
       Erklaerung:
         'Zwischenstände innerhalb der Entwicklung von G_n werden als E_{n,1}, E_{n,2}, ... dokumentiert und münden im Meilenstein ME G_n.',
-      Beispiel: 'E_{3,1} -> E_{3,2} -> E_{3,3} -> E_{3,4} (ME G_3)',
+      Beispiel: 'E_{2,1} -> E_{2,2} -> E_{2,3} -> E_{2,4} -> E_{2,5} (ME G_2)',
     },
     {
-      Abschnitt: '2. Kanonische SGE-Variationsarten (Albers et al.)',
+      Abschnitt: '2. Systemhierarchie (Wasch- und Sortieranlage)',
+      Konzept: 'Zwei Hauptbereiche: Waschanlage & Sortiermodul',
+      Erklaerung:
+        'Spalte Systembereich in Überblick_Dashboard und RSE_Stammdaten trennt "Waschanlage" (z. B. Spur W1_Waschmodul) und "Sortiermodul" (Spuren S1–S9).',
+      Beispiel: 'Systembereich = Waschanlage | Spur_ID = W1_Waschmodul',
+    },
+    {
+      Abschnitt: '3. Kanonische SGE-Variationsarten (Albers et al.)',
       Konzept: 'CV – Carryover Variation (ÜV)',
       Erklaerung:
-        'Element/Subsystem aus Referenzsystem übernommen (max. Schnittstellenanpassung). Erzeugt in der 2D-Swimlane KEINEN Kasten (nur Referenzzähler).',
+        'Element/Subsystem aus Referenzsystem übernommen (max. Schnittstellenanpassung). Erzeugt in der 2D-Swimlane KEINEN Kasten (Zelle bleibt leer).',
       Beispiel: 'Status_Code = CV',
     },
     {
-      Abschnitt: '2. Kanonische SGE-Variationsarten (Albers et al.)',
+      Abschnitt: '3. Kanonische SGE-Variationsarten (Albers et al.)',
       Konzept: 'AV – Attribute Variation',
       Erklaerung:
         'Prinzip & Struktur bleiben erhalten; Attribute/Geometrie/Werkstoff werden angepasst. Geplant: EC-AV, Ungeplant: UD-AV.',
       Beispiel: 'Status_Code = EC-AV oder UD-AV',
     },
     {
-      Abschnitt: '2. Kanonische SGE-Variationsarten (Albers et al.)',
+      Abschnitt: '3. Kanonische SGE-Variationsarten (Albers et al.)',
       Konzept: 'PV – Principle Variation',
       Erklaerung:
         'Elemente und Wirkzusammenhänge werden geändert (EC-PV / UD-PV), neu hinzugefügt (NEW) oder entfernt/ersetzt (REM / Entfall).',
       Beispiel: 'Status_Code = EC-PV, UD-PV, NEW oder REM',
     },
     {
-      Abschnitt: '3. Referenz-Zuordnung (RSE_Referenzen)',
+      Abschnitt: '4. Soll-/Planungsdaten vs. Ist-/Messwerte',
+      Konzept: 'Kennwert_Label, Soll_Wert, Ist_Wert, Einheit',
+      Erklaerung:
+        'In RSE_Phasenwechsel, Entwicklungsschritte und Ursachen_Tests_Befunde können Soll- und Ist-Werte strukturiert hinterlegt werden, um EC vs. UD empirisch zu belegen.',
+      Beispiel: 'Kennwert_Label = Rutschquote Nasslauf; Soll_Wert = < 5; Ist_Wert = 35; Einheit = %',
+    },
+    {
+      Abschnitt: '5. Referenz-Zuordnung (RSE_Referenzen)',
       Konzept: 'Genutzte Referenzsystemelemente pro Schritt',
       Erklaerung:
         'Im Blatt RSE_Referenzen werden je Event_ID alle referenzierten RSE aus G_{n-1} oder extern mit ihrer Variationsart (CV, AV, PV, REM) und Begründung erfasst.',
       Beispiel: 'Event_ID = EV001; Ref_RSE_ID = R1.1; Herkunft_Generation = G_0; Variationsart = AV',
     },
     {
-      Abschnitt: '4. Medien & Fotos (Medien_Ref)',
+      Abschnitt: '6. Medien & Fotos (Medien_Ref)',
       Konzept: 'Relative Pfade im Repo',
       Erklaerung:
         'Tragen Sie relative Pfade wie media/v1_0_R1_1.png ein. Hochgeladene Fotos werden beim ZIP-Export automatisch unter public/media/ abgelegt.',
@@ -1868,9 +1937,24 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
     wb,
     XLSX.utils.json_to_sheet([
       {
+        Spur_ID: 'W1_Waschmodul',
+        Systembereich: 'Waschanlage',
+        'Systemspur / Baugruppe': 'Waschmodul (Vorlage Waschanlage)',
+        'Rolle im Gesamtsystem': 'Teilsystem Waschanlage (Bereich Miles)',
+        'RSE gesamt': 0,
+        'Aktive RSE (v2.2)': 0,
+        'Entfernt / Ersetzt': 0,
+        'Integrierte RSE (Kombi)': 0,
+        'Versions-Events': 0,
+        'Mikro-Iterationen': 0,
+        'Events geprüft': '0 / 0',
+        'Aktueller Reifegrad (SGE-Überblick)': 'Vorgesehen für Waschanlagen-RSE',
+      },
+      {
         Spur_ID: 'S1_Rahmen_Peripherie',
+        Systembereich: 'Sortiermodul',
         'Systemspur / Baugruppe': 'Rahmen & Peripherie',
-        'Rolle im Gesamtsystem': 'Beschreibung der Baugruppenrolle',
+        'Rolle im Gesamtsystem': 'Beschreibung der Baugruppenrolle im Sortiermodul',
         'RSE gesamt': 1,
         'Aktive RSE (v2.2)': 1,
         'Entfernt / Ersetzt': 0,
@@ -1893,9 +1977,9 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Generation_ID: 'G_0',
         Generation_Name: 'Referenzsystem (Gen. n-1)',
         Engineering_Gen_ID: 'G_0',
-        Phasen_Name: 'v0.0 Referenzsystem',
+        Phasen_Name: 'v0.0 Vorgängersystem',
         Meilenstein_Label: 'Ref. G_0',
-        Meilenstein_Badge: 'Referenz (G_0)',
+        Meilenstein_Badge: 'Referenz (Gen. n-1)',
         'Technischer Systemstand & Einordnung': 'Ausgangssystem der Vorgängergeneration.',
       },
       {
@@ -1904,21 +1988,32 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Generation_ID: 'G_1',
         Generation_Name: 'GSD-Abschluss',
         Engineering_Gen_ID: 'E_{1,1}',
-        Phasen_Name: 'v1.0 GSD-Abschluss',
+        Phasen_Name: 'v1.0 Dreigurt-Förderband',
         Meilenstein_Label: 'ME G_1',
         Meilenstein_Badge: 'ME G_1: GSD-Abschluss',
-        'Technischer Systemstand & Einordnung': 'Erste Systemgeneration G_1.',
+        'Technischer Systemstand & Einordnung': 'Erste Systemgeneration G_1 (GSD-Abschluss).',
       },
       {
-        Version_Key: 'v2.0',
+        Version_Key: 'v1.1',
         Sortier_Nr: 3,
         Generation_ID: 'G_2',
-        Generation_Name: 'Entenrennen',
+        Generation_Name: 'Aktuelle Entwicklung',
         Engineering_Gen_ID: 'E_{2,1}',
-        Phasen_Name: 'v2.0 Entenrennen',
+        Phasen_Name: 'v1.1 Entenrennen',
+        Meilenstein_Label: 'M1: Entenrennen',
+        Meilenstein_Badge: 'M1: Entenrennen',
+        'Technischer Systemstand & Einordnung': 'Engineering Generation E_{2,1} innerhalb G_2.',
+      },
+      {
+        Version_Key: 'v2.2',
+        Sortier_Nr: 4,
+        Generation_ID: 'G_2',
+        Generation_Name: 'Aktuelle Entwicklung',
+        Engineering_Gen_ID: 'E_{2,2}',
+        Phasen_Name: 'v2.2 Aktueller Konsolidierungsstand',
         Meilenstein_Label: 'ME G_2',
-        Meilenstein_Badge: 'ME G_2: Entenrennen',
-        'Technischer Systemstand & Einordnung': 'Zweite Systemgeneration G_2.',
+        Meilenstein_Badge: 'ME G_2: Konsolidierung',
+        'Technischer Systemstand & Einordnung': 'Aktueller Konsolidierungsstand der Systemgeneration G_2.',
       },
     ]),
     'Phasen_Konfiguration'
@@ -1929,10 +2024,11 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
     XLSX.utils.json_to_sheet([
       {
         RSE_ID: 'R1.1',
+        Systembereich: 'Sortiermodul',
         Spur: 'S1_Rahmen_Peripherie',
         RSE_Bezeichnung: 'Beispiel-Referenzsystemelement',
         Herkunft: 'Vorgängermodell (Gen. n-1)',
-        Erste_Version: 'v0.0 Referenzsystem',
+        Erste_Version: 'v0.0 Vorgängersystem',
         Erste_Ver_Nr: 1,
         Entfall_Version: '',
         Entfall_Ver_Nr: 999,
@@ -1956,7 +2052,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Event_ID: 'EV001',
         RSE_ID: 'R1.1',
         Spur: 'S1_Rahmen_Peripherie',
-        Version: 'v0.0 Referenzsystem',
+        Version: 'v0.0 Vorgängersystem',
         Version_Nr: 1,
         Lookup_Key: 'R1.1|1',
         Status_Code: 'BASE',
@@ -1965,6 +2061,10 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Kombi_Bauteil_ID: '',
         Kurzbeschreibung_Zustand: 'Ausgangsstand aus Referenzsystem G_0.',
         Begruendung: 'Referenzbasis',
+        Kennwert_Label: 'Baulänge',
+        Soll_Wert: '800',
+        Ist_Wert: '1500',
+        Einheit: 'mm',
         Ursache_ID: '',
         Schritt_ID: 'E01',
         Pruefstatus_Inhalt: 'Vorlage',
@@ -1974,7 +2074,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Event_ID: 'EV002',
         RSE_ID: 'R1.1',
         Spur: 'S1_Rahmen_Peripherie',
-        Version: 'v1.0 GSD-Abschluss',
+        Version: 'v1.0 Dreigurt-Förderband',
         Version_Nr: 2,
         Lookup_Key: 'R1.1|2',
         Status_Code: 'EC-AV',
@@ -1983,6 +2083,10 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Kombi_Bauteil_ID: '',
         Kurzbeschreibung_Zustand: 'Geometrie/Material angepasst (Attribute Variation).',
         Begruendung: 'Gewichts- und Bauraumoptimierung',
+        Kennwert_Label: 'Baulänge',
+        Soll_Wert: '800',
+        Ist_Wert: '800',
+        Einheit: 'mm',
         Ursache_ID: 'U01',
         Schritt_ID: 'E02',
         Pruefstatus_Inhalt: 'Vorlage',
@@ -2000,9 +2104,10 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Spur: 'S1_Rahmen_Peripherie',
         RSE_Bezeichnung: 'Beispiel-Referenzsystemelement',
         Kombi_ID: '',
-        'v0.0 Referenzsystem': 'BASE',
-        'v1.0 GSD-Abschluss': 'EC-AV',
-        'v2.0 Entenrennen': 'CV',
+        'v0.0 Vorgängersystem': 'BASE',
+        'v1.0 Dreigurt-Förderband': 'EC-AV',
+        'v1.1 Entenrennen': 'CV',
+        'v2.2 Aktueller Konsolidierungsstand': 'CV',
       },
     ]),
     'RSE_Phasenmatrix'
@@ -2015,7 +2120,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Ref_ID: 'EV002_ref_1',
         Event_ID: 'EV002',
         Ziel_RSE_ID: 'R1.1',
-        Version: 'v1.0 GSD-Abschluss',
+        Version: 'v1.0 Dreigurt-Förderband',
         Ref_RSE_ID: 'R1.1',
         Ref_Bezeichnung: 'Beispiel-Referenzsystemelement',
         Herkunft_Generation: 'G_0',
@@ -2051,7 +2156,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Detail_Box: 'Box A1',
         RSE_ID: 'R1.1',
         Spur: 'S1_Rahmen_Peripherie',
-        Version: 'v1.0 GSD-Abschluss',
+        Version: 'v1.0 Dreigurt-Förderband',
         Gehört_zu_Schritt: 'E02',
         Sub_Version_ID: 'E1_1_M1',
         Variationsart: 'AV',
@@ -2071,26 +2176,34 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Schritt_ID: 'E01',
         Spur: 'S1_Rahmen_Peripherie',
         RSE_ID: 'R1.1',
-        Version: 'v0.0 Referenzsystem',
+        Version: 'v0.0 Vorgängersystem',
         Version_Nr: 1,
         Schritt_Typ: 'Ausgangsstand',
         Kurz_Titel: 'Referenzstand G_0',
         'Konstruktive / Logische Ausführung (Was wurde gebaut/geändert?)': 'Referenzstand',
         Automatischer_Stand: 'Überarbeitet / Abgelöst',
         Detail_Box: '',
+        Kennwert_Label: 'Baulänge',
+        Soll_Wert: '800',
+        Ist_Wert: '1500',
+        Einheit: 'mm',
         Learnings: '',
       },
       {
         Schritt_ID: 'E02',
         Spur: 'S1_Rahmen_Peripherie',
         RSE_ID: 'R1.1',
-        Version: 'v1.0 GSD-Abschluss',
+        Version: 'v1.0 Dreigurt-Förderband',
         Version_Nr: 2,
         Schritt_Typ: 'Weiterentwicklung',
         Kurz_Titel: 'Attributvariation G_1',
         'Konstruktive / Logische Ausführung (Was wurde gebaut/geändert?)': 'Geometrie angepasst',
         Automatischer_Stand: 'Aktueller Stand (Final)',
         Detail_Box: 'Box A1',
+        Kennwert_Label: 'Baulänge',
+        Soll_Wert: '800',
+        Ist_Wert: '800',
+        Einheit: 'mm',
         Learnings: 'M01',
       },
     ]),
@@ -2106,9 +2219,13 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Spur_Bezug: 'S1_Rahmen_Peripherie',
         Betroffener_Schritt: 'E01',
         Ausgeloester_Schritt: 'E02',
-        'Kurz_Titel (Befund / Test / Problem)': 'Beispiel-Befund',
-        'Dokumentierte Beobachtung / Fakt': 'Messbare Beobachtung / Fakt.',
-        'Hypothese / Grenze der Nachweiskraft': 'Abgeleitete Hypothese.',
+        'Kurz_Titel (Befund / Test / Problem)': 'Beispiel-Befund (Soll vs. Ist)',
+        'Dokumentierte Beobachtung / Fakt': 'Messbare Beobachtung / Fakt: Baulänge 1500 mm überschreitet Sollmaß.',
+        'Hypothese / Grenze der Nachweiskraft': 'Abgeleitete Hypothese (nicht messtechnisch verifiziert).',
+        Kennwert_Label: 'Baulänge',
+        Soll_Wert: '800',
+        Ist_Wert: '1500',
+        Einheit: 'mm',
         Learnings: 'M01',
       },
     ]),
@@ -2171,16 +2288,18 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
     XLSX.utils.json_to_sheet([
       {
         'SGE_Kennzahl / Status_Code': 'CV – Carryover Variation',
-        'v0.0 Referenzsystem': '0',
-        'v1.0 GSD-Abschluss': '0',
-        'v2.0 Entenrennen': '1',
-        Gesamt_Events_oder_Stand: '1',
+        'v0.0 Vorgängersystem': '0',
+        'v1.0 Dreigurt-Förderband': '0',
+        'v1.1 Entenrennen': '1',
+        'v2.2 Aktueller Konsolidierungsstand': '1',
+        Gesamt_Events_oder_Stand: '2',
       },
       {
         'SGE_Kennzahl / Status_Code': 'AV – Attribute Variation (EC-AV + UD-AV)',
-        'v0.0 Referenzsystem': '0',
-        'v1.0 GSD-Abschluss': '1',
-        'v2.0 Entenrennen': '0',
+        'v0.0 Vorgängersystem': '0',
+        'v1.0 Dreigurt-Förderband': '1',
+        'v1.1 Entenrennen': '0',
+        'v2.2 Aktueller Konsolidierungsstand': '0',
         Gesamt_Events_oder_Stand: '1',
       },
     ]),
