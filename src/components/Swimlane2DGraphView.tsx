@@ -1861,17 +1861,63 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   </div>
                                                 </div>
 
-                                                {/* Optional compact Soll/Ist indicator strip when populated */}
-                                                {(activeEv.plannedValue || activeEv.actualValue) && (
-                                                  <div className="mt-1.5 flex items-center justify-between gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-[9.5px] text-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
-                                                    <span className="truncate font-sans font-medium text-slate-500">
-                                                      {activeEv.metricLabel || 'Kennwert'}
-                                                    </span>
-                                                    <span className="shrink-0 font-bold">
-                                                      Soll {activeEv.plannedValue || '—'} → Ist{' '}
-                                                      {activeEv.actualValue || '—'}{' '}
-                                                      {activeEv.metricUnit || ''}
-                                                    </span>
+                                                {/* Stufe 2 & 3 (Standard / Deep Dive): Zustandsbeschreibung, Begründung, Soll-/Ist-Kennwert & Foto-Vorschau */}
+                                                {detailLevel >= 2 && (
+                                                  <div className="mt-1.5 space-y-1.5 border-t border-slate-100 pt-1.5 dark:border-slate-800">
+                                                    {(() => {
+                                                      const descText =
+                                                        activeEv.stateDescription &&
+                                                        activeEv.stateDescription !== cardTitle
+                                                          ? activeEv.stateDescription
+                                                          : activeEv.rationale || rse.functionSummary;
+                                                      if (!descText) return null;
+                                                      return (
+                                                        <p className="line-clamp-2 text-[10.5px] leading-snug text-slate-600 dark:text-slate-300">
+                                                          {descText}
+                                                        </p>
+                                                      );
+                                                    })()}
+
+                                                    {activeEv.rationale &&
+                                                      activeEv.stateDescription &&
+                                                      activeEv.stateDescription !== cardTitle && (
+                                                        <p className="line-clamp-1 text-[10px] italic text-slate-500 dark:text-slate-400">
+                                                          Begründung: {activeEv.rationale}
+                                                        </p>
+                                                      )}
+
+                                                    {(activeEv.plannedValue || activeEv.actualValue) && (
+                                                      <div className="flex items-center justify-between gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-[9.5px] text-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+                                                        <span className="truncate font-sans font-medium text-slate-500">
+                                                          {activeEv.metricLabel || 'Kennwert'}
+                                                        </span>
+                                                        <span className="shrink-0 font-bold">
+                                                          Soll {activeEv.plannedValue || '—'} → Ist{' '}
+                                                          {activeEv.actualValue || '—'}{' '}
+                                                          {activeEv.metricUnit || ''}
+                                                        </span>
+                                                      </div>
+                                                    )}
+
+                                                    {previewImg && (
+                                                      <div
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          onOpenLightbox({
+                                                            src: previewImg,
+                                                            title: `${rse.rseId} (${col.labelTop}) – ${cardTitle}`,
+                                                            refPath: activeEv.mediaRef || undefined,
+                                                          });
+                                                        }}
+                                                        className="flex cursor-zoom-in justify-center rounded border border-slate-200 bg-slate-100/70 p-0.5 hover:border-blue-400 dark:border-slate-700 dark:bg-slate-950"
+                                                      >
+                                                        <img
+                                                          src={previewImg}
+                                                          alt={rse.name}
+                                                          className="max-h-16 w-full object-contain"
+                                                        />
+                                                      </div>
+                                                    )}
                                                   </div>
                                                 )}
 
