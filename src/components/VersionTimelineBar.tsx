@@ -436,9 +436,8 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
           >
             {(
               [
+                { id: 'planning', label: 'ISEM' },
                 { id: 'variation', label: `${formatVariationCode('CV', lang)} / AV / PV` },
-                { id: 'planning', label: 'Fig. 2 Planung' },
-                { id: 'lifecycle', label: 'Lebenszyklus' },
               ] as const
             ).map((m) => (
               <button
@@ -559,67 +558,48 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
         </div>
       </div>
 
-      {/* Mode legend note when using CV/AV/PV or Lifecycle mode */}
-      {colorMode !== 'planning' && (
+      {/* Mode legend note when using CV/AV/PV mode */}
+      {colorMode === 'variation' && (
         <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 bg-slate-50/70 px-4 py-1 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
           <span className="inline-flex items-center gap-1 font-semibold">
             <Layers className="h-3 w-3" />
-            {colorMode === 'variation' ? 'Model of SGE (Variationsarten):' : 'Lebenszyklus-Farbmodus:'}
+            Model of SGE (Variationsarten):
           </span>
-          {colorMode === 'variation' ? (
-            <>
-              <span className="inline-flex items-center gap-1">
-                <span
-                  style={{ backgroundColor: VARIATION_MARKER_COLORS.BASE.dot }}
-                  className="h-2.5 w-2.5 rounded-full"
-                />
-                G₁ Referenz
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span
-                  style={{ backgroundColor: VARIATION_MARKER_COLORS.CV.dot }}
-                  className="h-2.5 w-2.5 rounded-full"
-                />
-                {formatVariationCode('CV', lang)} (Carryover)
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span
-                  style={{ backgroundColor: VARIATION_MARKER_COLORS.AV.dot }}
-                  className="h-2.5 w-2.5 rounded-full"
-                />
-                AV (Attribute Variation)
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span
-                  style={{ backgroundColor: VARIATION_MARKER_COLORS.PV.dot }}
-                  className="h-2.5 w-2.5 rounded-full"
-                />
-                PV (Principle Variation)
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span
-                  style={{ backgroundColor: VARIATION_MARKER_COLORS.REM.dot }}
-                  className="h-2.5 w-2.5 rounded-full"
-                />
-                {formatVariationCode('REM', lang)} (Entfernt / Ersetzt)
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-xs border border-[#16A34A] bg-[#DCFCE7]" />
-                Aktiv
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-xs border border-[#0D9488] bg-[#CCFBF1]" />
-                Aktiv (Integriert / KOMBI)
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-xs border border-dashed border-[#DC2626] bg-[#FECACA]" />
-                Entfernt / Ersetzt
-              </span>
-            </>
-          )}
+          <span className="inline-flex items-center gap-1">
+            <span
+              style={{ backgroundColor: VARIATION_MARKER_COLORS.BASE.dot }}
+              className="h-2.5 w-2.5 rounded-full"
+            />
+            G₁ Referenz
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span
+              style={{ backgroundColor: VARIATION_MARKER_COLORS.CV.dot }}
+              className="h-2.5 w-2.5 rounded-full"
+            />
+            {formatVariationCode('CV', lang)} (Carryover)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span
+              style={{ backgroundColor: VARIATION_MARKER_COLORS.AV.dot }}
+              className="h-2.5 w-2.5 rounded-full"
+            />
+            AV (Attribute Variation)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span
+              style={{ backgroundColor: VARIATION_MARKER_COLORS.PV.dot }}
+              className="h-2.5 w-2.5 rounded-full"
+            />
+            PV (Principle Variation)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span
+              style={{ backgroundColor: VARIATION_MARKER_COLORS.REM.dot }}
+              className="h-2.5 w-2.5 rounded-full"
+            />
+            {formatVariationCode('REM', lang)} (Entfernt / Ersetzt)
+          </span>
         </div>
       )}
     </div>

@@ -63,7 +63,9 @@ import {
   statusCodeToVariationKind,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
+import { EventMediaCarousel } from './EventMediaCarousel';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
+import { ImageCropModal } from './ImageCropModal';
 import { LightboxPayload } from './LightboxModal';
 import { ReferenceBarAndTable } from './ReferenceBarAndTable';
 import {
@@ -71,6 +73,7 @@ import {
   SgeStage3DetailPanel,
   Stage3FocusContext,
 } from './SgeStage3DetailPanel';
+import { getEventMediaList, getNextEventMediaRefKey } from '../utils/storage';
 
 interface Swimlane2DGraphViewProps {
   dataset: SgeDataset;
@@ -176,13 +179,23 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const isEdit = appMode === 'edit';
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const headerTrackRef = useRef<HTMLDivElement>(null);
+  const headerInnerRef = useRef<HTMLDivElement>(null);
+  const quickPhotoInputRef = useRef<HTMLInputElement>(null);
 
-  // Collapsible Domains ("Waschanlage" / "Sortiermodul"), Lanes, Generations
+  // Collapsible Domains ("Waschanlage" / "Sortiermodul"), Lanes, Generations, & Per-Lane Deep Dive
   // Default: G_1 collapsed to its final state G_1 (ME G_1) if optional E_{1,j} reviews exist; G_2 expanded (E_{2,1}..E_{2,6})
   const [collapsedDomains, setCollapsedDomains] = useState<Set<SystemDomainId>>(new Set());
   const [collapsedLanes, setCollapsedLanes] = useState<Set<string>>(new Set());
+  const [deepDiveLanes, setDeepDiveLanes] = useState<Set<string>>(new Set());
   const [collapsedGenerations, setCollapsedGenerations] = useState<Set<string>>(
     () => new Set(['G_1'])
+  );
+
+  // Quick photo upload directly from any card in Edit Mode (opens Crop + Rotate modal)
+  const [quickPhotoEventId, setQuickPhotoEventId] = useState<string | null>(null);
+  const [pendingQuickCrop, setPendingQuickCrop] = useState<{ eventId: string; file: File } | null>(
+    null
   );
 
   // Flexible Arrow Display Mode: default 'focus' (cleanest ICED27 view!)
@@ -195,13 +208,36 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const [cardActiveTab, setCardActiveTab] = useState<Record<string, 'causes' | 'refs'>>({});
   const [stage3Focus, setStage3Focus] = useState<Stage3FocusContext | null>(null);
 
-  // Zoom & Pan
+  // Zoom & Pan (pan.y defaults to 0 so lanes dock cleanly under sticky generation header)
   const [zoom, setZoom] = useState(0.86);
-  const [pan, setPan] = useState({ x: 16, y: 16 });
+  const [pan, setPan] = useState({ x: 16, y: 0 });
+  const [headerHeight, setHeaderHeight] = useState(146);
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+
+  const syncStickyHeader = useCallback(() => {
+    const track = headerTrackRef.current;
+    const vp = viewportRef.current;
+    if (!track) return;
+    const scrollLeft = vp?.scrollLeft ?? 0;
+    track.style.transform = `translateX(${pan.x - scrollLeft}px) scale(${zoom})`;
+  }, [pan.x, zoom]);
+
+  useLayoutEffect(() => {
+    syncStickyHeader();
+  }, [syncStickyHeader]);
+
+  useEffect(() => {
+    const inner = headerInnerRef.current;
+    if (!inner) return;
+    const updateH = () => setHeaderHeight(inner.offsetHeight);
+    updateH();
+    const obs = new ResizeObserver(updateH);
+    obs.observe(inner);
+    return () => obs.disconnect();
+  }, [showVariationBars, collapsedGenerations]);
 
   const [nodeBoxes, setNodeBoxes] = useState<Map<string, BoxRect>>(new Map());
   const [contentSize, setContentSize] = useState({ width: 1800, height: 1200 });
@@ -479,6 +515,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     dataset,
     collapsedDomains,
     collapsedLanes,
+    deepDiveLanes,
     collapsedGenerations,
     expandedCards,
     cardActiveTab,
@@ -610,6 +647,22 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     });
   };
 
+  const toggleLaneDeepDive = (spurId: string) => {
+    setDeepDiveLanes((prev) => {
+      const next = new Set(prev);
+      if (next.has(spurId)) next.delete(spurId);
+      else next.add(spurId);
+      return next;
+    });
+    // Ensure lane is expanded when activating Deep Dive on it
+    setCollapsedLanes((prev) => {
+      if (!prev.has(spurId)) return prev;
+      const next = new Set(prev);
+      next.delete(spurId);
+      return next;
+    });
+  };
+
   const toggleGeneration = (genId: string) => {
     setCollapsedGenerations((prev) => {
       const next = new Set(prev);
@@ -639,7 +692,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     if (!vp || contentSize.width === 0) return;
     const scaleX = (vp.clientWidth - 40) / contentSize.width;
     setZoom(Math.min(1, Math.max(MIN_ZOOM, Number(scaleX.toFixed(2)))));
-    setPan({ x: 16, y: 16 });
+    setPan({ x: 16, y: 0 });
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -892,7 +945,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               type="button"
               onClick={() => {
                 setZoom(0.86);
-                setPan({ x: 16, y: 16 });
+                setPan({ x: 16, y: 0 });
               }}
               title="Zoom & Position zurücksetzen"
               className="border-l border-slate-200 px-1.5 py-1 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
@@ -903,9 +956,253 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         </div>
       </div>
 
+      {/* FIXED STICKY GENERATION HEADER (stays visible on vertical scroll, syncs horizontally with zoom/pan/scrollLeft) */}
+      <div
+        style={{ height: Math.max(88, Math.ceil(headerHeight * zoom)) }}
+        className="relative z-20 shrink-0 overflow-hidden border-b border-slate-300 bg-slate-100/80 shadow-xs dark:border-slate-700 dark:bg-slate-950/80"
+      >
+        <div
+          ref={headerTrackRef}
+          style={{
+            transform: `translateX(${pan.x}px) scale(${zoom})`,
+            transformOrigin: '0 0',
+          }}
+          className="inline-block min-w-max will-change-transform"
+        >
+          <div
+            ref={headerInnerRef}
+            className="overflow-hidden border-x border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900"
+          >
+            {/* Overall System Top Frame: "Wasch- und Sortieranlage" */}
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-900 px-3.5 py-1.5 text-white dark:border-slate-800 dark:bg-slate-950">
+              <div className="flex items-center gap-2.5">
+                <span className="rounded bg-blue-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-300 ring-1 ring-blue-400/40">
+                  Gesamtsystem
+                </span>
+                <span className="text-sm font-bold tracking-tight">{OVERALL_SYSTEM_NAME}</span>
+                <span className="text-xs text-slate-400">
+                  · Model of SGE (Albers et al. · G₁ → G₂)
+                </span>
+              </div>
+              <div className="flex items-center gap-3 font-mono text-[11px] text-slate-300">
+                <span>Waschanlage ({lanesByDomain.waschanlage.length} Spuren)</span>
+                <span className="text-slate-600">|</span>
+                <span>
+                  Sortiermodul ({lanesByDomain.sortiermodul.length} Spuren · {dataset.rseList.length} RSE)
+                </span>
+              </div>
+            </div>
+
+            {/* Level 1: System Generations Band ("Development process of G_1" / "Development process of G_2") */}
+            <div
+              style={{ gridTemplateColumns }}
+              className="grid border-b border-slate-200 bg-slate-100/95 dark:border-slate-800 dark:bg-slate-950/80"
+            >
+              <div className="flex flex-col justify-center border-r border-slate-200 px-3 py-1 dark:border-slate-800">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Systemgeneration
+                </span>
+                <span className="font-mono text-[10px] text-slate-400">
+                  G₁ · G₂ (Eₙ,ⱼ)
+                </span>
+              </div>
+
+              {generationGroups.map((grp) => {
+                const isCollapsed =
+                  collapsedGenerations.has(grp.generationId) && grp.versions.length > 1;
+                const spanCols = isCollapsed ? 1 : grp.versions.length;
+                const canCollapse = grp.versions.length > 1;
+                const isRefGen = grp.generationId === 'G_1';
+
+                return (
+                  <div
+                    key={grp.generationId}
+                    style={{ gridColumn: `span ${spanCols} / span ${spanCols}` }}
+                    className="flex items-center justify-between gap-2 border-r border-slate-200 px-3 py-1.5 last:border-r-0 dark:border-slate-800"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[11px] font-bold shrink-0 ${
+                          isRefGen
+                            ? 'bg-slate-700 text-white'
+                            : 'bg-slate-900 text-white dark:bg-blue-600'
+                        }`}
+                      >
+                        <SgeIndexSpan code={grp.generationId} />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
+                          Development process of <SgeIndexSpan code={grp.generationId} /> ·{' '}
+                          {grp.generationName}
+                        </div>
+                      </div>
+                      {grp.milestoneLabel && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950/70 dark:text-amber-200 shrink-0">
+                          <Flag className="h-2.5 w-2.5" />
+                          <SgeIndexSpan code={grp.milestoneLabel} />
+                        </span>
+                      )}
+                    </div>
+
+                    {canCollapse ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleGeneration(grp.generationId)}
+                        className="inline-flex items-center gap-0.5 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 shrink-0"
+                        title={
+                          isCollapsed
+                            ? `Entwicklungsgenerationen (${grp.versions.map((v) => v.engineeringGenId).join(', ')}) ausklappen`
+                            : `Auf ${grp.generationId} verdichten`
+                        }
+                      >
+                        {isCollapsed ? (
+                          <>
+                            <ChevronRight className="h-3 w-3" />
+                            <span>{grp.versions.length} Eₙ,ⱼ</span>
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="h-3 w-3" />
+                            <span>Verdichten</span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      isRefGen && (
+                        <span
+                          title="Optionale GSD-Reviews (E₁,ⱼ) für Marvins Ergänzungen im Schema vorgesehen"
+                          className="rounded border border-dashed border-slate-300 bg-white/80 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 shrink-0"
+                        >
+                          + E₁,ⱼ opt.
+                        </span>
+                      )
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Level 2: Subordinate Engineering Generations E_{n,j} + Optional Stacked CV/AV/PV Bar */}
+            <div style={{ gridTemplateColumns }} className="grid items-stretch">
+              <div className="flex flex-col justify-center border-r border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-800 dark:text-slate-200">
+                <span>Teilsystem / RSE</span>
+                <span className="text-[10px] font-normal text-slate-400">
+                  Leere Zelle = reine {formatVariationCode('CV', lang)}
+                </span>
+              </div>
+
+              {visibleColumns.map((col) => {
+                const share = variationSharesByColId.get(col.colId) ?? {
+                  cv: 0,
+                  av: 0,
+                  pv: 0,
+                  rem: 0,
+                  total: 1,
+                };
+                const cvPct = Math.round((share.cv / share.total) * 100);
+                const avPct = Math.round((share.av / share.total) * 100);
+                const pvPct = Math.round(((share.pv + share.rem) / share.total) * 100);
+
+                return (
+                  <div
+                    key={col.colId}
+                    className={`flex flex-col justify-between border-r border-slate-200 px-2.5 py-1.5 last:border-r-0 dark:border-slate-800 ${
+                      col.isMilestone ? 'bg-amber-50/45 dark:bg-amber-950/20' : ''
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white">
+                          <SgeIndexSpan code={col.labelTop} />
+                        </span>
+                        <div className="flex items-center gap-1 min-w-0">
+                          {col.milestoneLabel && (
+                            <span className="truncate rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-900 dark:bg-amber-900/60 dark:text-amber-200">
+                              <SgeIndexSpan code={col.milestoneLabel} />
+                            </span>
+                          )}
+                          {isEdit && !col.isCondensedGen && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenModal({ kind: 'edit-version', version: col.primaryVersion })
+                              }
+                              title="Entwicklungsgeneration bearbeiten"
+                              className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800 shrink-0"
+                            >
+                              <Edit3 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div
+                        className="mt-0.5 truncate text-[10.5px] font-medium text-slate-500 dark:text-slate-400"
+                        title={col.labelSub}
+                      >
+                        {col.labelSub}
+                      </div>
+                    </div>
+
+                    {showVariationBars && (
+                      <div className="mt-1.5">
+                        <div
+                          className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+                          title={`${formatVariationCode('CV', lang)} ${cvPct}% · AV ${avPct}% · PV ${pvPct}%`}
+                        >
+                          {share.cv > 0 && (
+                            <div
+                              style={{
+                                width: `${(share.cv / share.total) * 100}%`,
+                                backgroundColor: VARIATION_MARKER_COLORS.CV.dot,
+                              }}
+                            />
+                          )}
+                          {share.av > 0 && (
+                            <div
+                              style={{
+                                width: `${(share.av / share.total) * 100}%`,
+                                backgroundColor: VARIATION_MARKER_COLORS.AV.dot,
+                              }}
+                            />
+                          )}
+                          {share.pv > 0 && (
+                            <div
+                              style={{
+                                width: `${(share.pv / share.total) * 100}%`,
+                                backgroundColor: VARIATION_MARKER_COLORS.PV.dot,
+                              }}
+                            />
+                          )}
+                          {share.rem > 0 && (
+                            <div
+                              style={{
+                                width: `${(share.rem / share.total) * 100}%`,
+                                backgroundColor: VARIATION_MARKER_COLORS.REM.dot,
+                              }}
+                            />
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex items-center justify-between font-mono text-[9px] tabular-nums text-slate-500 dark:text-slate-400">
+                          <span style={{ color: VARIATION_MARKER_COLORS.CV.dot }}>
+                            {formatVariationCode('CV', lang)} {cvPct}%
+                          </span>
+                          <span style={{ color: VARIATION_MARKER_COLORS.AV.dot }}>AV {avPct}%</span>
+                          <span style={{ color: VARIATION_MARKER_COLORS.PV.dot }}>PV {pvPct}%</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* 2D Zoom/Pan Engineering Canvas */}
       <div
         ref={viewportRef}
+        onScroll={syncStickyHeader}
         onWheel={handleWheel}
         onMouseDown={handleMouseDownBg}
         onMouseMove={handleMouseMoveBg}
@@ -1015,233 +1312,6 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             </svg>
           )}
 
-          {/* TWO-LEVEL SGE PROCESS HEADER: "Development process of G_n" (strictly G_1 & G_2 — NO G_0, NO G_3) */}
-          <div className="sticky top-0 z-10 overflow-hidden rounded-t-xl border border-slate-300 bg-white shadow-xs dark:border-slate-700 dark:bg-slate-900">
-            {/* Overall System Top Frame: "Wasch- und Sortieranlage" */}
-            <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-900 px-3.5 py-2 text-white dark:border-slate-800 dark:bg-slate-950">
-              <div className="flex items-center gap-2.5">
-                <span className="rounded bg-blue-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-300 ring-1 ring-blue-400/40">
-                  Gesamtsystem
-                </span>
-                <span className="text-sm font-bold tracking-tight">{OVERALL_SYSTEM_NAME}</span>
-                <span className="text-xs text-slate-400">
-                  · Model of SGE (Albers et al. · G₁ → G₂)
-                </span>
-              </div>
-              <div className="flex items-center gap-3 font-mono text-[11px] text-slate-300">
-                <span>Waschanlage ({lanesByDomain.waschanlage.length} Spuren)</span>
-                <span className="text-slate-600">|</span>
-                <span>
-                  Sortiermodul ({lanesByDomain.sortiermodul.length} Spuren · {dataset.rseList.length} RSE)
-                </span>
-              </div>
-            </div>
-
-            {/* Level 1: System Generations Band ("Development process of G_1" / "Development process of G_2") */}
-            <div
-              style={{ gridTemplateColumns }}
-              className="grid border-b border-slate-200 bg-slate-100/95 dark:border-slate-800 dark:bg-slate-950/80"
-            >
-              <div className="flex flex-col justify-center border-r border-slate-200 px-3 py-1.5 dark:border-slate-800">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Systemgeneration
-                </span>
-                <span className="font-mono text-[10px] text-slate-400">
-                  G₁ · G₂ (Eₙ,ⱼ)
-                </span>
-              </div>
-
-              {generationGroups.map((grp) => {
-                const isCollapsed =
-                  collapsedGenerations.has(grp.generationId) && grp.versions.length > 1;
-                const spanCols = isCollapsed ? 1 : grp.versions.length;
-                const canCollapse = grp.versions.length > 1;
-                const isRefGen = grp.generationId === 'G_1';
-
-                return (
-                  <div
-                    key={grp.generationId}
-                    style={{ gridColumn: `span ${spanCols} / span ${spanCols}` }}
-                    className="flex items-center justify-between gap-2 border-r border-slate-200 px-3 py-2 last:border-r-0 dark:border-slate-800"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[11px] font-bold shrink-0 ${
-                          isRefGen
-                            ? 'bg-slate-700 text-white'
-                            : 'bg-slate-900 text-white dark:bg-blue-600'
-                        }`}
-                      >
-                        <SgeIndexSpan code={grp.generationId} />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
-                          Development process of <SgeIndexSpan code={grp.generationId} /> ·{' '}
-                          {grp.generationName}
-                        </div>
-                      </div>
-                      {grp.milestoneLabel && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950/70 dark:text-amber-200 shrink-0">
-                          <Flag className="h-2.5 w-2.5" />
-                          <SgeIndexSpan code={grp.milestoneLabel} />
-                        </span>
-                      )}
-                    </div>
-
-                    {canCollapse ? (
-                      <button
-                        type="button"
-                        onClick={() => toggleGeneration(grp.generationId)}
-                        className="inline-flex items-center gap-0.5 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 shrink-0"
-                        title={
-                          isCollapsed
-                            ? `Entwicklungsgenerationen (${grp.versions.map((v) => v.engineeringGenId).join(', ')}) ausklappen`
-                            : `Auf ${grp.generationId} verdichten`
-                        }
-                      >
-                        {isCollapsed ? (
-                          <>
-                            <ChevronRight className="h-3 w-3" />
-                            <span>{grp.versions.length} Eₙ,ⱼ</span>
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown className="h-3 w-3" />
-                            <span>Verdichten</span>
-                          </>
-                        )}
-                      </button>
-                    ) : (
-                      isRefGen && (
-                        <span
-                          title="Optionale GSD-Reviews (E₁,ⱼ) für Marvins Ergänzungen im Schema vorgesehen"
-                          className="rounded border border-dashed border-slate-300 bg-white/80 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 shrink-0"
-                        >
-                          + E₁,ⱼ opt.
-                        </span>
-                      )
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Level 2: Subordinate Engineering Generations E_{n,m} + Optional Stacked CV/AV/PV Bar */}
-            <div style={{ gridTemplateColumns }} className="grid items-stretch">
-              <div className="flex flex-col justify-center border-r border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-800 dark:text-slate-200">
-                <span>Teilsystem / RSE</span>
-                <span className="text-[10px] font-normal text-slate-400">
-                  Leere Zelle = reine {formatVariationCode('CV', lang)}
-                </span>
-              </div>
-
-              {visibleColumns.map((col) => {
-                const share = variationSharesByColId.get(col.colId) ?? {
-                  cv: 0,
-                  av: 0,
-                  pv: 0,
-                  rem: 0,
-                  total: 1,
-                };
-                const cvPct = Math.round((share.cv / share.total) * 100);
-                const avPct = Math.round((share.av / share.total) * 100);
-                const pvPct = Math.round(((share.pv + share.rem) / share.total) * 100);
-
-                return (
-                  <div
-                    key={col.colId}
-                    className={`flex flex-col justify-between border-r border-slate-200 px-2.5 py-2 last:border-r-0 dark:border-slate-800 ${
-                      col.isMilestone ? 'bg-amber-50/45 dark:bg-amber-950/20' : ''
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">
-                          <SgeIndexSpan code={col.labelTop} />
-                        </span>
-                        <div className="flex items-center gap-1 min-w-0">
-                          {col.milestoneLabel && (
-                            <span className="truncate rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-900 dark:bg-amber-900/60 dark:text-amber-200">
-                              <SgeIndexSpan code={col.milestoneLabel} />
-                            </span>
-                          )}
-                          {isEdit && !col.isCondensedGen && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onOpenModal({ kind: 'edit-version', version: col.primaryVersion })
-                              }
-                              title="Engineering Generation bearbeiten"
-                              className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800 shrink-0"
-                            >
-                              <Edit3 className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <div
-                        className="mt-0.5 truncate text-[10.5px] font-medium text-slate-500 dark:text-slate-400"
-                        title={col.labelSub}
-                      >
-                        {col.labelSub}
-                      </div>
-                    </div>
-
-                    {/* Optional Stacked CV / AV / PV Share Bar */}
-                    {showVariationBars && (
-                      <div className="mt-2">
-                        <div
-                          className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
-                          title={`${formatVariationCode('CV', lang)} ${cvPct}% · AV ${avPct}% · PV ${pvPct}%`}
-                        >
-                          {share.cv > 0 && (
-                            <div
-                              style={{
-                                width: `${(share.cv / share.total) * 100}%`,
-                                backgroundColor: VARIATION_MARKER_COLORS.CV.dot,
-                              }}
-                            />
-                          )}
-                          {share.av > 0 && (
-                            <div
-                              style={{
-                                width: `${(share.av / share.total) * 100}%`,
-                                backgroundColor: VARIATION_MARKER_COLORS.AV.dot,
-                              }}
-                            />
-                          )}
-                          {share.pv > 0 && (
-                            <div
-                              style={{
-                                width: `${(share.pv / share.total) * 100}%`,
-                                backgroundColor: VARIATION_MARKER_COLORS.PV.dot,
-                              }}
-                            />
-                          )}
-                          {share.rem > 0 && (
-                            <div
-                              style={{
-                                width: `${(share.rem / share.total) * 100}%`,
-                                backgroundColor: VARIATION_MARKER_COLORS.REM.dot,
-                              }}
-                            />
-                          )}
-                        </div>
-                        <div className="mt-0.5 flex items-center justify-between font-mono text-[9px] tabular-nums text-slate-500 dark:text-slate-400">
-                          <span style={{ color: VARIATION_MARKER_COLORS.CV.dot }}>
-                            {formatVariationCode('CV', lang)} {cvPct}%
-                          </span>
-                          <span style={{ color: VARIATION_MARKER_COLORS.AV.dot }}>AV {avPct}%</span>
-                          <span style={{ color: VARIATION_MARKER_COLORS.PV.dot }}>PV {pvPct}%</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Y-AXIS: TWO-LEVEL SYSTEM HIERARCHY (Waschanlage & Sortiermodul) */}
           <div className="divide-y-2 divide-slate-300 rounded-b-xl border-x border-b border-slate-300 bg-white/95 dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-900/95">
             {SYSTEM_DOMAINS.map((domain) => {
@@ -1349,6 +1419,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                         const { code } = formatLaneCodeAndLabel(spurId);
                         const laneName = getLaneDisplayName(spurId, dash?.name);
                         const subSup = getLaneSubsystemSup(spurId);
+                        const isLaneDeepDive = deepDiveLanes.has(spurId);
+                        const laneDetailLevel: DetailLevel = isLaneDeepDive ? 3 : detailLevel;
+                        const isLaneCompact = laneDetailLevel === 1;
 
                         return (
                           <div key={spurId}>
@@ -1357,16 +1430,20 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                               style={{ gridTemplateColumns }}
                               className="grid items-center bg-slate-100/90 dark:bg-slate-800/80"
                             >
-                              <div className="flex items-center justify-between gap-1.5 border-r border-slate-200 px-2.5 py-2 dark:border-slate-700">
+                              <div
+                                className={`flex items-center justify-between gap-1 border-r border-slate-200 px-2.5 dark:border-slate-700 ${
+                                  isLaneCompact ? 'py-1' : 'py-1.5'
+                                }`}
+                              >
                                 <button
                                   type="button"
                                   onClick={() => toggleLane(spurId)}
                                   className="flex items-center gap-1.5 min-w-0 text-left"
                                 >
                                   {isCollapsed ? (
-                                    <ChevronRight className="h-4 w-4 text-slate-500 shrink-0" />
+                                    <ChevronRight className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                                   ) : (
-                                    <ChevronDown className="h-4 w-4 text-slate-500 shrink-0" />
+                                    <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                                   )}
                                   <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-slate-700 shrink-0">
                                     {code}
@@ -1377,12 +1454,32 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                 </button>
 
                                 <div className="flex items-center gap-1 shrink-0">
+                                  {/* Per-Lane Deep Dive Toggle */}
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleLaneDeepDive(spurId)}
+                                    aria-pressed={isLaneDeepDive}
+                                    title={
+                                      isLaneDeepDive
+                                        ? 'Deep Dive für diese Spur beenden'
+                                        : 'Nur diese Spur in den Deep Dive ausklappen'
+                                    }
+                                    className={`inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[9.5px] font-bold transition-colors ${
+                                      isLaneDeepDive
+                                        ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
+                                        : 'border-slate-300 bg-white text-slate-600 hover:border-indigo-400 hover:text-indigo-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    <Layers className="h-2.5 w-2.5" />
+                                    <span>DD</span>
+                                  </button>
+
                                   {isEdit && dash && (
                                     <button
                                       type="button"
                                       onClick={() => onOpenModal({ kind: 'edit-spur', spur: dash })}
                                       title="Spur bearbeiten"
-                                      className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
+                                      className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
                                     >
                                       <Edit3 className="h-3 w-3" />
                                     </button>
@@ -1457,7 +1554,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                       }`}
                                     >
                                       {/* RSE Row Label */}
-                                      <div className="flex items-center justify-between gap-1.5 border-r border-slate-200 px-3 py-2.5 dark:border-slate-800">
+                                      <div
+                                        className={`flex items-center justify-between gap-1.5 border-r border-slate-200 dark:border-slate-800 ${
+                                          isLaneCompact ? 'px-2.5 py-1' : 'px-3 py-2'
+                                        }`}
+                                      >
                                         <button
                                           type="button"
                                           data-interactive-node="true"
@@ -1578,7 +1679,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         const micros = col.versions.flatMap(
                                           (v) => microByVerKey.get(`${rse.rseId}::${v.versionKey}`) ?? []
                                         );
-                                        const previewImg = getMediaPreview(activeEv, rse.rseId);
+                                        const eventPhotos = getEventMediaList(
+                                          activeEv.eventId,
+                                          activeEv.mediaRef,
+                                          mediaMap
+                                        );
+                                        const previewImg = eventPhotos[0]?.dataUrl;
                                         const kombisAtNode = activeEv.kombiPartIds;
                                         const refCounts = countReferencesByVariation(activeEv.references);
                                         const rseTab = getRseTabCountsForEvent(activeEv, dataset);
@@ -1586,7 +1692,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         const incomingArrow = primaryIncomingArrowByNodeKey.get(nodeKey);
 
                                         const isExpanded =
-                                          expandedCards.has(nodeKey) || detailLevel === 3;
+                                          expandedCards.has(nodeKey) || laneDetailLevel === 3;
                                         const activeSubTab = cardActiveTab[nodeKey] ?? 'causes';
 
                                         const cardTitle =
@@ -1598,6 +1704,10 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           (incomingArrow
                                             ? EDGE_STYLES[incomingArrow.category].shortLabel
                                             : formatStatusCodeDisplay(statusCode, lang));
+                                        const shortCodeId =
+                                          primaryStep?.id ||
+                                          activeEv.stepIds[0] ||
+                                          activeEv.eventId;
                                         const sublineId =
                                           primaryStep?.detailBox ||
                                           primaryStep?.id ||
@@ -1638,7 +1748,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         return (
                                           <div
                                             key={col.colId}
-                                            className="group/cell relative flex flex-col justify-center border-r border-slate-100 px-3 py-2.5 last:border-r-0 dark:border-slate-800/70"
+                                            className={`group/cell relative flex flex-col justify-center border-r border-slate-100 last:border-r-0 dark:border-slate-800/70 ${
+                                              isLaneCompact ? 'px-2.5 py-1' : 'px-3 py-2'
+                                            }`}
                                           >
                                             <div
                                               className={`relative ${
@@ -1680,7 +1792,6 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     causeLabel: c0
                                                       ? `${c0.id}: ${c0.title}`
                                                       : undefined,
-                                                    previewImageUrl: previewImg,
                                                   });
                                                 }}
                                                 onMouseMove={(e) =>
@@ -1698,14 +1809,16 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   borderColor: cardStyle.border,
                                                   borderStyle: cardStyle.dashed ? 'dashed' : 'solid',
                                                 }}
-                                                className={`relative z-10 rounded-xl border-[1.75px] bg-white px-2.5 py-2 text-left shadow-xs transition-all dark:bg-slate-900 ${
+                                                className={`relative z-10 rounded-xl border-[1.75px] bg-white text-left shadow-xs transition-all dark:bg-slate-900 ${
+                                                  isLaneCompact ? 'px-2 py-1' : 'px-2.5 py-2'
+                                                } ${
                                                   hoveredNodeKey === nodeKey ||
                                                   stage3Focus?.nodeKey === nodeKey
                                                     ? 'ring-2 ring-slate-900/80 ring-offset-1 dark:ring-white'
                                                     : 'hover:shadow-md'
                                                 }`}
                                               >
-                                                {/* LEFT CARD EDGE: Subtle colored variation dot (instead of full background fill) */}
+                                                {/* LEFT CARD EDGE: Subtle colored variation dot */}
                                                 <span
                                                   title={`${activeEv.variationType} (${formatStatusCodeDisplay(statusCode, lang)})`}
                                                   style={{ backgroundColor: varMarker.dot }}
@@ -1730,196 +1843,271 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   </div>
                                                 )}
 
-                                                {/* HEADER ROW: SGE Index + Status Pill + Learning Pills + Flask Micro Counter */}
-                                                <div className="flex items-center justify-between gap-1">
-                                                  <div className="flex flex-wrap items-center gap-1 min-w-0">
-                                                    {/* 1. Fine-granular SGE identifier: E_{2,2}^{TS3} Band hinten */}
-                                                    <span className="inline-flex items-baseline gap-1 text-[10.5px] font-bold text-slate-900 dark:text-slate-100">
-                                                      <SgeIndexSpan
-                                                        code={col.labelTop}
-                                                        sup={subSup}
-                                                      />
-                                                      <span className="max-w-[70px] truncate font-sans text-[9.5px] font-medium text-slate-500 dark:text-slate-400">
-                                                        {laneName}
-                                                      </span>
-                                                    </span>
+                                                {/* COMPACT MODE (Stufe 1): Ultra-slim layout — NO header row, NO footer row, just short ID (E01) + title */}
+                                                {isLaneCompact ? (
+                                                  <div className="flex items-start justify-between gap-1.5">
+                                                    <div className="min-w-0 flex-1">
+                                                      <h4
+                                                        className="line-clamp-2 text-[11px] font-bold leading-tight text-slate-900 dark:text-white"
+                                                        title={cardTitle}
+                                                      >
+                                                        <span className="mr-1 inline-block rounded bg-slate-100 px-1 py-[0.5px] align-baseline font-mono text-[9px] font-extrabold text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700">
+                                                          {shortCodeId}
+                                                        </span>
+                                                        {cardTitle}
+                                                      </h4>
+                                                    </div>
 
-                                                    {/* 2. Status Pill (or quick select in Edit Mode) */}
-                                                    {isEdit ? (
-                                                      <select
-                                                        value={statusCode}
-                                                        onClick={(e) => e.stopPropagation()}
-                                                        onChange={(e) =>
-                                                          onQuickStatusChange(
-                                                            rse.rseId,
-                                                            col.primaryVersion.versionKey,
-                                                            e.target.value as StatusCode
-                                                          )
-                                                        }
-                                                        className="rounded border border-slate-300 bg-slate-50 px-1 py-0.2 font-mono text-[9px] font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                                                      >
-                                                        {ALL_STATUS_CODES.map((c) => (
-                                                          <option key={c} value={c}>
-                                                            {formatStatusCodeDisplay(c, lang)}
-                                                          </option>
-                                                        ))}
-                                                      </select>
-                                                    ) : (
-                                                      <span
-                                                        style={{
-                                                          backgroundColor: cardStyle.pillBg,
-                                                          color: cardStyle.pillText,
-                                                          borderColor: cardStyle.pillBorder,
-                                                        }}
-                                                        className="rounded-full border px-1.5 py-[1px] font-mono text-[8.5px] font-extrabold tracking-wide"
-                                                      >
-                                                        {cardStyle.label}
-                                                      </span>
-                                                    )}
-
-                                                    {/* 3. Compact Learning Pills (M03, M06) */}
-                                                    {linkedLearnings.slice(0, 2).map((l) => (
-                                                      <span
-                                                        key={l.id}
-                                                        title={`${l.id}: ${l.title}`}
-                                                        className="rounded bg-indigo-50 px-1 py-[1px] font-mono text-[8.5px] font-bold text-indigo-700 ring-1 ring-indigo-200/80 dark:bg-indigo-950/70 dark:text-indigo-300 dark:ring-indigo-800"
-                                                      >
-                                                        {l.id}
-                                                      </span>
-                                                    ))}
-                                                  </div>
-
-                                                  {/* 4. Right: Micro-iterations Flask counter + Edit '+' */}
-                                                  <div className="flex items-center gap-1 shrink-0">
-                                                    {micros.length > 0 && (
-                                                      <span
-                                                        title={`${micros.length} Experimente / Mikro-Iterationen`}
-                                                        className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                                      >
-                                                        <FlaskConical className="h-2.5 w-2.5 text-blue-600 dark:text-blue-400" />
-                                                        <span>{micros.length}</span>
-                                                      </span>
-                                                    )}
-                                                    {previewImg && (
-                                                      <span
-                                                        title="Foto hinterlegt"
-                                                        className="inline-flex items-center rounded bg-slate-100 p-0.5 text-slate-500 dark:bg-slate-800 dark:text-slate-300"
-                                                      >
-                                                        <Camera className="h-2.5 w-2.5" />
-                                                      </span>
-                                                    )}
-                                                    {isEdit && (
-                                                      <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                          e.stopPropagation();
-                                                          onOpenModal({
-                                                            kind: 'upsert-event',
-                                                            rseId: rse.rseId,
-                                                            versionKey: col.primaryVersion.versionKey,
-                                                            existing: activeEv,
-                                                          });
-                                                        }}
-                                                        title="Schritt / Soll-Ist bearbeiten"
-                                                        className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                                      >
-                                                        <Plus className="h-2.5 w-2.5" />
-                                                      </button>
-                                                    )}
-                                                  </div>
-                                                </div>
-
-                                                {/* TITLE AREA: 2-line concise title + subline */}
-                                                <div className="mt-1.5">
-                                                  <h4
-                                                    className="line-clamp-2 text-[11.5px] font-bold leading-snug text-slate-900 dark:text-white"
-                                                    title={cardTitle}
-                                                  >
-                                                    {cardTitle}
-                                                  </h4>
-                                                  <div className="mt-0.5 flex items-center justify-between gap-1 text-[10px] text-slate-500 dark:text-slate-400">
-                                                    <span className="truncate">
-                                                      {sublineLeft} ·{' '}
-                                                      <span className="font-mono font-semibold text-slate-600 dark:text-slate-300">
-                                                        {sublineId}
-                                                      </span>
-                                                    </span>
-                                                    {kombisAtNode.length > 0 && (
-                                                      <span
-                                                        style={{
-                                                          backgroundColor: palette.KOMBI.bg,
-                                                          borderColor: palette.KOMBI.border,
-                                                          color: palette.KOMBI.text,
-                                                        }}
-                                                        title={kombisAtNode.join(', ')}
-                                                        className="inline-flex items-center gap-0.5 rounded border px-1 py-0.2 font-mono text-[8.5px] font-bold shrink-0"
-                                                      >
-                                                        <Link2 className="h-2 w-2" />
-                                                        {kombisAtNode[0].replace('KOMBI-', 'K')}
-                                                      </span>
-                                                    )}
-                                                  </div>
-                                                </div>
-
-                                                {/* Stufe 2 & 3 (Standard / Deep Dive): Zustandsbeschreibung, Begründung, Soll-/Ist-Kennwert & Foto-Vorschau */}
-                                                {detailLevel >= 2 && (
-                                                  <div className="mt-1.5 space-y-1.5 border-t border-slate-100 pt-1.5 dark:border-slate-800">
-                                                    {(() => {
-                                                      const descText =
-                                                        activeEv.stateDescription &&
-                                                        activeEv.stateDescription !== cardTitle
-                                                          ? activeEv.stateDescription
-                                                          : activeEv.rationale || rse.functionSummary;
-                                                      if (!descText) return null;
-                                                      return (
-                                                        <p className="line-clamp-2 text-[10.5px] leading-snug text-slate-600 dark:text-slate-300">
-                                                          {descText}
-                                                        </p>
-                                                      );
-                                                    })()}
-
-                                                    {activeEv.rationale &&
-                                                      activeEv.stateDescription &&
-                                                      activeEv.stateDescription !== cardTitle && (
-                                                        <p className="line-clamp-1 text-[10px] italic text-slate-500 dark:text-slate-400">
-                                                          Begründung: {activeEv.rationale}
-                                                        </p>
+                                                    <div className="flex items-center gap-0.5 shrink-0 pt-[1px]">
+                                                      {micros.length > 0 && (
+                                                        <span
+                                                          title={`${micros.length} Mikro-Iterationen`}
+                                                          className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1 py-[1px] font-mono text-[8.5px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                                        >
+                                                          <FlaskConical className="h-2.5 w-2.5 text-blue-600 dark:text-blue-400" />
+                                                          {micros.length}
+                                                        </span>
                                                       )}
-
-                                                    {(activeEv.plannedValue || activeEv.actualValue) && (
-                                                      <div className="flex items-center justify-between gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-[9.5px] text-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
-                                                        <span className="truncate font-sans font-medium text-slate-500">
-                                                          {activeEv.metricLabel || 'Kennwert'}
-                                                        </span>
-                                                        <span className="shrink-0 font-bold">
-                                                          Soll {activeEv.plannedValue || '—'} → Ist{' '}
-                                                          {activeEv.actualValue || '—'}{' '}
-                                                          {activeEv.metricUnit || ''}
-                                                        </span>
-                                                      </div>
-                                                    )}
-
-                                                    {previewImg && (
-                                                      <div
-                                                        onClick={(e) => {
-                                                          e.stopPropagation();
-                                                          onOpenLightbox({
-                                                            src: previewImg,
-                                                            title: `${rse.rseId} (${col.labelTop}) – ${cardTitle}`,
-                                                            refPath: activeEv.mediaRef || undefined,
-                                                          });
-                                                        }}
-                                                        className="flex cursor-zoom-in justify-center rounded border border-slate-200 bg-slate-100/70 p-0.5 hover:border-blue-400 dark:border-slate-700 dark:bg-slate-950"
-                                                      >
-                                                        <img
-                                                          src={previewImg}
-                                                          alt={rse.name}
-                                                          className="max-h-16 w-full object-contain"
-                                                        />
-                                                      </div>
-                                                    )}
+                                                      {isEdit && (
+                                                        <>
+                                                          <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                              e.stopPropagation();
+                                                              setQuickPhotoEventId(activeEv.eventId);
+                                                              quickPhotoInputRef.current?.click();
+                                                            }}
+                                                            title={`Foto zu ${shortCodeId} hinzufügen (zuschneiden & drehen)`}
+                                                            className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                          >
+                                                            <Camera className="h-2.5 w-2.5" />
+                                                          </button>
+                                                          <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                              e.stopPropagation();
+                                                              onOpenModal({
+                                                                kind: 'upsert-event',
+                                                                rseId: rse.rseId,
+                                                                versionKey:
+                                                                  col.primaryVersion.versionKey,
+                                                                existing: activeEv,
+                                                              });
+                                                            }}
+                                                            title="Schritt / Soll-Ist bearbeiten"
+                                                            className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                          >
+                                                            <Edit3 className="h-2.5 w-2.5" />
+                                                          </button>
+                                                        </>
+                                                      )}
+                                                    </div>
                                                   </div>
+                                                ) : (
+                                                  <>
+                                                    {/* STANDARD & DEEP DIVE (Stufe 2 & 3): Full Header Row + Title + Subline */}
+                                                    <div className="flex items-center justify-between gap-1">
+                                                      <div className="flex flex-wrap items-center gap-1 min-w-0">
+                                                        <span className="inline-flex items-baseline gap-1 text-[10.5px] font-bold text-slate-900 dark:text-slate-100">
+                                                          <SgeIndexSpan
+                                                            code={col.labelTop}
+                                                            sup={subSup}
+                                                          />
+                                                          <span className="max-w-[70px] truncate font-sans text-[9.5px] font-medium text-slate-500 dark:text-slate-400">
+                                                            {laneName}
+                                                          </span>
+                                                        </span>
+
+                                                        {isEdit ? (
+                                                          <select
+                                                            value={statusCode}
+                                                            onClick={(e) => e.stopPropagation()}
+                                                            onChange={(e) =>
+                                                              onQuickStatusChange(
+                                                                rse.rseId,
+                                                                col.primaryVersion.versionKey,
+                                                                e.target.value as StatusCode
+                                                              )
+                                                            }
+                                                            className="rounded border border-slate-300 bg-slate-50 px-1 py-0.2 font-mono text-[9px] font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                                          >
+                                                            {ALL_STATUS_CODES.map((c) => (
+                                                              <option key={c} value={c}>
+                                                                {formatStatusCodeDisplay(c, lang)}
+                                                              </option>
+                                                            ))}
+                                                          </select>
+                                                        ) : (
+                                                          <span
+                                                            style={{
+                                                              backgroundColor: cardStyle.pillBg,
+                                                              color: cardStyle.pillText,
+                                                              borderColor: cardStyle.pillBorder,
+                                                            }}
+                                                            className="rounded-full border px-1.5 py-[1px] font-mono text-[8.5px] font-extrabold tracking-wide"
+                                                          >
+                                                            {cardStyle.label}
+                                                          </span>
+                                                        )}
+
+                                                        {linkedLearnings.slice(0, 2).map((l) => (
+                                                          <span
+                                                            key={l.id}
+                                                            title={`${l.id}: ${l.title}`}
+                                                            className="rounded bg-indigo-50 px-1 py-[1px] font-mono text-[8.5px] font-bold text-indigo-700 ring-1 ring-indigo-200/80 dark:bg-indigo-950/70 dark:text-indigo-300 dark:ring-indigo-800"
+                                                          >
+                                                            {l.id}
+                                                          </span>
+                                                        ))}
+                                                      </div>
+
+                                                      <div className="flex items-center gap-1 shrink-0">
+                                                        {micros.length > 0 && (
+                                                          <span
+                                                            title={`${micros.length} Experimente / Mikro-Iterationen`}
+                                                            className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                                          >
+                                                            <FlaskConical className="h-2.5 w-2.5 text-blue-600 dark:text-blue-400" />
+                                                            <span>{micros.length}</span>
+                                                          </span>
+                                                        )}
+                                                        {eventPhotos.length > 0 && (
+                                                          <span
+                                                            title={`${eventPhotos.length} Foto(s) (im Deep Dive sichtbar)`}
+                                                            className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                          >
+                                                            <Camera className="h-2.5 w-2.5" />
+                                                            {eventPhotos.length}
+                                                          </span>
+                                                        )}
+                                                        {isEdit && (
+                                                          <>
+                                                            <button
+                                                              type="button"
+                                                              onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setQuickPhotoEventId(activeEv.eventId);
+                                                                quickPhotoInputRef.current?.click();
+                                                              }}
+                                                              title={`Foto zu ${shortCodeId} hinzufügen (zuschneiden & drehen)`}
+                                                              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                            >
+                                                              <Camera className="h-2.5 w-2.5" />
+                                                            </button>
+                                                            <button
+                                                              type="button"
+                                                              onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                onOpenModal({
+                                                                  kind: 'upsert-event',
+                                                                  rseId: rse.rseId,
+                                                                  versionKey:
+                                                                    col.primaryVersion.versionKey,
+                                                                  existing: activeEv,
+                                                                });
+                                                              }}
+                                                              title="Schritt / Soll-Ist bearbeiten"
+                                                              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                            >
+                                                              <Plus className="h-2.5 w-2.5" />
+                                                            </button>
+                                                          </>
+                                                        )}
+                                                      </div>
+                                                    </div>
+
+                                                    {/* TITLE AREA: 2-line concise title + subline */}
+                                                    <div className="mt-1.5">
+                                                      <h4
+                                                        className="line-clamp-2 text-[11.5px] font-bold leading-snug text-slate-900 dark:text-white"
+                                                        title={cardTitle}
+                                                      >
+                                                        {cardTitle}
+                                                      </h4>
+                                                      <div className="mt-0.5 flex items-center justify-between gap-1 text-[10px] text-slate-500 dark:text-slate-400">
+                                                        <span className="truncate">
+                                                          {sublineLeft} ·{' '}
+                                                          <span className="font-mono font-semibold text-slate-600 dark:text-slate-300">
+                                                            {sublineId}
+                                                          </span>
+                                                        </span>
+                                                        {kombisAtNode.length > 0 && (
+                                                          <span
+                                                            style={{
+                                                              backgroundColor: palette.KOMBI.bg,
+                                                              borderColor: palette.KOMBI.border,
+                                                              color: palette.KOMBI.text,
+                                                            }}
+                                                            title={kombisAtNode.join(', ')}
+                                                            className="inline-flex items-center gap-0.5 rounded border px-1 py-0.2 font-mono text-[8.5px] font-bold shrink-0"
+                                                          >
+                                                            <Link2 className="h-2 w-2" />
+                                                            {kombisAtNode[0].replace('KOMBI-', 'K')}
+                                                          </span>
+                                                        )}
+                                                      </div>
+                                                    </div>
+
+                                                    {/* Stufe 2 & 3 (Standard / Deep Dive): Zustandsbeschreibung, Begründung & Soll-/Ist-Kennwert (Fotos NUR im Deep Dive!) */}
+                                                    <div className="mt-1.5 space-y-1.5 border-t border-slate-100 pt-1.5 dark:border-slate-800">
+                                                      {(() => {
+                                                        const descText =
+                                                          activeEv.stateDescription &&
+                                                          activeEv.stateDescription !== cardTitle
+                                                            ? activeEv.stateDescription
+                                                            : activeEv.rationale ||
+                                                              rse.functionSummary;
+                                                        if (!descText) return null;
+                                                        return (
+                                                          <p className="line-clamp-2 text-[10.5px] leading-snug text-slate-600 dark:text-slate-300">
+                                                            {descText}
+                                                          </p>
+                                                        );
+                                                      })()}
+
+                                                      {activeEv.rationale &&
+                                                        activeEv.stateDescription &&
+                                                        activeEv.stateDescription !== cardTitle && (
+                                                          <p className="line-clamp-1 text-[10px] italic text-slate-500 dark:text-slate-400">
+                                                            Begründung: {activeEv.rationale}
+                                                          </p>
+                                                        )}
+
+                                                      {(activeEv.plannedValue ||
+                                                        activeEv.actualValue) && (
+                                                        <div className="flex items-center justify-between gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-[9.5px] text-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+                                                          <span className="truncate font-sans font-medium text-slate-500">
+                                                            {activeEv.metricLabel || 'Kennwert'}
+                                                          </span>
+                                                          <span className="shrink-0 font-bold">
+                                                            Soll {activeEv.plannedValue || '—'} →
+                                                            Ist {activeEv.actualValue || '—'}{' '}
+                                                            {activeEv.metricUnit || ''}
+                                                          </span>
+                                                        </div>
+                                                      )}
+                                                    </div>
+                                                  </>
                                                 )}
+
+                                                {/* DEEP DIVE ONLY: Multi-Foto-Karussell (1 Foto + < 1 / N > Pfeile) */}
+                                                {laneDetailLevel === 3 &&
+                                                  (eventPhotos.length > 0 || isEdit) && (
+                                                    <div className="mt-2">
+                                                      <EventMediaCarousel
+                                                        eventId={activeEv.eventId}
+                                                        mediaRef={activeEv.mediaRef}
+                                                        title={`${rse.rseId} (${col.labelTop}) – ${cardTitle}`}
+                                                        mediaMap={mediaMap}
+                                                        appMode={appMode}
+                                                        compact
+                                                        onUploadFile={onUploadMedia}
+                                                        onUpdateCaption={onUpdateMediaCaption}
+                                                        onDelete={onDeleteMedia}
+                                                        onOpenLightbox={onOpenLightbox}
+                                                      />
+                                                    </div>
+                                                  )}
 
                                                 {/* STAGE 2: EXPANDED CARD BODY (Dashed divider, numbered Causes/Tests/Findings OR Reference Table) */}
                                                 {isExpanded && (
@@ -2223,6 +2411,39 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           onOpenLightbox={onOpenLightbox}
         />
       )}
+
+      {/* Quick Photo Upload Input + Crop/Rotate Modal for individual steps in Edit Mode */}
+      {isEdit && (
+        <input
+          ref={quickPhotoInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file && quickPhotoEventId && file.type.match(/^image\/(png|jpeg|jpg|webp)$/i)) {
+              setPendingQuickCrop({ eventId: quickPhotoEventId, file });
+            }
+            e.target.value = '';
+          }}
+        />
+      )}
+
+      <ImageCropModal
+        file={pendingQuickCrop?.file ?? null}
+        onCancel={() => {
+          setPendingQuickCrop(null);
+          setQuickPhotoEventId(null);
+        }}
+        onConfirm={(croppedFile) => {
+          if (pendingQuickCrop) {
+            const nextKey = getNextEventMediaRefKey(pendingQuickCrop.eventId, mediaMap);
+            onUploadMedia(nextKey, croppedFile);
+          }
+          setPendingQuickCrop(null);
+          setQuickPhotoEventId(null);
+        }}
+      />
 
       <HoverTooltip data={tooltip} />
     </div>

@@ -165,12 +165,11 @@ export const MediaDropzone: React.FC<MediaDropzoneProps> = ({
                 {isEdit && attachment && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm('Foto wirklich entfernen?')) {
-                        onDelete(refKey);
-                      }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDelete(attachment.refKey);
                     }}
-                    title="Foto entfernen"
+                    title="Foto löschen"
                     className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-red-600/90 text-white hover:bg-red-700"
                   >
                     <Trash2 className="h-3.5 w-3.5" />

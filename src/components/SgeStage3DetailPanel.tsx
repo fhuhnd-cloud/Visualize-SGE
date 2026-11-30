@@ -35,8 +35,8 @@ import {
   splitSgeSubscript,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
+import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
-import { MediaDropzone } from './MediaDropzone';
 
 /** Renders SGE codes like G_2, E_{2,2}, ME G_1 with crisp typographic subscript */
 export const SgeIndexSpan: React.FC<{
@@ -168,12 +168,6 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
     currentCause && currentCause.learnings.length > 0
       ? focus.learnings.filter((l) => currentCause.learnings.includes(l.id))
       : focus.learnings;
-
-  const eventRefKey = focus.event.mediaRef || `event:${focus.event.eventId}`;
-  const eventAttachment =
-    (focus.event.mediaRef ? mediaMap[focus.event.mediaRef] : undefined) ??
-    mediaMap[`event:${focus.event.eventId}`] ??
-    mediaMap[`rse:${focus.rse.rseId}`];
 
   return (
     <div
@@ -476,13 +470,13 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
             </section>
           )}
 
-          {/* BLOCK 4: Medien (object-contain) & Mikro-Iterationen */}
+          {/* BLOCK 4: Medien (Multi-Foto-Karussell, object-contain) & Mikro-Iterationen */}
           <section className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-            <MediaDropzone
-              refKey={eventRefKey}
-              mediaRefLabel={focus.event.mediaRef || `media/${focus.event.eventId}_${focus.rse.rseId.replace('.', '_')}.png`}
+            <EventMediaCarousel
+              eventId={focus.event.eventId}
+              mediaRef={focus.event.mediaRef}
               title={`${focus.rse.rseId} (${focus.version.engineeringGenId}) – ${focus.rse.name}`}
-              attachment={eventAttachment}
+              mediaMap={mediaMap}
               appMode={appMode}
               onUploadFile={onUploadMedia}
               onUpdateCaption={onUpdateMediaCaption}

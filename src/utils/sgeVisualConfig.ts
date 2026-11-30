@@ -401,7 +401,7 @@ export function getSwatchForStatus(
   code: StatusCode | '',
   mode: ColorMode,
   palette: CustomPalette,
-  lifecycle?: string
+  _lifecycle?: string
 ): PaletteSwatch {
   if (!code) {
     return { bg: '#F8FAFC', border: '#CBD5E1', text: '#64748B' };
@@ -411,23 +411,12 @@ export function getSwatchForStatus(
     return palette[statusCodeToColorGroup(code)];
   }
 
-  if (mode === 'variation') {
-    if (code === 'BASE') return VARIATION_MARKER_COLORS.BASE;
-    if (code === 'CV') return VARIATION_MARKER_COLORS.CV;
-    if (code === 'EC-AV' || code === 'UD-AV') return VARIATION_MARKER_COLORS.AV;
-    if (code === 'EC-PV' || code === 'UD-PV' || code === 'NEW') return VARIATION_MARKER_COLORS.PV;
-    return { ...VARIATION_MARKER_COLORS.REM, dashed: true };
-  }
-
-  // lifecycle mode
-  const lc = (lifecycle || '').toLowerCase();
-  if (code === 'REM' || lc.includes('entfernt') || lc.includes('ersetzt')) {
-    return { bg: '#FECACA', border: '#DC2626', text: '#7F1D1D', dashed: true };
-  }
-  if (lc.includes('integriert')) {
-    return palette.KOMBI;
-  }
-  return { bg: '#DCFCE7', border: '#16A34A', text: '#14532D' };
+  // variation mode (CV / AV / PV)
+  if (code === 'BASE') return VARIATION_MARKER_COLORS.BASE;
+  if (code === 'CV') return VARIATION_MARKER_COLORS.CV;
+  if (code === 'EC-AV' || code === 'UD-AV') return VARIATION_MARKER_COLORS.AV;
+  if (code === 'EC-PV' || code === 'UD-PV' || code === 'NEW') return VARIATION_MARKER_COLORS.PV;
+  return { ...VARIATION_MARKER_COLORS.REM, dashed: true };
 }
 
 export function getVariationShortLabel(

@@ -14,7 +14,7 @@ export type StatusCode =
 
 export type StatusColorGroup = 'BASE' | 'CV' | 'NEW' | 'EC' | 'UD' | 'REM' | 'KOMBI';
 
-export type ColorMode = 'variation' | 'planning' | 'lifecycle';
+export type ColorMode = 'planning' | 'variation';
 
 /** Toggle between canonical English (CV / AV / PV) and German (ÜV / AV / PV) labels */
 export type NomenclatureLang = 'en' | 'de';

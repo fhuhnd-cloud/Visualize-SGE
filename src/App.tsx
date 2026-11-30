@@ -93,10 +93,10 @@ export default function App() {
   const [integrityOpen, setIntegrityOpen] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
-  // Version Slider, SGE Color Filters, Color Mode, Custom Palette, Search
+  // Version Slider, SGE Color Filters, Color Mode (default: ISEM), Custom Palette, Search
   const [selectedVersionIndex, setSelectedVersionIndex] = useState<number>(6);
   const [activeColorFilters, setActiveColorFilters] = useState<StatusColorGroup[]>([]);
-  const [colorMode, setColorMode] = useState<ColorMode>('variation');
+  const [colorMode, setColorMode] = useState<ColorMode>('planning');
   const [palette, setPalette] = useState<CustomPalette>(() => loadPaletteFromLocalStorage());
   const [searchQuery, setSearchQuery] = useState('');
 

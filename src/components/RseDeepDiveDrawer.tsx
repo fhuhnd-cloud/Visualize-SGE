@@ -41,6 +41,7 @@ import {
   getSwatchForStatus,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
+import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
 import { MediaDropzone } from './MediaDropzone';
 import { ReferenceBarAndTable } from './ReferenceBarAndTable';
@@ -1042,15 +1043,12 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                             onSelectRse={onSelectRse}
                           />
 
-                          {/* Event Photo Dropzone (hidden when empty in Presentation Mode) */}
-                          <MediaDropzone
-                            refKey={ev.mediaRef || `event:${ev.eventId}`}
-                            mediaRefLabel={ev.mediaRef}
+                          {/* Event Photos Carousel (multi-photo per step, hidden when empty in Presentation Mode) */}
+                          <EventMediaCarousel
+                            eventId={ev.eventId}
+                            mediaRef={ev.mediaRef}
                             title={`${rse.rseId} (${ver.versionKey}) – ${ev.eventId}`}
-                            attachment={
-                              (ev.mediaRef ? mediaMap[ev.mediaRef] : undefined) ??
-                              mediaMap[`event:${ev.eventId}`]
-                            }
+                            mediaMap={mediaMap}
                             appMode={appMode}
                             compact
                             onUploadFile={onUploadMedia}

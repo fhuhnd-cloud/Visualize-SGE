@@ -165,6 +165,49 @@ export async function deleteMediaFromIndexedDb(refKey: string): Promise<void> {
   });
 }
 
+/**
+ * Returns all MediaAttachments belonging specifically to a single development step/event
+ * (supports multiple photos per card via keys `event:<id>`, `event:<id>::2`, `event:<id>::3`, ...).
+ */
+export function getEventMediaList(
+  eventId: string,
+  mediaRef: string | undefined,
+  mediaMap: Record<string, MediaAttachment>
+): MediaAttachment[] {
+  const result: MediaAttachment[] = [];
+  const seen = new Set<string>();
+  const push = (att: MediaAttachment | undefined) => {
+    if (att && att.dataUrl && !seen.has(att.refKey)) {
+      seen.add(att.refKey);
+      result.push(att);
+    }
+  };
+
+  if (mediaRef) push(mediaMap[mediaRef]);
+  const baseKey = `event:${eventId}`;
+  push(mediaMap[baseKey]);
+
+  const prefix = `${baseKey}::`;
+  const extraKeys = Object.keys(mediaMap)
+    .filter((k) => k.startsWith(prefix))
+    .sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+  for (const k of extraKeys) push(mediaMap[k]);
+
+  return result;
+}
+
+/** Generates the next free storage refKey for adding another photo to an event */
+export function getNextEventMediaRefKey(
+  eventId: string,
+  mediaMap: Record<string, MediaAttachment>
+): string {
+  const baseKey = `event:${eventId}`;
+  if (!mediaMap[baseKey]) return baseKey;
+  let idx = 2;
+  while (mediaMap[`${baseKey}::${idx}`]) idx++;
+  return `${baseKey}::${idx}`;
+}
+
 export function readImageFileAsAttachment(
   file: File,
   refKey: string,
