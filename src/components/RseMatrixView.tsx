@@ -26,6 +26,7 @@ import { ModalState } from './EntityEditModals';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
 import { LightboxPayload } from './LightboxModal';
 import { MediaDropzone } from './MediaDropzone';
+import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
 interface RseMatrixViewProps {
   dataset: SgeDataset;
@@ -50,7 +51,7 @@ interface RseMatrixViewProps {
 }
 
 const CHART_STACK_GROUPS: { group: Exclude<StatusColorGroup, 'KOMBI'>; label: string }[] = [
-  { group: 'BASE', label: 'G₀ (Ref.)' },
+  { group: 'BASE', label: 'G₁ (Ref.)' },
   { group: 'CV', label: 'CV' },
   { group: 'NEW', label: 'PV (Neu)' },
   { group: 'EC', label: 'EC (AV+PV)' },
@@ -248,11 +249,11 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="mt-1.5 font-mono text-[11px] font-bold text-slate-900 dark:text-white">
-                      {ver.engineeringGenId}
+                    <div className="mt-1.5 text-[11px] font-bold text-slate-900 dark:text-white">
+                      <SgeIndexSpan code={ver.engineeringGenId} />
                     </div>
                     <div className="font-mono text-[9.5px] text-slate-500">
-                      {ver.generationId} · {ver.versionKey}
+                      <SgeIndexSpan code={ver.generationId} /> · {ver.versionKey}
                     </div>
                     <div className="mt-0.5 flex flex-col items-center gap-0.5 text-[9px] tabular-nums text-slate-500 dark:text-slate-400">
                       <span>{formatVariationCode('CV', lang)} {Math.round(kpi.carryoverRatio * 100)}%</span>
@@ -356,8 +357,9 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                         : 'hover:bg-slate-100/80 dark:hover:bg-slate-900'
                     }`}
                   >
-                    <div className="font-mono text-[10px] font-semibold text-slate-500">
-                      {ver.generationId} · {ver.engineeringGenId}
+                    <div className="text-[10px] font-semibold text-slate-500">
+                      <SgeIndexSpan code={ver.generationId} /> ·{' '}
+                      <SgeIndexSpan code={ver.engineeringGenId} />
                     </div>
                     <div className="font-mono text-xs font-bold">{ver.versionKey}</div>
                     <div className="truncate text-[10px] font-medium text-slate-500 dark:text-slate-400">

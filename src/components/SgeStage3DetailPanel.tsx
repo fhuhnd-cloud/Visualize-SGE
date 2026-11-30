@@ -244,8 +244,9 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
               <span>›</span>
               <span>{domainLabel}</span>
               <span>›</span>
-              <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {focus.version.engineeringGenId} {laneName}
+              <span className="inline-flex items-baseline gap-1 font-semibold text-slate-700 dark:text-slate-300">
+                <SgeIndexSpan code={focus.version.engineeringGenId || focus.version.generationId} />
+                <span>{laneName}</span>
               </span>
               <span>·</span>
               <span className="font-mono">{focus.rse.rseId}</span>

@@ -472,7 +472,7 @@ export function upsertRseEvent(
         id: `${newEventId}_ref_1`,
         refRseId: rse.rseId,
         refName: rse.name,
-        originGeneration: prevVersion ? prevVersion.generationId : 'G_0',
+        originGeneration: prevVersion ? prevVersion.generationId : 'G_1',
         variationType: sgeVar,
         rationale: input.rationale || 'Neu erfasste Referenz',
       },

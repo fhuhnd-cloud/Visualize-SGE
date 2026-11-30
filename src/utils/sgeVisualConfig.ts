@@ -223,9 +223,9 @@ export interface LegendItemMeta {
 export const SGE_LEGEND_ITEMS: LegendItemMeta[] = [
   {
     group: 'BASE',
-    codeLabel: 'BASE (G₀)',
-    title: 'Referenzsystem',
-    subtitle: 'Gen. n-1 Ausgangsstand',
+    codeLabel: 'BASE (G₁)',
+    title: 'Referenzsystem (G₁)',
+    subtitle: 'GSD-Abschlusspräsentation (Ausgangsstand)',
   },
   {
     group: 'CV',
@@ -370,7 +370,7 @@ export function getVariationFullName(
 export function derivePlanningCategoryFromStatus(code: StatusCode): string {
   switch (code) {
     case 'BASE':
-      return 'Referenzsystem G_0 (Grau)';
+      return 'Referenzsystem G_1 (Grau)';
     case 'CV':
       return 'Carryover Variation (Blau)';
     case 'NEW':
@@ -390,7 +390,7 @@ export function deriveVariationTypeFromStatus(
   code: StatusCode,
   lang: NomenclatureLang = 'en'
 ): string {
-  if (code === 'BASE') return 'Referenzsystem (G_0)';
+  if (code === 'BASE') return 'Referenzsystem (G_1)';
   if (code === 'NEW') {
     return lang === 'de' ? 'PV (Prinzipvariation · Neu)' : 'PV (Principle Variation · New)';
   }
@@ -436,7 +436,7 @@ export function getVariationShortLabel(
 ): string {
   switch (code) {
     case 'BASE':
-      return 'G₀';
+      return 'G₁';
     case 'CV':
       return lang === 'de' ? 'ÜV' : 'CV';
     case 'NEW':

@@ -58,7 +58,7 @@ export interface RseReferenceLink {
   id: string;
   refRseId: string;           // e.g. "R2.6" or "EXTERN"
   refName: string;            // RSE Bezeichnung or external reference name
-  originGeneration: string;   // e.g. "G_0", "G_1", "G_2", "Extern"
+  originGeneration: string;   // e.g. "G_1", "G_2", "Extern"
   variationType: SgeVariationKind; // CV | AV | PV | REM
   rationale: string;          // Anpassungs- / Übernahme-Begründung
 }
@@ -80,14 +80,14 @@ export interface SpurDashboardRow {
   rowIndex: number;
 }
 
-/** 2. Phasen_Konfiguration (strict Model of SGE hierarchy: G_0, G_1, G_2 & E_{n,m} — NO G_3) */
+/** 2. Phasen_Konfiguration (strict Model of SGE hierarchy: ONLY G_1 & G_2 with E_{n,j} — NO G_0, NO G_3) */
 export interface PhaseVersionConfig {
   versionKey: string;           // Version_Key (v0.0 .. v2.2)
   sortOrder: number;            // Sortier_Nr (1 .. 7)
-  generationId: string;         // Generation_ID (G_0, G_1, G_2)
-  generationName: string;       // e.g. "Referenzsystem (Gen. n-1)", "GSD-Abschluss", "Aktuelle Entwicklung"
-  engineeringGenId: string;     // Engineering_Gen_ID (G_0, E_{1,1}, E_{2,1}..E_{2,5})
-  milestoneLabel: string;       // Meilenstein_Label (e.g. "Ref. G_0", "ME G_1", "M1: Entenrennen", "ME G_2")
+  generationId: string;         // Generation_ID (G_1, G_2)
+  generationName: string;       // e.g. "GSD-Abschlusspräsentation (Referenzsystem)", "Aktuelle Entwicklung"
+  engineeringGenId: string;     // Engineering_Gen_ID (G_1, E_{1,j}, E_{2,1}..E_{2,6})
+  milestoneLabel: string;       // Meilenstein_Label (e.g. "ME G_1", "M1: Entenrennen", "ME G_2")
   phaseName: string;            // Phasen_Name (e.g., "v1.1 Entenrennen")
   milestoneBadge: string;       // Meilenstein_Badge (e.g., "M1: Entenrennen", "")
   isMilestone: boolean;         // true for ME G_n / M1 / M2 / M3

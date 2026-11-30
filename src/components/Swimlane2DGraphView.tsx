@@ -178,9 +178,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const contentRef = useRef<HTMLDivElement>(null);
 
   // Collapsible Domains ("Waschanlage" / "Sortiermodul"), Lanes, Generations
+  // Default: G_1 collapsed to its final state G_1 (ME G_1) if optional E_{1,j} reviews exist; G_2 expanded (E_{2,1}..E_{2,6})
   const [collapsedDomains, setCollapsedDomains] = useState<Set<SystemDomainId>>(new Set());
   const [collapsedLanes, setCollapsedLanes] = useState<Set<string>>(new Set());
-  const [collapsedGenerations, setCollapsedGenerations] = useState<Set<string>>(new Set());
+  const [collapsedGenerations, setCollapsedGenerations] = useState<Set<string>>(
+    () => new Set(['G_1'])
+  );
 
   // Flexible Arrow Display Mode: default 'focus' (cleanest ICED27 view!)
   const [arrowMode, setArrowMode] = useState<ArrowDisplayMode>('focus');
@@ -238,7 +241,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     return map;
   }, [dataset.events]);
 
-  // Two-level Generation Groups (strictly G_0, G_1, G_2 — NO G_3!)
+  // Two-level Generation Groups (strictly G_1 & G_2 — NO G_0, NO G_3!)
   const generationGroups = useMemo(
     () => groupVersionsByGeneration(dataset.versions),
     [dataset.versions]
@@ -679,7 +682,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const expandableGenIds = generationGroups
     .filter((g) => g.versions.length > 1)
     .map((g) => g.generationId);
-  const anyGenCollapsed = collapsedGenerations.size > 0;
+  const anyGenCollapsed = expandableGenIds.some((id) => collapsedGenerations.has(id));
 
   // Keep Stage 3 focus synced if user edits dataset while panel is open
   const syncedStage3Focus = useMemo<Stage3FocusContext | null>(() => {
@@ -840,9 +843,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                 setCollapsedGenerations(anyGenCollapsed ? new Set() : new Set(expandableGenIds))
               }
               className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              title="Zwischen verdichteter Generationensicht (G₀–G₂) und vollständigen Engineering Generations (Eₙ,ₘ) umschalten"
+              title="Zwischen verdichteter Generationensicht (G₁–G₂) und vollständigen Entwicklungsgenerationen (Eₙ,ⱼ) umschalten"
             >
-              {anyGenCollapsed ? 'Eₙ,ₘ ausklappen' : 'Auf G₀–G₂ verdichten'}
+              {anyGenCollapsed ? 'Eₙ,ⱼ ausklappen' : 'Auf G₁–G₂ verdichten'}
             </button>
           )}
 
@@ -1012,7 +1015,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             </svg>
           )}
 
-          {/* TWO-LEVEL SGE PROCESS HEADER: "Development process of G_n" (G_0, G_1, G_2 — NO G_3) */}
+          {/* TWO-LEVEL SGE PROCESS HEADER: "Development process of G_n" (strictly G_1 & G_2 — NO G_0, NO G_3) */}
           <div className="sticky top-0 z-10 overflow-hidden rounded-t-xl border border-slate-300 bg-white shadow-xs dark:border-slate-700 dark:bg-slate-900">
             {/* Overall System Top Frame: "Wasch- und Sortieranlage" */}
             <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-900 px-3.5 py-2 text-white dark:border-slate-800 dark:bg-slate-950">
@@ -1022,7 +1025,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                 </span>
                 <span className="text-sm font-bold tracking-tight">{OVERALL_SYSTEM_NAME}</span>
                 <span className="text-xs text-slate-400">
-                  · Model of SGE (Albers et al. · G₀ → G₁ → G₂)
+                  · Model of SGE (Albers et al. · G₁ → G₂)
                 </span>
               </div>
               <div className="flex items-center gap-3 font-mono text-[11px] text-slate-300">
@@ -1034,7 +1037,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               </div>
             </div>
 
-            {/* Level 1: System Generations Band ("Development process of G_n") */}
+            {/* Level 1: System Generations Band ("Development process of G_1" / "Development process of G_2") */}
             <div
               style={{ gridTemplateColumns }}
               className="grid border-b border-slate-200 bg-slate-100/95 dark:border-slate-800 dark:bg-slate-950/80"
@@ -1044,7 +1047,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                   Systemgeneration
                 </span>
                 <span className="font-mono text-[10px] text-slate-400">
-                  G₀ · G₁ · G₂
+                  G₁ · G₂ (Eₙ,ⱼ)
                 </span>
               </div>
 
@@ -1053,7 +1056,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                   collapsedGenerations.has(grp.generationId) && grp.versions.length > 1;
                 const spanCols = isCollapsed ? 1 : grp.versions.length;
                 const canCollapse = grp.versions.length > 1;
-                const isRefGen = grp.generationId === 'G_0';
+                const isRefGen = grp.generationId === 'G_1';
 
                 return (
                   <div
@@ -1065,7 +1068,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                       <span
                         className={`rounded px-1.5 py-0.5 text-[11px] font-bold shrink-0 ${
                           isRefGen
-                            ? 'bg-slate-600 text-white'
+                            ? 'bg-slate-700 text-white'
                             : 'bg-slate-900 text-white dark:bg-blue-600'
                         }`}
                       >
@@ -1073,14 +1076,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                       </span>
                       <div className="min-w-0">
                         <div className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
-                          {isRefGen ? (
-                            grp.generationName
-                          ) : (
-                            <>
-                              Development process of <SgeIndexSpan code={grp.generationId} /> ·{' '}
-                              {grp.generationName}
-                            </>
-                          )}
+                          Development process of <SgeIndexSpan code={grp.generationId} /> ·{' '}
+                          {grp.generationName}
                         </div>
                       </div>
                       {grp.milestoneLabel && (
@@ -1091,21 +1088,21 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                       )}
                     </div>
 
-                    {canCollapse && (
+                    {canCollapse ? (
                       <button
                         type="button"
                         onClick={() => toggleGeneration(grp.generationId)}
                         className="inline-flex items-center gap-0.5 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 shrink-0"
                         title={
                           isCollapsed
-                            ? `Engineering Generations (${grp.versions.map((v) => v.engineeringGenId).join(', ')}) ausklappen`
+                            ? `Entwicklungsgenerationen (${grp.versions.map((v) => v.engineeringGenId).join(', ')}) ausklappen`
                             : `Auf ${grp.generationId} verdichten`
                         }
                       >
                         {isCollapsed ? (
                           <>
                             <ChevronRight className="h-3 w-3" />
-                            <span>{grp.versions.length} Eₙ,ₘ</span>
+                            <span>{grp.versions.length} Eₙ,ⱼ</span>
                           </>
                         ) : (
                           <>
@@ -1114,6 +1111,15 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                           </>
                         )}
                       </button>
+                    ) : (
+                      isRefGen && (
+                        <span
+                          title="Optionale GSD-Reviews (E₁,ⱼ) für Marvins Ergänzungen im Schema vorgesehen"
+                          className="rounded border border-dashed border-slate-300 bg-white/80 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 shrink-0"
+                        >
+                          + E₁,ⱼ opt.
+                        </span>
+                      )
                     )}
                   </div>
                 );

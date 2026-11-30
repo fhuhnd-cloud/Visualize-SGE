@@ -60,7 +60,7 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
   }>({
     refRseId: rseList[0]?.rseId ?? 'EXTERN',
     refName: rseList[0]?.name ?? '',
-    originGeneration: 'G_0',
+    originGeneration: 'G_1',
     variationType: 'AV',
     rationale: '',
   });
@@ -315,7 +315,6 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
                         }
                         className="w-1/2 rounded border border-slate-300 bg-white px-1 py-1 font-mono text-[10px] dark:border-slate-700 dark:bg-slate-800"
                       >
-                        <option value="G_0">G_0</option>
                         <option value="G_1">G_1</option>
                         <option value="G_2">G_2</option>
                         <option value="Extern">Extern</option>

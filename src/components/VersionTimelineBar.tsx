@@ -28,6 +28,7 @@ import {
   formatVariationCode,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
+import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
 interface VersionTimelineBarProps {
   versions: PhaseVersionConfig[];
@@ -142,8 +143,9 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
 
             {currentVersion && (
               <div className="flex items-center gap-2">
-                <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-blue-600">
-                  {currentVersion.generationId} · {currentVersion.engineeringGenId}
+                <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white dark:bg-blue-600">
+                  <SgeIndexSpan code={currentVersion.generationId} /> ·{' '}
+                  <SgeIndexSpan code={currentVersion.engineeringGenId} />
                 </span>
                 <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
                   {currentVersion.phaseName}
@@ -255,7 +257,9 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                         : 'border-slate-200 bg-slate-100/70 text-slate-600 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400'
                   }`}
                 >
-                  <span className="font-mono font-bold">{ver.engineeringGenId}</span>
+                  <span className="font-bold">
+                    <SgeIndexSpan code={ver.engineeringGenId} />
+                  </span>
                   <span className="hidden lg:inline max-w-[110px] truncate text-[10.5px] opacity-85">
                     {ver.versionKey} · {ver.phaseName.replace(ver.versionKey, '').trim()}
                   </span>
@@ -569,7 +573,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                   style={{ backgroundColor: VARIATION_MARKER_COLORS.BASE.dot }}
                   className="h-2.5 w-2.5 rounded-full"
                 />
-                G₀ Referenz
+                G₁ Referenz
               </span>
               <span className="inline-flex items-center gap-1">
                 <span

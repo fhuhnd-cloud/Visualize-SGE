@@ -51,9 +51,9 @@ export interface VersionKpiSnapshot {
   carryoverRatio: number;       // CV / activeCount
 }
 
-/** Group of Engineering Generations E_{n,m} belonging to one System Generation G_n (strictly G_0, G_1, G_2) */
+/** Group of Engineering Generations E_{n,j} belonging to one System Generation G_n (strictly G_1 & G_2) */
 export interface GenerationGroup {
-  generationId: string;         // G_0, G_1, G_2
+  generationId: string;         // G_1, G_2
   generationName: string;
   milestoneLabel: string;
   versions: PhaseVersionConfig[];

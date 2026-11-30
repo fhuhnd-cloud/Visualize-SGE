@@ -190,15 +190,16 @@ export function sortSgeLanes(lanesFromData: string[]): string[] {
 
 /**
  * Canonical SGE Generation Hierarchy ("Model of SGE" – Albers et al. & ICED27):
- * STRICTLY G_0, G_1, G_2 (NO G_3!):
- * - G_0: Referenzsystem (Gen. n-1) -> v0.0 Vorgängersystem
- * - G_1: Systemgeneration 1 (GSD-Abschluss) -> v1.0 Dreigurt-Förderband (E_{1,1} .. ME G_1)
+ * STRICTLY G_1 and G_2 (NO G_0, NO G_3!):
+ * - G_1: Systemgeneration 1 (GSD-Abschlusspräsentation / Referenzsystem für G_2):
+ *     Optional GSD reviews as E_{1,j} (reserved for Marvin's additions) + Endstand G_1 (bisher v0.0, ME G_1)
  * - G_2: Systemgeneration 2 (Aktuelle Entwicklung):
- *     E_{2,1}: v1.1 Entenrennen (M1: Entenrennen)
- *     E_{2,2}: v1.2 Antrittsvorlesung (M2: Antrittsvorlesung)
- *     E_{2,3}: v2.0 Ultraschall-Umbau
- *     E_{2,4}: v2.1 GSD-Auftakt / Ein-Sensor-Betrieb (M3: GSD-Auftakt)
- *     E_{2,5}: v2.2 Aktueller Konsolidierungsstand (ME G_2)
+ *     E_{2,1}: v1.0 Dreigurt-Förderband
+ *     E_{2,2}: v1.1 Entenrennen (M1: Entenrennen)
+ *     E_{2,3}: v1.2 Antrittsvorlesung (M2: Antrittsvorlesung)
+ *     E_{2,4}: v2.0 Ultraschall-Umbau
+ *     E_{2,5}: v2.1 GSD-Auftaktveranstaltung / Ein-Sensor-Betrieb (M3: GSD-Auftakt)
+ *     E_{2,6}: v2.2 Aktueller Konsolidierungsstand (ME G_2)
  */
 function inferDefaultGenerationMeta(
   versionKey: string,
@@ -213,25 +214,25 @@ function inferDefaultGenerationMeta(
   const vk = versionKey.trim().toLowerCase();
   if (vk === 'v0.0' || sortOrder === 1) {
     return {
-      generationId: 'G_0',
-      generationName: 'Referenzsystem (Gen. n-1)',
-      engineeringGenId: 'G_0',
-      milestoneLabel: 'Ref. G_0',
+      generationId: 'G_1',
+      generationName: 'GSD-Abschlusspräsentation (Referenzsystem)',
+      engineeringGenId: 'G_1',
+      milestoneLabel: 'ME G_1',
     };
   }
   if (vk === 'v1.0' || sortOrder === 2) {
     return {
-      generationId: 'G_1',
-      generationName: 'GSD-Abschluss',
-      engineeringGenId: 'E_{1,1}',
-      milestoneLabel: 'ME G_1',
+      generationId: 'G_2',
+      generationName: 'Aktuelle Entwicklung',
+      engineeringGenId: 'E_{2,1}',
+      milestoneLabel: milestoneBadge || '',
     };
   }
   if (vk === 'v1.1' || sortOrder === 3) {
     return {
       generationId: 'G_2',
       generationName: 'Aktuelle Entwicklung',
-      engineeringGenId: 'E_{2,1}',
+      engineeringGenId: 'E_{2,2}',
       milestoneLabel: milestoneBadge || 'M1: Entenrennen',
     };
   }
@@ -239,7 +240,7 @@ function inferDefaultGenerationMeta(
     return {
       generationId: 'G_2',
       generationName: 'Aktuelle Entwicklung',
-      engineeringGenId: 'E_{2,2}',
+      engineeringGenId: 'E_{2,3}',
       milestoneLabel: milestoneBadge || 'M2: Antrittsvorlesung',
     };
   }
@@ -247,7 +248,7 @@ function inferDefaultGenerationMeta(
     return {
       generationId: 'G_2',
       generationName: 'Aktuelle Entwicklung',
-      engineeringGenId: 'E_{2,3}',
+      engineeringGenId: 'E_{2,4}',
       milestoneLabel: '',
     };
   }
@@ -255,7 +256,7 @@ function inferDefaultGenerationMeta(
     return {
       generationId: 'G_2',
       generationName: 'Aktuelle Entwicklung',
-      engineeringGenId: 'E_{2,4}',
+      engineeringGenId: 'E_{2,5}',
       milestoneLabel: milestoneBadge || 'M3: GSD-Auftakt',
     };
   }
@@ -263,11 +264,11 @@ function inferDefaultGenerationMeta(
     return {
       generationId: 'G_2',
       generationName: 'Aktuelle Entwicklung',
-      engineeringGenId: 'E_{2,5}',
+      engineeringGenId: 'E_{2,6}',
       milestoneLabel: 'ME G_2',
     };
   }
-  const extraIdx = Math.max(1, sortOrder - 2);
+  const extraIdx = Math.max(1, sortOrder - 1);
   return {
     generationId: 'G_2',
     generationName: 'Aktuelle Entwicklung',
@@ -468,9 +469,9 @@ function populateEventReferences(
       pushRef({
         refRseId: ev.rseId,
         refName: master?.name || ev.rseId,
-        originGeneration: 'G_0 (Vorgängersystem)',
+        originGeneration: 'G_1 (GSD-Abschluss)',
         variationType: 'CV',
-        rationale: 'Übernommen als Referenzbasis aus Vorgängergeneration (Gen. n-1).',
+        rationale: 'Ausgangsstand aus Systemgeneration G_1 (Referenzsystem für G_2).',
       });
     } else if (ev.statusCode === 'NEW') {
       pushRef({
@@ -826,11 +827,17 @@ export function parseExcelBuffer(
     }
   }
 
-  // 1. Phasen_Konfiguration (supports explicit Generation_ID, Engineering_Gen_ID, Meilenstein_Label)
+  // 1. Phasen_Konfiguration (strictly G_1 & G_2 with E_{n,j} — auto-migrates legacy G_0 / G_3 workbooks)
   const versions: PhaseVersionConfig[] = [];
   const phasesSheet = sheetMap.get('Phasen_Konfiguration');
   if (phasesSheet) {
     const { rows } = readSheetRow1Headers(phasesSheet);
+    // Detect if the imported workbook uses legacy G_0 / G_3 numbering so all v0.0..v2.2 rows migrate consistently
+    const sheetHasLegacyG0OrG3 = rows.some((r) => {
+      const g = makeAccessor(r).get(['Generation_ID']).trim();
+      return /^G_?[03]$/i.test(g);
+    });
+
     for (const row of rows) {
       const acc = makeAccessor(row);
       const versionKey = acc.get(['Version_Key', 'Phase_Key']);
@@ -841,23 +848,28 @@ export function parseExcelBuffer(
       const milestoneBadge = milestoneBadgeRaw === '-' ? '' : milestoneBadgeRaw;
       const inferred = inferDefaultGenerationMeta(versionKey, sortOrder, milestoneBadge);
 
-      const rawGenId = acc.get(['Generation_ID']);
-      const isLegacyG3 = /^G_?3$/i.test(rawGenId.trim());
-      const generationId = !rawGenId || isLegacyG3 ? inferred.generationId : rawGenId;
+      const rawGenId = acc.get(['Generation_ID']).trim();
+      const rawEngGen = acc.get(['Engineering_Gen_ID']).trim();
+      const isCanonicalDuckomatKey = /^v(?:0\.0|1\.[012]|2\.[012])$/i.test(versionKey.trim());
+      const isLegacyRow =
+        !rawGenId ||
+        /^G_?[03]$/i.test(rawGenId) ||
+        (sheetHasLegacyG0OrG3 && isCanonicalDuckomatKey);
+
+      const generationId = isLegacyRow ? inferred.generationId : rawGenId;
       const generationName =
-        !acc.get(['Generation_Name']) || isLegacyG3
+        !acc.get(['Generation_Name']) || isLegacyRow
           ? inferred.generationName
           : acc.get(['Generation_Name']);
-      const rawEngGen = acc.get(['Engineering_Gen_ID']);
       const engineeringGenId =
-        !rawEngGen || isLegacyG3 || /E_?\{?3,/i.test(rawEngGen)
+        !rawEngGen || isLegacyRow || /^G_?[03]$/i.test(rawEngGen) || /E_?\{?3,/i.test(rawEngGen)
           ? inferred.engineeringGenId
           : rawEngGen;
       const milestoneLabelRaw = acc.get(['Meilenstein_Label']);
       const milestoneLabel =
         milestoneLabelRaw === '-'
           ? ''
-          : !milestoneLabelRaw || /ME\s*G_?3/i.test(milestoneLabelRaw)
+          : !milestoneLabelRaw || isLegacyRow || /ME\s*G_?[03]|Ref\.\s*G_?0/i.test(milestoneLabelRaw)
             ? inferred.milestoneLabel
             : milestoneLabelRaw;
 
@@ -1048,11 +1060,12 @@ export function parseExcelBuffer(
       const refRseId = acc.get(['Ref_RSE_ID', 'RSE_ID']);
       if (!eventId || !refRseId) continue;
       const list = explicitRefsByEventId.get(eventId) ?? [];
+      const rawOrigin = acc.get(['Herkunft_Generation', 'Herkunft']) || 'G_1';
       list.push({
         id: acc.get(['Ref_ID']) || `${eventId}_ref_${list.length + 1}`,
         refRseId,
         refName: acc.get(['Ref_Bezeichnung', 'RSE_Bezeichnung']) || rseById.get(refRseId)?.name || refRseId,
-        originGeneration: acc.get(['Herkunft_Generation', 'Herkunft']) || 'G_0',
+        originGeneration: rawOrigin.replace(/\bG_0\b/g, 'G_1').replace(/\bG_3\b/g, 'G_2'),
         variationType: parseVariationKind(acc.get(['Variationsart', 'SGE_Variationsart']) || 'CV'),
         rationale: acc.get(['Begruendung', 'Anpassungs_Begruendung']),
       });
@@ -1854,13 +1867,13 @@ export function downloadSampleProjectXlsx(
   mediaMap: Record<string, MediaAttachment> = {}
 ): void {
   const bytes = buildUpdatedWorkbookBytes(dataset, undefined, mediaMap);
-  triggerXlsxDownload(bytes, 'Duckomat_SGE_Beispielprojekt_G0_G2.xlsx');
+  triggerXlsxDownload(bytes, 'Duckomat_SGE_Beispielprojekt_G1_G2.xlsx');
 }
 
 /**
  * Generates and downloads a clean empty SGE Excel template including an instructional
- * sheet ("Anleitung_SGE_Modell") explaining G_0–G_2, E_{n,m}, ME G_n, CV/AV/PV,
- * two-level system domains (Waschanlage / Sortiermodul), Soll-/Ist-Kennwerte, and RSE_Referenzen.
+ * sheet ("Anleitung_SGE_Modell") explaining G_1 & G_2 (NO G_0, NO G_3), E_{n,j}, ME G_n,
+ * CV/AV/PV, two-level system domains (Waschanlage / Sortiermodul), Soll-/Ist-Kennwerte, and RSE_Referenzen.
  */
 export function buildEmptySgeTemplateBytes(): Uint8Array {
   const wb = XLSX.utils.book_new();
@@ -1868,18 +1881,18 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
   // Sheet 0: Anleitung_SGE_Modell
   const guideRows = [
     {
-      Abschnitt: '1. Generationen-Hierarchie (G_0 – G_2 & E_{n,m})',
-      Konzept: 'Systemgenerationen G_0, G_1, G_2 (kein G_3)',
+      Abschnitt: '1. Generationen-Hierarchie (G_1 & G_2 mit E_{n,j})',
+      Konzept: 'Systemgenerationen G_1 und G_2 (kein G_0, kein G_3)',
       Erklaerung:
-        'G_0 bezeichnet das Referenzsystem (Gen. n-1). G_1 ist Systemgeneration 1 (GSD-Abschluss, ME G_1). G_2 ist Systemgeneration 2 (Aktuelle Entwicklung mit E_{2,1} Entenrennen, E_{2,2} Antrittsvorlesung, E_{2,3} Ultraschall, E_{2,4} GSD-Auftakt, E_{2,5} Aktueller Stand bis ME G_2).',
-      Beispiel: 'Generation_ID = G_2; Engineering_Gen_ID = E_{2,2}; Meilenstein_Label = M2: Antrittsvorlesung',
+        'G_1 ist Systemgeneration 1 (GSD-Abschlusspräsentation / Ausgangs-Referenzsystem für G_2; optionale GSD-Reviews als E_{1,j} für Marvins Ergänzungen, Endstand G_1 bis ME G_1). G_2 ist Systemgeneration 2 (Aktuelle Entwicklung mit E_{2,1} Dreigurt-Förderband, E_{2,2} Entenrennen, E_{2,3} Antrittsvorlesung, E_{2,4} Ultraschall, E_{2,5} GSD-Auftakt, E_{2,6} Aktueller Konsolidierungsstand bis ME G_2).',
+      Beispiel: 'Generation_ID = G_2; Engineering_Gen_ID = E_{2,3}; Meilenstein_Label = M2: Antrittsvorlesung',
     },
     {
-      Abschnitt: '1. Generationen-Hierarchie (G_0 – G_2 & E_{n,m})',
-      Konzept: 'Engineering Generations E_{n,m}',
+      Abschnitt: '1. Generationen-Hierarchie (G_1 & G_2 mit E_{n,j})',
+      Konzept: 'Entwicklungsgenerationen E_{n,j}',
       Erklaerung:
         'Zwischenstände innerhalb der Entwicklung von G_n werden als E_{n,1}, E_{n,2}, ... dokumentiert und münden im Meilenstein ME G_n.',
-      Beispiel: 'E_{2,1} -> E_{2,2} -> E_{2,3} -> E_{2,4} -> E_{2,5} (ME G_2)',
+      Beispiel: 'E_{2,1} -> E_{2,2} -> E_{2,3} -> E_{2,4} -> E_{2,5} -> E_{2,6} (ME G_2)',
     },
     {
       Abschnitt: '2. Systemhierarchie (Wasch- und Sortieranlage)',
@@ -1920,15 +1933,15 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
       Abschnitt: '5. Referenz-Zuordnung (RSE_Referenzen)',
       Konzept: 'Genutzte Referenzsystemelemente pro Schritt',
       Erklaerung:
-        'Im Blatt RSE_Referenzen werden je Event_ID alle referenzierten RSE aus G_{n-1} oder extern mit ihrer Variationsart (CV, AV, PV, REM) und Begründung erfasst.',
-      Beispiel: 'Event_ID = EV001; Ref_RSE_ID = R1.1; Herkunft_Generation = G_0; Variationsart = AV',
+        'Im Blatt RSE_Referenzen werden je Event_ID alle referenzierten RSE aus G_1 oder extern mit ihrer Variationsart (CV, AV, PV, REM) und Begründung erfasst.',
+      Beispiel: 'Event_ID = EV001; Ref_RSE_ID = R1.1; Herkunft_Generation = G_1; Variationsart = AV',
     },
     {
       Abschnitt: '6. Medien & Fotos (Medien_Ref)',
       Konzept: 'Relative Pfade im Repo',
       Erklaerung:
-        'Tragen Sie relative Pfade wie media/v1_0_R1_1.png ein. Hochgeladene Fotos werden beim ZIP-Export automatisch unter public/media/ abgelegt.',
-      Beispiel: 'Medien_Ref = media/E1_1_R1_1.png',
+        'Tragen Sie relative Pfade wie media/E2_1_R1_1.png ein. Hochgeladene Fotos werden beim ZIP-Export automatisch unter public/media/ abgelegt.',
+      Beispiel: 'Medien_Ref = media/E2_1_R1_1.png',
     },
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(guideRows), 'Anleitung_SGE_Modell');
@@ -1974,42 +1987,43 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
       {
         Version_Key: 'v0.0',
         Sortier_Nr: 1,
-        Generation_ID: 'G_0',
-        Generation_Name: 'Referenzsystem (Gen. n-1)',
-        Engineering_Gen_ID: 'G_0',
-        Phasen_Name: 'v0.0 Vorgängersystem',
-        Meilenstein_Label: 'Ref. G_0',
-        Meilenstein_Badge: 'Referenz (Gen. n-1)',
-        'Technischer Systemstand & Einordnung': 'Ausgangssystem der Vorgängergeneration.',
+        Generation_ID: 'G_1',
+        Generation_Name: 'GSD-Abschlusspräsentation (Referenzsystem)',
+        Engineering_Gen_ID: 'G_1',
+        Phasen_Name: 'v0.0 Vorgängersystem (G_1)',
+        Meilenstein_Label: 'ME G_1',
+        Meilenstein_Badge: 'ME G_1: GSD-Abschluss',
+        'Technischer Systemstand & Einordnung':
+          'Endresultat der GSD-Abschlusspräsentation (Systemgeneration G_1 als Referenzsystem für G_2; vorgelagerte GSD-Reviews optional als E_{1,j} ergänzbar).',
       },
       {
         Version_Key: 'v1.0',
         Sortier_Nr: 2,
-        Generation_ID: 'G_1',
-        Generation_Name: 'GSD-Abschluss',
-        Engineering_Gen_ID: 'E_{1,1}',
+        Generation_ID: 'G_2',
+        Generation_Name: 'Aktuelle Entwicklung',
+        Engineering_Gen_ID: 'E_{2,1}',
         Phasen_Name: 'v1.0 Dreigurt-Förderband',
-        Meilenstein_Label: 'ME G_1',
-        Meilenstein_Badge: 'ME G_1: GSD-Abschluss',
-        'Technischer Systemstand & Einordnung': 'Erste Systemgeneration G_1 (GSD-Abschluss).',
+        Meilenstein_Label: '-',
+        Meilenstein_Badge: '-',
+        'Technischer Systemstand & Einordnung': 'Erste Entwicklungsgeneration E_{2,1} in G_2.',
       },
       {
         Version_Key: 'v1.1',
         Sortier_Nr: 3,
         Generation_ID: 'G_2',
         Generation_Name: 'Aktuelle Entwicklung',
-        Engineering_Gen_ID: 'E_{2,1}',
+        Engineering_Gen_ID: 'E_{2,2}',
         Phasen_Name: 'v1.1 Entenrennen',
         Meilenstein_Label: 'M1: Entenrennen',
         Meilenstein_Badge: 'M1: Entenrennen',
-        'Technischer Systemstand & Einordnung': 'Engineering Generation E_{2,1} innerhalb G_2.',
+        'Technischer Systemstand & Einordnung': 'Entwicklungsgeneration E_{2,2} innerhalb G_2.',
       },
       {
         Version_Key: 'v2.2',
         Sortier_Nr: 4,
         Generation_ID: 'G_2',
         Generation_Name: 'Aktuelle Entwicklung',
-        Engineering_Gen_ID: 'E_{2,2}',
+        Engineering_Gen_ID: 'E_{2,6}',
         Phasen_Name: 'v2.2 Aktueller Konsolidierungsstand',
         Meilenstein_Label: 'ME G_2',
         Meilenstein_Badge: 'ME G_2: Konsolidierung',
@@ -2027,8 +2041,8 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Systembereich: 'Sortiermodul',
         Spur: 'S1_Rahmen_Peripherie',
         RSE_Bezeichnung: 'Beispiel-Referenzsystemelement',
-        Herkunft: 'Vorgängermodell (Gen. n-1)',
-        Erste_Version: 'v0.0 Vorgängersystem',
+        Herkunft: 'Referenzsystem G_1 (GSD-Abschluss)',
+        Erste_Version: 'v0.0 Vorgängersystem (G_1)',
         Erste_Ver_Nr: 1,
         Entfall_Version: '',
         Entfall_Ver_Nr: 999,
@@ -2052,14 +2066,14 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Event_ID: 'EV001',
         RSE_ID: 'R1.1',
         Spur: 'S1_Rahmen_Peripherie',
-        Version: 'v0.0 Vorgängersystem',
+        Version: 'v0.0 Vorgängersystem (G_1)',
         Version_Nr: 1,
         Lookup_Key: 'R1.1|1',
         Status_Code: 'BASE',
-        Planungs_Kategorie_Fig2: 'Referenzsystem G_0 (Grau)',
-        SGE_Variationstyp: 'Referenzsystem (G_0)',
+        Planungs_Kategorie_Fig2: 'Referenzsystem G_1 (Grau)',
+        SGE_Variationstyp: 'Referenzsystem (G_1)',
         Kombi_Bauteil_ID: '',
-        Kurzbeschreibung_Zustand: 'Ausgangsstand aus Referenzsystem G_0.',
+        Kurzbeschreibung_Zustand: 'Ausgangsstand aus Referenzsystem G_1 (GSD-Abschluss).',
         Begruendung: 'Referenzbasis',
         Kennwert_Label: 'Baulänge',
         Soll_Wert: '800',
@@ -2081,7 +2095,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Planungs_Kategorie_Fig2: 'Engineering change (Orange)',
         SGE_Variationstyp: 'AV (Attribute Variation)',
         Kombi_Bauteil_ID: '',
-        Kurzbeschreibung_Zustand: 'Geometrie/Material angepasst (Attribute Variation).',
+        Kurzbeschreibung_Zustand: 'Geometrie/Material angepasst (Attribute Variation in E_{2,1}).',
         Begruendung: 'Gewichts- und Bauraumoptimierung',
         Kennwert_Label: 'Baulänge',
         Soll_Wert: '800',
@@ -2104,7 +2118,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Spur: 'S1_Rahmen_Peripherie',
         RSE_Bezeichnung: 'Beispiel-Referenzsystemelement',
         Kombi_ID: '',
-        'v0.0 Vorgängersystem': 'BASE',
+        'v0.0 Vorgängersystem (G_1)': 'BASE',
         'v1.0 Dreigurt-Förderband': 'EC-AV',
         'v1.1 Entenrennen': 'CV',
         'v2.2 Aktueller Konsolidierungsstand': 'CV',
@@ -2123,7 +2137,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Version: 'v1.0 Dreigurt-Förderband',
         Ref_RSE_ID: 'R1.1',
         Ref_Bezeichnung: 'Beispiel-Referenzsystemelement',
-        Herkunft_Generation: 'G_0',
+        Herkunft_Generation: 'G_1',
         Variationsart: 'AV',
         Begruendung: 'Geometrie- und Werkstoffanpassung bei gleichbleibendem Wirkprinzip.',
       },
@@ -2158,7 +2172,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Spur: 'S1_Rahmen_Peripherie',
         Version: 'v1.0 Dreigurt-Förderband',
         Gehört_zu_Schritt: 'E02',
-        Sub_Version_ID: 'E1_1_M1',
+        Sub_Version_ID: 'E2_1_M1',
         Variationsart: 'AV',
         'Konstruktive / Fertigungstechnische Änderung': 'Erste Detailiteration (Vorlage)',
         'Beobachtetes Ergebnis': 'Funktion bestätigt',
@@ -2176,11 +2190,11 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Schritt_ID: 'E01',
         Spur: 'S1_Rahmen_Peripherie',
         RSE_ID: 'R1.1',
-        Version: 'v0.0 Vorgängersystem',
+        Version: 'v0.0 Vorgängersystem (G_1)',
         Version_Nr: 1,
         Schritt_Typ: 'Ausgangsstand',
-        Kurz_Titel: 'Referenzstand G_0',
-        'Konstruktive / Logische Ausführung (Was wurde gebaut/geändert?)': 'Referenzstand',
+        Kurz_Titel: 'Referenzstand G_1',
+        'Konstruktive / Logische Ausführung (Was wurde gebaut/geändert?)': 'Referenzstand G_1',
         Automatischer_Stand: 'Überarbeitet / Abgelöst',
         Detail_Box: '',
         Kennwert_Label: 'Baulänge',
@@ -2196,7 +2210,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Version: 'v1.0 Dreigurt-Förderband',
         Version_Nr: 2,
         Schritt_Typ: 'Weiterentwicklung',
-        Kurz_Titel: 'Attributvariation G_1',
+        Kurz_Titel: 'Attributvariation E_{2,1}',
         'Konstruktive / Logische Ausführung (Was wurde gebaut/geändert?)': 'Geometrie angepasst',
         Automatischer_Stand: 'Aktueller Stand (Final)',
         Detail_Box: 'Box A1',
@@ -2288,7 +2302,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
     XLSX.utils.json_to_sheet([
       {
         'SGE_Kennzahl / Status_Code': 'CV – Carryover Variation',
-        'v0.0 Vorgängersystem': '0',
+        'v0.0 Vorgängersystem (G_1)': '0',
         'v1.0 Dreigurt-Förderband': '0',
         'v1.1 Entenrennen': '1',
         'v2.2 Aktueller Konsolidierungsstand': '1',
@@ -2296,7 +2310,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
       },
       {
         'SGE_Kennzahl / Status_Code': 'AV – Attribute Variation (EC-AV + UD-AV)',
-        'v0.0 Vorgängersystem': '0',
+        'v0.0 Vorgängersystem (G_1)': '0',
         'v1.0 Dreigurt-Förderband': '1',
         'v1.1 Entenrennen': '0',
         'v2.2 Aktueller Konsolidierungsstand': '0',

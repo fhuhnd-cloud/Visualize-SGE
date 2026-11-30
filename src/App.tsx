@@ -129,11 +129,13 @@ export default function App() {
     try {
       if (!ignoreSaved) {
         const persisted = await loadPersistedDatasetFromIndexedDb();
-        // Verify schema has updated G_0–G_2 hierarchy (no legacy G_3) + systemDomain + references
-        const hasLegacyG3 = persisted?.dataset?.versions?.some((v) => /^G_?3$/i.test(v.generationId));
+        // Verify schema has updated G_1–G_2 hierarchy (NO G_0, NO G_3) + systemDomain + references
+        const hasLegacyGen = persisted?.dataset?.versions?.some((v) =>
+          /^G_?[03]$/i.test(v.generationId)
+        );
         const hasNewSchema =
           Boolean(persisted?.dataset?.versions?.[0]?.generationId) &&
-          !hasLegacyG3 &&
+          !hasLegacyGen &&
           Boolean(persisted?.dataset?.rseList?.[0]?.systemDomain) &&
           Array.isArray(persisted?.dataset?.events?.[0]?.references);
         if (persisted?.dataset && persisted.dataset.rseList.length > 0 && hasNewSchema) {

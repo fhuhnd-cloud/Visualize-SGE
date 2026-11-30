@@ -1440,7 +1440,7 @@ const EditVersionForm: React.FC<
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="font-semibold text-slate-600 dark:text-slate-300">
-              Generation_ID (G_0, G_1, G_2)
+              Generation_ID (G_1 oder G_2)
             </label>
             <input
               type="text"
@@ -1451,7 +1451,7 @@ const EditVersionForm: React.FC<
           </div>
           <div>
             <label className="font-semibold text-slate-600 dark:text-slate-300">
-              Engineering_Gen_ID (z. B. E_{'{2,2}'})
+              Engineering_Gen_ID (z. B. G_1, E_{'{1,1}'}, E_{'{2,3}'})
             </label>
             <input
               type="text"

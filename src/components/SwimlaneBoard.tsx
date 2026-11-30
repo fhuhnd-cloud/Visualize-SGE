@@ -51,6 +51,7 @@ import {
 import { ModalState } from './EntityEditModals';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
 import { ReferenceBarAndTable } from './ReferenceBarAndTable';
+import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
 interface SwimlaneBoardProps {
   dataset: SgeDataset;
@@ -527,7 +528,10 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
           <h2 className="text-sm font-bold tracking-tight">{OVERALL_SYSTEM_NAME}</h2>
         </div>
         <div className="flex items-center gap-2 font-mono text-[11px] text-slate-300">
-          <span>{selectedVersion.generationId} · {selectedVersion.engineeringGenId}</span>
+          <span>
+            <SgeIndexSpan code={selectedVersion.generationId} /> ·{' '}
+            <SgeIndexSpan code={selectedVersion.engineeringGenId} />
+          </span>
           <span className="text-slate-600">|</span>
           <span>{selectedVersion.phaseName}</span>
         </div>
