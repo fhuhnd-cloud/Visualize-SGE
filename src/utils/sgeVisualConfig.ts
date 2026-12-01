@@ -5,6 +5,7 @@ import {
   EdgeCategory,
   NomenclatureLang,
   PaletteSwatch,
+  SgeVariationFilterGroup,
   SgeVariationKind,
   StatusCode,
   StatusColorGroup,
@@ -120,27 +121,27 @@ export const CARD_LIFECYCLE_STYLES: Record<
 > = {
   FINAL: {
     label: 'FINAL',
-    border: '#16A34A',
-    tabBg: '#16A34A',
-    tabText: '#FFFFFF',
+    border: '#059669',
+    tabBg: '#FFFFFF',
+    tabText: '#1E293B',
     pillBg: '#DCFCE7',
     pillText: '#15803D',
     pillBorder: '#86EFAC',
   },
   UEBERARBEITET: {
     label: 'ÜBERARBEITET',
-    border: '#EA580C',
-    tabBg: '#EA580C',
-    tabText: '#FFFFFF',
-    pillBg: '#FFEDD5',
-    pillText: '#C2410C',
-    pillBorder: '#FDBA74',
+    border: '#64748B',
+    tabBg: '#FFFFFF',
+    tabText: '#1E293B',
+    pillBg: '#F1F5F9',
+    pillText: '#475569',
+    pillBorder: '#CBD5E1',
   },
   ENTFALL: {
     label: 'ENTFALL',
-    border: '#DC2626',
-    tabBg: '#DC2626',
-    tabText: '#FFFFFF',
+    border: '#64748B',
+    tabBg: '#FFFFFF',
+    tabText: '#1E293B',
     pillBg: '#FEE2E2',
     pillText: '#B91C1C',
     pillBorder: '#FCA5A5',
@@ -149,13 +150,51 @@ export const CARD_LIFECYCLE_STYLES: Record<
   REFERENZ: {
     label: 'REFERENZ',
     border: '#64748B',
-    tabBg: '#475569',
-    tabText: '#FFFFFF',
+    tabBg: '#FFFFFF',
+    tabText: '#1E293B',
     pillBg: '#F1F5F9',
     pillText: '#334155',
     pillBorder: '#CBD5E1',
   },
 };
+
+/**
+ * Unified card border logic across all views:
+ * - Only final tiles get a subtle green border (emerald-600/80, 2px)
+ * - All other (intermediate / revised) tiles get an unobtrusive dark gray border (slate-500, 1.5px)
+ * - Removed elements (REM) keep dashed border (dark gray, or green if final end state)
+ */
+export function getCardBorderStyle(
+  isFinal: boolean,
+  isRemoved: boolean
+): { borderColor: string; borderWidth: number; borderStyle: 'solid' | 'dashed' } {
+  return {
+    borderColor: isFinal ? 'rgba(5, 150, 105, 0.85)' : '#64748B',
+    borderWidth: isFinal ? 2 : 1.5,
+    borderStyle: isRemoved ? 'dashed' : 'solid',
+  };
+}
+
+/** Creates a concise, punchy headline for Detail Levels 1 (Compact) and 2 (Standard) */
+export function makeCompactHeadline(title: string, fallback = ''): string {
+  const raw = (title || fallback || '').trim();
+  if (!raw) return '—';
+  // Remove leading redundant RSE_ID prefix like "R1.2: " or "E03 – "
+  let clean = raw.replace(/^(?:R\d+\.\d+|E\d+)\s*[:–-]\s*/i, '').trim();
+  // Trim trailing long parenthetical explanations if headline is long
+  if (clean.length > 46) {
+    clean = clean.replace(/\s*\([^)]{14,}\)\s*$/, '').trim();
+  }
+  // If there is a clear separator (" – ", " — ", ": ", "; ") and prefix is meaningful, prefer the concise front part
+  if (clean.length > 50) {
+    const sepMatch = clean.match(/^(.{14,48}?)(?:\s+[–—-]\s+|:\s+|;\s+)/);
+    if (sepMatch) clean = sepMatch[1].trim();
+  }
+  if (clean.length > 54) {
+    clean = `${clean.slice(0, 51).replace(/[\s,;:-]+$/, '')}…`;
+  }
+  return clean || raw;
+}
 
 export const CANONICAL_SGE_LANES = [
   'S1_Rahmen_Peripherie',
@@ -254,44 +293,89 @@ export interface LegendItemMeta {
   subtitle: string;
 }
 
-export const SGE_LEGEND_ITEMS: LegendItemMeta[] = [
+export const ISEM_LEGEND_ITEMS: LegendItemMeta[] = [
   {
     group: 'BASE',
-    codeLabel: 'BASE (G₁)',
-    title: 'Referenzsystem (G₁)',
-    subtitle: 'GSD-Abschlusspräsentation (Ausgangsstand)',
+    codeLabel: 'BASE',
+    title: 'Referenzsystem',
+    subtitle: 'Ausgangsstand / Referenzsystem (G₁)',
   },
   {
     group: 'CV',
     codeLabel: 'CV',
-    codeLabelDe: 'ÜV',
-    title: 'Carryover Variation',
-    subtitle: 'Übernahmevariation (ohne Kasten in 2D)',
+    title: 'Carryover / No Changes',
+    subtitle: 'Unveränderte Übernahme (kein Kasten in 2D)',
   },
   {
     group: 'EC',
-    codeLabel: 'AV / PV (EC)',
-    title: 'Geplante Variation',
-    subtitle: 'EC-AV (Attribute) & EC-PV (Principle)',
+    codeLabel: 'EC',
+    title: 'Engineering Change',
+    subtitle: 'Geplante Änderung (EC-AV / EC-PV)',
   },
   {
     group: 'UD',
-    codeLabel: 'AV / PV (UD)',
-    title: 'Ungeplante Abweichung',
-    subtitle: 'UD-AV (Attribute) & UD-PV (Principle)',
+    codeLabel: 'UD',
+    title: 'Unplanned Deviation',
+    subtitle: 'Ungeplante Abweichung (UD-AV / UD-PV)',
   },
   {
     group: 'NEW',
-    codeLabel: 'PV (NEW)',
+    codeLabel: 'NEW',
     title: 'Neu / Extern',
-    subtitle: 'Prinzipvariation: neu hinzugefügt',
+    subtitle: 'Neu hinzugefügtes Element',
   },
   {
     group: 'REM',
-    codeLabel: 'Entfall (REM)',
+    codeLabel: 'REM',
     title: 'Entfernt / Ersetzt',
-    subtitle: 'Prinzipvariation: Element entfernt',
+    subtitle: 'Element entfernt oder abgelöst (gestrichelt)',
   },
+];
+
+export interface ModelSgeLegendItemMeta {
+  group: SgeVariationFilterGroup;
+  codeLabel: string;
+  title: string;
+  subtitle: string;
+  dashed?: boolean;
+}
+
+export const MODEL_SGE_LEGEND_ITEMS: ModelSgeLegendItemMeta[] = [
+  {
+    group: 'BASE',
+    codeLabel: 'G₁ Referenz',
+    title: 'Referenzsystem',
+    subtitle: 'Referenzsystem G₁ (GSD-Abschlussstand)',
+  },
+  {
+    group: 'CV',
+    codeLabel: 'CV',
+    title: 'Carryover Variation',
+    subtitle: 'Übernahmevariation (kein Kasten in 2D)',
+  },
+  {
+    group: 'AV',
+    codeLabel: 'AV',
+    title: 'Attribute Variation',
+    subtitle: 'Attribut-/Eigenschaftsvariation',
+  },
+  {
+    group: 'PV',
+    codeLabel: 'PV',
+    title: 'Principle Variation',
+    subtitle: 'Prinzipvariation (inkl. Neu / Konzeptwechsel)',
+  },
+  {
+    group: 'REM',
+    codeLabel: 'REM',
+    title: 'Entfernt / Ersetzt',
+    subtitle: 'Element entfernt oder abgelöst (gestrichelt)',
+    dashed: true,
+  },
+];
+
+export const SGE_LEGEND_ITEMS: LegendItemMeta[] = [
+  ...ISEM_LEGEND_ITEMS,
   {
     group: 'KOMBI',
     codeLabel: 'KOMBI-xx',
@@ -299,6 +383,55 @@ export const SGE_LEGEND_ITEMS: LegendItemMeta[] = [
     subtitle: 'Verschmolzene RSE',
   },
 ];
+
+export function statusCodeToSgeFilterGroup(code: StatusCode): SgeVariationFilterGroup {
+  switch (code) {
+    case 'BASE':
+      return 'BASE';
+    case 'CV':
+      return 'CV';
+    case 'EC-AV':
+    case 'UD-AV':
+      return 'AV';
+    case 'REM':
+      return 'REM';
+    case 'NEW':
+    case 'EC-PV':
+    case 'UD-PV':
+    default:
+      return 'PV';
+  }
+}
+
+/** Returns perspective-strict dot/swatch indicator for active development cards */
+export function getPerspectiveMarker(
+  code: StatusCode,
+  colorMode: ColorMode,
+  palette: CustomPalette
+): { dot: string; bg: string; border: string; text: string; dashed?: boolean; shortCode: string } {
+  if (colorMode === 'planning') {
+    const grp = statusCodeToColorGroup(code);
+    const sw = palette[grp];
+    return {
+      dot: sw.border,
+      bg: sw.bg,
+      border: sw.border,
+      text: sw.text,
+      dashed: sw.dashed,
+      shortCode: grp,
+    };
+  }
+  const sgeGrp = statusCodeToSgeFilterGroup(code);
+  const vc = VARIATION_MARKER_COLORS[sgeGrp];
+  return {
+    dot: vc.dot,
+    bg: vc.bg,
+    border: vc.border,
+    text: vc.text,
+    dashed: sgeGrp === 'REM',
+    shortCode: sgeGrp === 'BASE' ? 'G₁' : sgeGrp,
+  };
+}
 
 export const ALL_STATUS_CODES: StatusCode[] = [
   'BASE',

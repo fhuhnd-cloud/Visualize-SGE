@@ -23,6 +23,7 @@ import {
   PhaseVersionConfig,
   RseReferenceLink,
   SgeDataset,
+  SgeVariationFilterGroup,
   StatusCode,
   StatusColorGroup,
   SystemDomainId,
@@ -32,22 +33,24 @@ import {
   getCausesForEvent,
   getLearningsForEvent,
   getMicroIterationsForRse,
+  isEventFinalState,
 } from '../utils/sgeAnalytics';
 import {
   ALL_STATUS_CODES,
   OVERALL_SYSTEM_NAME,
   SYSTEM_DOMAINS,
-  VARIATION_MARKER_COLORS,
   formatLaneCodeAndLabel,
   formatSgeCodeUnicode,
   formatStatusCodeDisplay,
-  formatVariationCode,
+  getCardBorderStyle,
   getLaneDisplayName,
+  getPerspectiveMarker,
   getSwatchForStatus,
   getVariationShortLabel,
+  makeCompactHeadline,
   resolveLaneSystemDomain,
   statusCodeToColorGroup,
-  statusCodeToVariationKind,
+  statusCodeToSgeFilterGroup,
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
@@ -61,8 +64,10 @@ interface SwimlaneBoardProps {
   rseStates: Map<string, RseStateAtVersion>;
   appMode: AppMode;
   detailLevel: DetailLevel;
+  showPhotos?: boolean;
   lang: NomenclatureLang;
   activeColorFilters: StatusColorGroup[];
+  activeVariationFilters?: SgeVariationFilterGroup[];
   colorMode: ColorMode;
   palette: CustomPalette;
   searchQuery: string;
@@ -86,8 +91,10 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   rseStates,
   appMode,
   detailLevel,
+  showPhotos = true,
   lang,
   activeColorFilters,
+  activeVariationFilters = [],
   colorMode,
   palette,
   searchQuery,
@@ -174,14 +181,36 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     return matched;
   }, [dataset.rseList, dataset.events, searchQuery]);
 
+  const eventsByRse = useMemo(() => {
+    const map = new Map<string, typeof dataset.events>();
+    for (const ev of dataset.events) {
+      const list = map.get(ev.rseId) ?? [];
+      list.push(ev);
+      map.set(ev.rseId, list);
+    }
+    return map;
+  }, [dataset.events]);
+
   const matchesColorFilter = (st: RseStateAtVersion): boolean => {
+    if (colorMode === 'variation') {
+      if (activeVariationFilters.length === 0) return true;
+      const eff =
+        st.presence === 'removed_here' || st.presence === 'removed_earlier'
+          ? 'REM'
+          : st.statusCode;
+      if (!eff) return false;
+      return activeVariationFilters.includes(statusCodeToSgeFilterGroup(eff as StatusCode));
+    }
     if (activeColorFilters.length === 0) return true;
     for (const filterGroup of activeColorFilters) {
       if (filterGroup === 'KOMBI') {
         if (st.kombiIdsAtVersion.length > 0) return true;
       } else if (st.statusCode && statusCodeToColorGroup(st.statusCode) === filterGroup) {
         return true;
-      } else if (filterGroup === 'REM' && (st.presence === 'removed_here' || st.presence === 'removed_earlier')) {
+      } else if (
+        filterGroup === 'REM' &&
+        (st.presence === 'removed_here' || st.presence === 'removed_earlier')
+      ) {
         return true;
       }
     }
@@ -237,12 +266,20 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     const isRemoved = presence === 'removed_here' || presence === 'removed_earlier';
     const effectiveCode = (isRemoved ? 'REM' : statusCode) as StatusCode | '';
     const swatch = getSwatchForStatus(effectiveCode, colorMode, palette, rse.currentLifecycle);
+    const perspMarker = effectiveCode
+      ? getPerspectiveMarker(effectiveCode, colorMode, palette)
+      : null;
     const photoCount = photoInfoByRse.countMap.get(rse.rseId) ?? 0;
     const previewImg = photoInfoByRse.previewMap.get(rse.rseId);
     const activeEvent = eventAtVersion ?? latestEventUpToVersion;
     const activeDescription = activeEvent?.stateDescription || rse.functionSummary;
 
-    const showShortDesc = detailLevel >= 2 || isLaneExpanded;
+    const rseAllEvents = eventsByRse.get(rse.rseId) ?? [];
+    const isFinal = activeEvent ? isEventFinalState(activeEvent, rseAllEvents) : !isRemoved;
+    const borderVisual = getCardBorderStyle(isFinal, isRemoved);
+
+    const isMinimal = detailLevel === 0;
+    const showShortDesc = !isMinimal && (detailLevel >= 2 || isLaneExpanded);
     const showDeepDiveInline = detailLevel === 3;
     const linkedCauses = activeEvent ? getCausesForEvent(activeEvent, dataset) : [];
     const linkedLearnings = activeEvent ? getLearningsForEvent(activeEvent, dataset) : [];
@@ -265,7 +302,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
           setTooltip({
             x: e.clientX,
             y: e.clientY,
-            badge: effectiveCode || undefined,
+            badge: perspMarker?.shortCode || effectiveCode || undefined,
             badgeSwatch: swatch,
             title: `${rse.rseId} · ${rse.name}`,
             subtitle: `${formatSgeCodeUnicode(selectedVersion.engineeringGenId)} · ${stripVersionPrefix(selectedVersion.phaseName)}${eventAtVersion ? ` (${eventAtVersion.eventId})` : ''}`,
@@ -280,25 +317,49 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
         }
         onMouseLeave={() => setTooltip(null)}
         style={{
-          backgroundColor: swatch.bg,
-          borderColor: swatch.border,
-          borderStyle: swatch.dashed ? 'dashed' : 'solid',
+          backgroundColor: isMinimal ? '#FFFFFF' : swatch.bg,
+          borderColor: borderVisual.borderColor,
+          borderWidth: `${borderVisual.borderWidth}px`,
+          borderStyle: borderVisual.borderStyle,
         }}
-        className={`group relative flex flex-col justify-between rounded-lg border-2 p-2.5 text-left transition-all cursor-pointer ${
+        className={`group relative flex flex-col justify-between rounded-lg text-left transition-all cursor-pointer ${
+          isMinimal ? 'px-2.5 py-1.5' : 'p-2.5'
+        } ${
           isSelected
             ? 'ring-2 ring-slate-900 ring-offset-2 shadow-md dark:ring-white dark:ring-offset-slate-950'
             : 'hover:shadow-sm hover:brightness-[0.98]'
         } ${!isMatch ? 'opacity-20 saturate-50 hover:opacity-75' : 'opacity-100'}`}
       >
+        {isMinimal ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              {perspMarker && (
+                <span
+                  style={{ backgroundColor: perspMarker.dot }}
+                  className="h-2.5 w-2.5 rounded-full shrink-0"
+                />
+              )}
+              <SgeIndexSpan
+                code={selectedVersion.engineeringGenId || selectedVersion.generationId}
+                sup={rse.rseId}
+              />
+            </span>
+            <span className="truncate text-[10.5px] font-medium text-slate-600">{rse.name}</span>
+          </div>
+        ) : (
+        <>
         <div>
-          {/* Top Row: RSE_ID + Status Code (or ISEM Picker in Edit Mode) */}
+          {/* Top Row: Short Symbol (G₁^R3.1) + Perspective Code (ISEM or Model of SGE) */}
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
               <span
                 style={{ color: swatch.text }}
-                className="font-mono text-xs font-bold tracking-tight"
+                className="text-xs font-bold tracking-tight"
               >
-                {rse.rseId}
+                <SgeIndexSpan
+                  code={selectedVersion.engineeringGenId || selectedVersion.generationId}
+                  sup={rse.rseId}
+                />
               </span>
               {isEdit && effectiveCode ? (
                 <select
@@ -311,7 +372,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                       e.target.value as StatusCode
                     )
                   }
-                  aria-label={`ISEM-Farbcode für ${rse.rseId}`}
+                  aria-label={`Status für ${rse.rseId}`}
                   className="rounded border border-black/20 bg-white/90 px-1 py-0.5 font-mono text-[10px] font-bold text-slate-900"
                 >
                   {ALL_STATUS_CODES.map((c) => (
@@ -326,17 +387,11 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                     style={{ borderColor: swatch.border, color: swatch.text }}
                     className="rounded border bg-white/80 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none"
                   >
-                    {formatStatusCodeDisplay(effectiveCode, lang)}
+                    {colorMode === 'variation'
+                      ? getVariationShortLabel(effectiveCode, lang)
+                      : statusCodeToColorGroup(effectiveCode)}
                   </span>
                 )
-              )}
-              {colorMode === 'variation' && effectiveCode && (
-                <span
-                  style={{ color: VARIATION_MARKER_COLORS[effectiveCode === 'BASE' ? 'BASE' : statusCodeToVariationKind(effectiveCode)].text }}
-                  className="font-mono text-[10px] font-semibold opacity-85"
-                >
-                  {getVariationShortLabel(effectiveCode, lang)}
-                </span>
               )}
             </div>
 
@@ -366,16 +421,16 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             </div>
           </div>
 
-          {/* RSE Name */}
+          {/* RSE Name (concise headline in Levels 1 & 2, full in Level 3) */}
           <h4
             style={{ color: swatch.text }}
             className="mt-1.5 text-[12px] font-semibold leading-snug line-clamp-2"
             title={rse.name}
           >
-            {rse.name}
+            {detailLevel <= 2 ? makeCompactHeadline(rse.name) : rse.name}
           </h4>
 
-          {/* Stufe 2 & 3: Short state description */}
+          {/* Stufe 2 & 3: Short state description (NO Begründung in Level 2!) */}
           {showShortDesc && activeDescription && (
             <p
               style={{ color: swatch.text }}
@@ -385,9 +440,25 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             </p>
           )}
 
-          {/* Stufe 3 (Deep Dive): Inline Causes, Micro-Iterations, Learnings & Photo */}
+          {/* Optional Photos across Detail Levels 1–3 when "Fotos anzeigen" is ON */}
+          {showPhotos && detailLevel >= 1 && previewImg && (
+            <div className="mt-1.5 flex justify-center rounded border border-black/10 bg-white/85 p-1">
+              <img
+                src={previewImg}
+                alt={rse.name}
+                className="max-h-24 w-full object-contain"
+              />
+            </div>
+          )}
+
+          {/* Stufe 3 (Deep Dive): Inline Causes, Micro-Iterations & Learnings */}
           {showDeepDiveInline && (
             <div className="mt-2 space-y-1.5 border-t border-black/10 pt-1.5 text-[10px]">
+              {activeEvent?.rationale && (
+                <p className="rounded bg-white/80 px-1.5 py-1 text-[10px] italic text-slate-700">
+                  Begründung: {activeEvent.rationale}
+                </p>
+              )}
               {linkedCauses.length > 0 && (
                 <div className="space-y-1">
                   {linkedCauses.map((c) => (
@@ -429,16 +500,6 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                       {l.id}: {l.title.slice(0, 26)}
                     </span>
                   ))}
-                </div>
-              )}
-
-              {previewImg && (
-                <div className="flex justify-center rounded border border-black/10 bg-white/80 p-1">
-                  <img
-                    src={previewImg}
-                    alt={rse.name}
-                    className="max-h-24 w-full object-contain"
-                  />
                 </div>
               )}
             </div>
@@ -514,6 +575,8 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             onDeleteReference={onDeleteEventReference}
             onSelectRse={onSelectRse}
           />
+        )}
+        </>
         )}
       </article>
     );

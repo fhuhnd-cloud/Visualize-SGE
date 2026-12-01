@@ -18,11 +18,14 @@ import {
   CustomPalette,
   NomenclatureLang,
   PhaseVersionConfig,
+  SgeVariationFilterGroup,
   StatusColorGroup,
 } from '../types/sge';
 import { VersionKpiSnapshot } from '../utils/sgeAnalytics';
 import {
   DEFAULT_SGE_PALETTE,
+  ISEM_LEGEND_ITEMS,
+  MODEL_SGE_LEGEND_ITEMS,
   SGE_LEGEND_ITEMS,
   VARIATION_MARKER_COLORS,
   formatSgeCodeUnicode,
@@ -43,6 +46,9 @@ interface VersionTimelineBarProps {
   activeColorFilters: StatusColorGroup[];
   onToggleColorFilter: (group: StatusColorGroup) => void;
   onSetColorFilters: (groups: StatusColorGroup[]) => void;
+  activeVariationFilters?: SgeVariationFilterGroup[];
+  onToggleVariationFilter?: (group: SgeVariationFilterGroup) => void;
+  onSetVariationFilters?: (groups: SgeVariationFilterGroup[]) => void;
   colorMode: ColorMode;
   onChangeColorMode: (mode: ColorMode) => void;
   palette: CustomPalette;
@@ -62,6 +68,9 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
   activeColorFilters,
   onToggleColorFilter,
   onSetColorFilters,
+  activeVariationFilters = [],
+  onToggleVariationFilter,
+  onSetVariationFilters,
   colorMode,
   onChangeColorMode,
   palette,
@@ -89,7 +98,9 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
     ? versions.find((v) => v.versionKey === infoVersionKey) ?? null
     : null;
 
-  const hasFilters = activeColorFilters.length > 0 || searchQuery.trim().length > 0;
+  const hasFilters =
+    (colorMode === 'planning' ? activeColorFilters.length > 0 : activeVariationFilters.length > 0) ||
+    searchQuery.trim().length > 0;
 
   return (
     <div className="z-20 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -326,88 +337,128 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
         )}
       </div>
 
-      {/* Row 2: Interactive SGE Legend Filter Badges + Color Mode + Custom Palette + Search */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2">
-        {/* Clickable SGE Color Legend Badges */}
+      {/* Row 2: Interactive Perspective Filter Badges (ISEM vs Model of SGE) + Color Mode + Custom Palette + Search */}
+      <div className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-1.5">
+        {/* Clickable Filter Badges strictly separated by perspective */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {SGE_LEGEND_ITEMS.map((item) => {
-            const swatch = palette[item.group];
-            const isActive = activeColorFilters.includes(item.group);
-            const count = kpi?.countsByGroup[item.group] ?? 0;
-            const dimmed = activeColorFilters.length > 0 && !isActive;
+          {colorMode === 'planning' ? (
+            <>
+              {ISEM_LEGEND_ITEMS.map((item) => {
+                const swatch = palette[item.group];
+                const isActive = activeColorFilters.includes(item.group);
+                const count = kpi?.countsByGroup[item.group] ?? 0;
+                const dimmed = activeColorFilters.length > 0 && !isActive;
 
-            return (
-              <button
-                key={item.group}
-                type="button"
-                onClick={() => onToggleColorFilter(item.group)}
-                aria-pressed={isActive}
-                title={`${item.title} – ${item.subtitle} (Klicken zum Filtern/Hervorheben)`}
-                style={{
-                  backgroundColor: swatch.bg,
-                  borderColor: swatch.border,
-                  color: swatch.text,
-                  borderStyle: swatch.dashed ? 'dashed' : 'solid',
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-semibold transition-all whitespace-nowrap ${
-                  isActive
-                    ? 'ring-2 ring-slate-900 ring-offset-1 dark:ring-white dark:ring-offset-slate-900'
-                    : dimmed
-                      ? 'opacity-45 hover:opacity-85'
-                      : 'hover:brightness-95'
-                }`}
-              >
-                <span className="font-mono text-[10px] font-bold">
-                  {lang === 'de' && item.codeLabelDe ? item.codeLabelDe : item.codeLabel}
-                </span>
-                <span className="hidden 2xl:inline font-medium opacity-90">{item.title}</span>
-                <span className="rounded bg-white/75 px-1 py-0.2 font-mono text-[10px] font-bold tabular-nums">
-                  {count}
-                </span>
-              </button>
-            );
-          })}
+                return (
+                  <button
+                    key={item.group}
+                    type="button"
+                    onClick={() => onToggleColorFilter(item.group)}
+                    aria-pressed={isActive}
+                    title={`${item.codeLabel} – ${item.title}: ${item.subtitle} (Klicken zum Filtern/Hervorheben)`}
+                    style={{
+                      backgroundColor: swatch.bg,
+                      borderColor: swatch.border,
+                      color: swatch.text,
+                      borderStyle: swatch.dashed ? 'dashed' : 'solid',
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-all whitespace-nowrap ${
+                      isActive
+                        ? 'ring-2 ring-slate-900 ring-offset-1 dark:ring-white dark:ring-offset-slate-900'
+                        : dimmed
+                          ? 'opacity-45 hover:opacity-85'
+                          : 'hover:brightness-95'
+                    }`}
+                  >
+                    <span className="font-mono text-[10px] font-bold">{item.codeLabel}</span>
+                    <span className="hidden 2xl:inline font-medium opacity-90">{item.title}</span>
+                    <span className="rounded bg-white/75 px-1 py-0.2 font-mono text-[10px] font-bold tabular-nums">
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
 
-          {/* Quick filter presets */}
-          <div className="ml-1 flex items-center gap-1 border-l border-slate-200 pl-2 dark:border-slate-700">
-            <button
-              type="button"
-              onClick={() =>
-                onSetColorFilters(
-                  activeColorFilters.length === 1 && activeColorFilters[0] === 'UD' ? [] : ['UD']
-                )
-              }
-              className={`rounded px-1.5 py-1 text-[10px] font-semibold transition-colors whitespace-nowrap ${
-                activeColorFilters.length === 1 && activeColorFilters[0] === 'UD'
-                  ? 'bg-amber-500 text-white'
-                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-              title="Nur ungeplante Abweichungen (UD-AV & UD-PV)"
-            >
-              Nur UD
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                onSetColorFilters(
-                  activeColorFilters.length === 1 && activeColorFilters[0] === 'KOMBI'
-                    ? []
-                    : ['KOMBI']
-                )
-              }
-              className={`rounded px-1.5 py-1 text-[10px] font-semibold transition-colors whitespace-nowrap ${
-                activeColorFilters.length === 1 && activeColorFilters[0] === 'KOMBI'
-                  ? 'bg-teal-600 text-white'
-                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-              title="Nur Funktionsintegrationen (KOMBI-xx)"
-            >
-              Nur KOMBI
-            </button>
-          </div>
+              {/* Quick ISEM filter presets */}
+              <div className="ml-1 flex items-center gap-1 border-l border-slate-200 pl-2 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSetColorFilters(
+                      activeColorFilters.length === 1 && activeColorFilters[0] === 'UD' ? [] : ['UD']
+                    )
+                  }
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                    activeColorFilters.length === 1 && activeColorFilters[0] === 'UD'
+                      ? 'bg-amber-500 text-white'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                  title="Nur ungeplante Abweichungen (UD)"
+                >
+                  Nur UD
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSetColorFilters(
+                      activeColorFilters.length === 1 && activeColorFilters[0] === 'KOMBI'
+                        ? []
+                        : ['KOMBI']
+                    )
+                  }
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                    activeColorFilters.length === 1 && activeColorFilters[0] === 'KOMBI'
+                      ? 'bg-teal-600 text-white'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                  title="Nur Funktionsintegrationen (KOMBI-xx)"
+                >
+                  Nur KOMBI
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {MODEL_SGE_LEGEND_ITEMS.map((item) => {
+                const vc = VARIATION_MARKER_COLORS[item.group];
+                const isActive = activeVariationFilters.includes(item.group);
+                const count = kpi?.countsBySgeFilter[item.group] ?? 0;
+                const dimmed = activeVariationFilters.length > 0 && !isActive;
+
+                return (
+                  <button
+                    key={item.group}
+                    type="button"
+                    onClick={() => onToggleVariationFilter?.(item.group)}
+                    aria-pressed={isActive}
+                    title={`${item.codeLabel} – ${item.title}: ${item.subtitle} (Klicken zum Filtern/Hervorheben)`}
+                    style={{
+                      backgroundColor: vc.bg,
+                      borderColor: vc.border,
+                      color: vc.text,
+                      borderStyle: item.dashed ? 'dashed' : 'solid',
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-all whitespace-nowrap ${
+                      isActive
+                        ? 'ring-2 ring-slate-900 ring-offset-1 dark:ring-white dark:ring-offset-slate-900'
+                        : dimmed
+                          ? 'opacity-45 hover:opacity-85'
+                          : 'hover:brightness-95'
+                    }`}
+                  >
+                    <span className="font-mono text-[10px] font-bold">{item.codeLabel}</span>
+                    <span className="hidden 2xl:inline font-medium opacity-90">{item.title}</span>
+                    <span className="rounded bg-white/75 px-1 py-0.2 font-mono text-[10px] font-bold tabular-nums">
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </>
+          )}
         </div>
 
-        {/* Right Controls: Search + Color Mode + Custom Palette */}
+        {/* Right Controls: Search + Perspective Switcher + Custom Palette */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Search */}
           <div className="relative">
@@ -431,16 +482,16 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
             )}
           </div>
 
-          {/* Color Mode Switcher */}
+          {/* Perspective Switcher: ISEM vs Model of SGE */}
           <div
             role="group"
-            aria-label="Farbmodus umschalten"
+            aria-label="Perspektive umschalten"
             className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-800"
           >
             {(
               [
                 { id: 'planning', label: 'ISEM' },
-                { id: 'variation', label: `${formatVariationCode('CV', lang)} / AV / PV` },
+                { id: 'variation', label: 'Model of SGE' },
               ] as const
             ).map((m) => (
               <button
@@ -449,7 +500,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                 onClick={() => onChangeColorMode(m.id)}
                 className={`rounded px-2 py-0.5 font-medium transition-colors whitespace-nowrap ${
                   colorMode === m.id
-                    ? 'bg-slate-900 text-white dark:bg-blue-600'
+                    ? 'bg-blue-600 text-white'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
@@ -550,6 +601,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
               type="button"
               onClick={() => {
                 onSetColorFilters([]);
+                onSetVariationFilters?.([]);
                 onSearchChange('');
               }}
               className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -561,14 +613,14 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
         </div>
       </div>
 
-      {/* Mode legend note for ISEM or CV/AV/PV mode */}
+      {/* Mode legend note for ISEM or Model of SGE mode */}
       {colorMode === 'planning' && (
         <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 bg-slate-50/70 px-4 py-1 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
           <span className="inline-flex items-center gap-1 font-semibold">
             <Layers className="h-3 w-3" />
             ISEM (Entwicklungs- & Planungskategorien):
           </span>
-          {SGE_LEGEND_ITEMS.map((item) => {
+          {ISEM_LEGEND_ITEMS.map((item) => {
             const sw = palette[item.group];
             return (
               <span key={item.group} className="inline-flex items-center gap-1">
@@ -595,41 +647,24 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
             <Layers className="h-3 w-3" />
             Model of SGE (Variationsarten):
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span
-              style={{ backgroundColor: VARIATION_MARKER_COLORS.BASE.dot }}
-              className="h-2.5 w-2.5 rounded-full"
-            />
-            G₁ Referenz
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span
-              style={{ backgroundColor: VARIATION_MARKER_COLORS.CV.dot }}
-              className="h-2.5 w-2.5 rounded-full"
-            />
-            {formatVariationCode('CV', lang)} (Carryover)
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span
-              style={{ backgroundColor: VARIATION_MARKER_COLORS.AV.dot }}
-              className="h-2.5 w-2.5 rounded-full"
-            />
-            AV (Attribute Variation)
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span
-              style={{ backgroundColor: VARIATION_MARKER_COLORS.PV.dot }}
-              className="h-2.5 w-2.5 rounded-full"
-            />
-            PV (Principle Variation)
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span
-              style={{ backgroundColor: VARIATION_MARKER_COLORS.REM.dot }}
-              className="h-2.5 w-2.5 rounded-full"
-            />
-            {formatVariationCode('REM', lang)} (Entfernt / Ersetzt)
-          </span>
+          {MODEL_SGE_LEGEND_ITEMS.map((item) => {
+            const vc = VARIATION_MARKER_COLORS[item.group];
+            return (
+              <span key={item.group} className="inline-flex items-center gap-1">
+                <span
+                  style={{
+                    backgroundColor: vc.bg,
+                    borderColor: vc.border,
+                    borderStyle: item.dashed ? 'dashed' : 'solid',
+                  }}
+                  className="h-2.5 w-2.5 rounded-xs border"
+                />
+                <span>
+                  <strong className="font-mono text-[10px]">{item.codeLabel}</strong> ({item.title})
+                </span>
+              </span>
+            );
+          })}
         </div>
       )}
     </div>

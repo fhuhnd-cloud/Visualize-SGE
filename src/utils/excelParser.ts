@@ -832,10 +832,11 @@ export function parseExcelBuffer(
   const phasesSheet = sheetMap.get('Phasen_Konfiguration');
   if (phasesSheet) {
     const { rows } = readSheetRow1Headers(phasesSheet);
-    // Detect if the imported workbook uses legacy G_0 / G_3 numbering so all v0.0..v2.2 rows migrate consistently
-    const sheetHasLegacyG0OrG3 = rows.some((r) => {
+    // Detect if the imported workbook uses legacy G_0 numbering so all v0.0..v2.2 rows migrate consistently
+    // (Do NOT trigger on user-added G_3 product generations!)
+    const sheetHasLegacyG0 = rows.some((r) => {
       const g = makeAccessor(r).get(['Generation_ID']).trim();
-      return /^G_?[03]$/i.test(g);
+      return /^G_?0$/i.test(g);
     });
 
     for (const row of rows) {
@@ -853,8 +854,8 @@ export function parseExcelBuffer(
       const isCanonicalDuckomatKey = /^v(?:0\.0|1\.[012]|2\.[012])$/i.test(versionKey.trim());
       const isLegacyRow =
         !rawGenId ||
-        /^G_?[03]$/i.test(rawGenId) ||
-        (sheetHasLegacyG0OrG3 && isCanonicalDuckomatKey);
+        /^G_?0$/i.test(rawGenId) ||
+        (sheetHasLegacyG0 && isCanonicalDuckomatKey);
 
       const generationId = isLegacyRow ? inferred.generationId : rawGenId;
       const generationName =

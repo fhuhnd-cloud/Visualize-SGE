@@ -31,7 +31,21 @@ export type ModalState =
   | { kind: 'upsert-cause'; existing?: CauseFinding; attachToEventId?: string }
   | { kind: 'upsert-learning'; existing?: MethodikLearning }
   | { kind: 'edit-spur'; spur: SpurDashboardRow }
-  | { kind: 'edit-version'; version: PhaseVersionConfig };
+  | { kind: 'edit-version'; version: PhaseVersionConfig }
+  | {
+      kind: 'add-version';
+      defaultGenerationId?: string;
+      defaultGenerationName?: string;
+      isNewProductGeneration?: boolean;
+      insertAfterVersionKey?: string;
+    }
+  | {
+      kind: 'edit-generation';
+      generationId: string;
+      generationName: string;
+      milestoneLabel: string;
+      columnCount: number;
+    };
 
 interface EntityEditModalsProps {
   modal: ModalState;
@@ -132,6 +146,22 @@ interface EntityEditModalsProps {
       >
     >
   ) => void;
+  onAddVersion?: (input: {
+    generationId: string;
+    generationName: string;
+    engineeringGenId: string;
+    phaseName: string;
+    milestoneLabel?: string;
+    milestoneBadge?: string;
+    systemStateSummary?: string;
+    insertAfterVersionKey?: string;
+  }) => void;
+  onDeleteVersion?: (versionKey: string) => void;
+  onUpdateGeneration?: (
+    oldGenerationId: string,
+    patch: { generationId: string; generationName: string; milestoneLabel?: string }
+  ) => void;
+  onDeleteGeneration?: (generationId: string) => void;
 }
 
 const ARROW_TYPES = [
@@ -199,6 +229,8 @@ export const EntityEditModals: React.FC<EntityEditModalsProps> = (props) => {
         {modal.kind === 'upsert-learning' && <UpsertLearningForm {...props} modal={modal} />}
         {modal.kind === 'edit-spur' && <EditSpurForm {...props} modal={modal} />}
         {modal.kind === 'edit-version' && <EditVersionForm {...props} modal={modal} />}
+        {modal.kind === 'add-version' && <AddVersionForm {...props} modal={modal} />}
+        {modal.kind === 'edit-generation' && <EditGenerationForm {...props} modal={modal} />}
       </div>
     </div>
   );
@@ -1410,15 +1442,16 @@ const EditSpurForm: React.FC<
 
 const EditVersionForm: React.FC<
   EntityEditModalsProps & { modal: Extract<ModalState, { kind: 'edit-version' }> }
-> = ({ modal, onUpdateVersion, onClose }) => {
+> = ({ modal, dataset, onUpdateVersion, onDeleteVersion, onClose }) => {
   const { version } = modal;
-  const [phaseName, setPhaseName] = useState(version.phaseName);
+  const [phaseName, setPhaseName] = useState(stripVersionPrefix(version.phaseName));
   const [generationId, setGenerationId] = useState(version.generationId);
   const [generationName, setGenerationName] = useState(version.generationName);
   const [engineeringGenId, setEngineeringGenId] = useState(version.engineeringGenId);
   const [milestoneLabel, setMilestoneLabel] = useState(version.milestoneLabel);
   const [milestoneBadge, setMilestoneBadge] = useState(version.milestoneBadge);
   const [systemStateSummary, setSystemStateSummary] = useState(version.systemStateSummary);
+  const affectedEvents = dataset.events.filter((e) => e.versionNr === version.sortOrder).length;
 
   return (
     <form
@@ -1437,14 +1470,19 @@ const EditVersionForm: React.FC<
       }}
       className="flex flex-col overflow-hidden"
     >
-      <ModalHeader title={`Generation / Version ${version.versionKey} bearbeiten`} onClose={onClose} />
+      <ModalHeader
+        title={`Spalte ${formatSgeCodeUnicode(version.engineeringGenId)} bearbeiten`}
+        subtitle={`Produktgeneration ${formatSgeCodeUnicode(version.generationId)} · ${affectedEvents} Events`}
+        onClose={onClose}
+      />
       <div className="space-y-3 overflow-y-auto p-5 text-xs">
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="font-semibold text-slate-600 dark:text-slate-300">
-              Generation_ID (G_1 oder G_2)
+              Produktgeneration (z. B. G_1, G_2, G_3)
             </label>
             <input
+              required
               type="text"
               value={generationId}
               onChange={(e) => setGenerationId(e.target.value)}
@@ -1453,9 +1491,10 @@ const EditVersionForm: React.FC<
           </div>
           <div>
             <label className="font-semibold text-slate-600 dark:text-slate-300">
-              Engineering_Gen_ID (z. B. G_1, E_{'{1,1}'}, E_{'{2,3}'})
+              Engineering-Generation (z. B. G_1, E_{'{2,3}'})
             </label>
             <input
+              required
               type="text"
               value={engineeringGenId}
               onChange={(e) => setEngineeringGenId(e.target.value)}
@@ -1465,7 +1504,9 @@ const EditVersionForm: React.FC<
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="font-semibold text-slate-600 dark:text-slate-300">Generation_Name</label>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">
+              Name der Produktgeneration
+            </label>
             <input
               type="text"
               value={generationName}
@@ -1474,7 +1515,9 @@ const EditVersionForm: React.FC<
             />
           </div>
           <div>
-            <label className="font-semibold text-slate-600 dark:text-slate-300">Phasen_Name</label>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">
+              Spalten- / Phasenbezeichnung
+            </label>
             <input
               required
               type="text"
@@ -1487,7 +1530,7 @@ const EditVersionForm: React.FC<
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="font-semibold text-slate-600 dark:text-slate-300">
-              Meilenstein_Label (z. B. ME G_1)
+              Meilenstein-Label (z. B. ME G_2)
             </label>
             <input
               type="text"
@@ -1498,7 +1541,7 @@ const EditVersionForm: React.FC<
           </div>
           <div>
             <label className="font-semibold text-slate-600 dark:text-slate-300">
-              Meilenstein_Badge
+              Meilenstein-Badge (z. B. M1: Entenrennen)
             </label>
             <input
               type="text"
@@ -1520,13 +1563,306 @@ const EditVersionForm: React.FC<
           />
         </div>
       </div>
+      <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
+        {onDeleteVersion && dataset.versions.length > 1 ? (
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                window.confirm(
+                  `Spalte "${formatSgeCodeUnicode(version.engineeringGenId)} (${stripVersionPrefix(version.phaseName)})" wirklich entfernen? Dabei werden ${affectedEvents} zugehörige Events aus dieser Spalte entfernt.`
+                )
+              ) {
+                onDeleteVersion(version.versionKey);
+                onClose();
+              }
+            }}
+            className="inline-flex items-center gap-1 rounded-md border border-red-300 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Spalte löschen
+          </button>
+        ) : (
+          <span />
+        )}
+        <div className="flex gap-2">
+          <button type="button" onClick={onClose} className="rounded-md border border-slate-300 px-3 py-1.5 text-xs">
+            Abbrechen
+          </button>
+          <button type="submit" className="rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white">
+            Speichern
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+};
+
+const AddVersionForm: React.FC<
+  EntityEditModalsProps & { modal: Extract<ModalState, { kind: 'add-version' }> }
+> = ({ modal, dataset, onAddVersion, onClose }) => {
+  const isNewProdGen = Boolean(modal.isNewProductGeneration);
+  const existingGenNums = dataset.versions
+    .map((v) => {
+      const m = v.generationId.match(/(\d+)/);
+      return m ? Number(m[1]) : 0;
+    })
+    .filter((n) => n > 0);
+  const nextGenNum = Math.max(2, ...existingGenNums) + 1;
+
+  const defaultGenId = isNewProdGen
+    ? `G_${nextGenNum}`
+    : modal.defaultGenerationId || dataset.versions[dataset.versions.length - 1]?.generationId || 'G_2';
+
+  const existingInGen = dataset.versions.filter((v) => v.generationId === defaultGenId);
+  const genNumMatch = defaultGenId.match(/(\d+)/);
+  const genNum = genNumMatch ? genNumMatch[1] : String(nextGenNum);
+  const defaultEngId = isNewProdGen
+    ? `E_{${genNum},1}`
+    : `E_{${genNum},${existingInGen.length + 1}}`;
+
+  const [generationId, setGenerationId] = useState(defaultGenId);
+  const [generationName, setGenerationName] = useState(
+    modal.defaultGenerationName ||
+      existingInGen[0]?.generationName ||
+      (isNewProdGen ? `Produktgeneration ${nextGenNum}` : 'Aktuelle Entwicklung')
+  );
+  const [engineeringGenId, setEngineeringGenId] = useState(defaultEngId);
+  const [phaseName, setPhaseName] = useState(
+    isNewProdGen ? `Konzeptstand ${formatSgeCodeUnicode(defaultEngId)}` : ''
+  );
+  const [milestoneLabel, setMilestoneLabel] = useState(isNewProdGen ? `ME ${defaultGenId}` : '');
+  const [milestoneBadge, setMilestoneBadge] = useState('');
+  const [systemStateSummary, setSystemStateSummary] = useState('');
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onAddVersion?.({
+          generationId,
+          generationName,
+          engineeringGenId,
+          phaseName: phaseName.trim() || engineeringGenId,
+          milestoneLabel,
+          milestoneBadge,
+          systemStateSummary,
+          insertAfterVersionKey: modal.insertAfterVersionKey,
+        });
+        onClose();
+      }}
+      className="flex flex-col overflow-hidden"
+    >
+      <ModalHeader
+        title={
+          isNewProdGen
+            ? 'Neue Produktgeneration (Gₙ) hinzufügen'
+            : `Neue Engineering-Generation in ${formatSgeCodeUnicode(defaultGenId)} anlegen`
+        }
+        subtitle="Wird direkt in IndexedDB gesichert und im .xlsx-Export (Phasen_Konfiguration) gespeichert"
+        onClose={onClose}
+      />
+      <div className="space-y-3 overflow-y-auto p-5 text-xs">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">
+              Produktgeneration (Gₙ) *
+            </label>
+            <input
+              required
+              type="text"
+              value={generationId}
+              onChange={(e) => setGenerationId(e.target.value)}
+              placeholder="z. B. G_3"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+          <div>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">
+              Engineering-Generation (Eₙ,ₘ) *
+            </label>
+            <input
+              required
+              type="text"
+              value={engineeringGenId}
+              onChange={(e) => setEngineeringGenId(e.target.value)}
+              placeholder="z. B. E_{2,7} oder E_{3,1}"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">
+              Name der Produktgeneration
+            </label>
+            <input
+              type="text"
+              value={generationName}
+              onChange={(e) => setGenerationName(e.target.value)}
+              placeholder="z. B. Serienvorbereitung"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+          <div>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">
+              Spaltenbezeichnung *
+            </label>
+            <input
+              required
+              type="text"
+              value={phaseName}
+              onChange={(e) => setPhaseName(e.target.value)}
+              placeholder="z. B. Review 2 / Prototyp B"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">
+              Meilenstein-Label (optional)
+            </label>
+            <input
+              type="text"
+              value={milestoneLabel}
+              onChange={(e) => setMilestoneLabel(e.target.value)}
+              placeholder="z. B. ME G_3 oder M4: Test"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+          <div>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">
+              Meilenstein-Badge (optional)
+            </label>
+            <input
+              type="text"
+              value={milestoneBadge}
+              onChange={(e) => setMilestoneBadge(e.target.value)}
+              placeholder="z. B. M4: Abnahme"
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+        </div>
+        <div>
+          <label className="font-semibold text-slate-600 dark:text-slate-300">
+            Technischer Systemstand & Einordnung
+          </label>
+          <textarea
+            rows={3}
+            value={systemStateSummary}
+            onChange={(e) => setSystemStateSummary(e.target.value)}
+            className="mt-1 w-full rounded-md border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-800"
+          />
+        </div>
+      </div>
       <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
         <button type="button" onClick={onClose} className="rounded-md border border-slate-300 px-3 py-1.5 text-xs">
           Abbrechen
         </button>
         <button type="submit" className="rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white">
-          Speichern
+          Anlegen
         </button>
+      </div>
+    </form>
+  );
+};
+
+const EditGenerationForm: React.FC<
+  EntityEditModalsProps & { modal: Extract<ModalState, { kind: 'edit-generation' }> }
+> = ({ modal, dataset, onUpdateGeneration, onDeleteGeneration, onClose }) => {
+  const [generationId, setGenerationId] = useState(modal.generationId);
+  const [generationName, setGenerationName] = useState(modal.generationName);
+  const [milestoneLabel, setMilestoneLabel] = useState(modal.milestoneLabel);
+  const totalGens = new Set(dataset.versions.map((v) => v.generationId)).size;
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onUpdateGeneration?.(modal.generationId, {
+          generationId,
+          generationName,
+          milestoneLabel,
+        });
+        onClose();
+      }}
+      className="flex flex-col overflow-hidden"
+    >
+      <ModalHeader
+        title={`Produktgeneration ${formatSgeCodeUnicode(modal.generationId)} bearbeiten`}
+        subtitle={`Umfasst ${modal.columnCount} Spalte(n) in Phasen_Konfiguration`}
+        onClose={onClose}
+      />
+      <div className="space-y-3 overflow-y-auto p-5 text-xs">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">
+              Generation_ID (z. B. G_1, G_2, G_3)
+            </label>
+            <input
+              required
+              type="text"
+              value={generationId}
+              onChange={(e) => setGenerationId(e.target.value)}
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+          <div>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">
+              Meilenstein am Ende (z. B. ME G_2)
+            </label>
+            <input
+              type="text"
+              value={milestoneLabel}
+              onChange={(e) => setMilestoneLabel(e.target.value)}
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+        </div>
+        <div>
+          <label className="font-semibold text-slate-600 dark:text-slate-300">
+            Bezeichnung der Produktgeneration
+          </label>
+          <input
+            required
+            type="text"
+            value={generationName}
+            onChange={(e) => setGenerationName(e.target.value)}
+            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800"
+          />
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
+        {onDeleteGeneration && totalGens > 1 ? (
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                window.confirm(
+                  `Gesamte Produktgeneration "${formatSgeCodeUnicode(modal.generationId)}" inkl. ${modal.columnCount} Spalte(n) und aller darin enthaltenen Events wirklich löschen?`
+                )
+              ) {
+                onDeleteGeneration(modal.generationId);
+                onClose();
+              }
+            }}
+            className="inline-flex items-center gap-1 rounded-md border border-red-300 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Generation löschen
+          </button>
+        ) : (
+          <span />
+        )}
+        <div className="flex gap-2">
+          <button type="button" onClick={onClose} className="rounded-md border border-slate-300 px-3 py-1.5 text-xs">
+            Abbrechen
+          </button>
+          <button type="submit" className="rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white">
+            Speichern
+          </button>
+        </div>
       </div>
     </form>
   );

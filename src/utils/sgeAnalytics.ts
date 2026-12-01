@@ -11,6 +11,7 @@ import {
   RsePhaseEvent,
   RseReferenceLink,
   SgeDataset,
+  SgeVariationFilterGroup,
   SgeVariationKind,
   StatusCode,
   StatusColorGroup,
@@ -20,6 +21,7 @@ import {
   deriveVariationTypeFromStatus,
   isPlannedStatusCode,
   statusCodeToColorGroup,
+  statusCodeToSgeFilterGroup,
   statusCodeToVariationKind,
 } from './sgeVisualConfig';
 
@@ -45,6 +47,8 @@ export interface VersionKpiSnapshot {
   countsByCode: Record<StatusCode, number>;
   /** Canonical SGE variation counts (Model of SGE): CV, AV, PV, REM */
   countsByVariation: Record<SgeVariationKind, number>;
+  /** Strict Model of SGE filter counts (BASE/G₁, CV, AV, PV, REM) */
+  countsBySgeFilter: Record<SgeVariationFilterGroup, number>;
   plannedChanges: number;       // EC-AV + EC-PV
   unplannedDeviations: number;  // UD-AV + UD-PV
   unplannedRatio: number;       // UD / (EC + UD + NEW + REM)
@@ -273,6 +277,13 @@ export function computeVersionKpis(
     PV: 0,
     REM: 0,
   };
+  const countsBySgeFilter: Record<SgeVariationFilterGroup, number> = {
+    BASE: 0,
+    CV: 0,
+    AV: 0,
+    PV: 0,
+    REM: 0,
+  };
 
   let activeCount = 0;
   let removedHereCount = 0;
@@ -287,6 +298,7 @@ export function computeVersionKpis(
         countsByCode[st.statusCode]++;
         countsByGroup[statusCodeToColorGroup(st.statusCode)]++;
         countsByVariation[statusCodeToVariationKind(st.statusCode)]++;
+        countsBySgeFilter[statusCodeToSgeFilterGroup(st.statusCode)]++;
       }
     } else if (st.presence === 'removed_here') {
       removedHereCount++;
@@ -294,6 +306,7 @@ export function computeVersionKpis(
       countsByCode.REM++;
       countsByGroup.REM++;
       countsByVariation.REM++;
+      countsBySgeFilter.REM++;
     } else if (st.presence === 'removed_earlier') {
       removedTotalCount++;
     } else {
@@ -314,6 +327,7 @@ export function computeVersionKpis(
     countsByGroup,
     countsByCode,
     countsByVariation,
+    countsBySgeFilter,
     plannedChanges,
     unplannedDeviations,
     unplannedRatio: totalChanges > 0 ? unplannedDeviations / totalChanges : 0,
@@ -388,6 +402,60 @@ export function getStepsForEvent(event: RsePhaseEvent, dataset: SgeDataset): Dev
   return dataset.steps.filter(
     (s) => s.rseIds.includes(event.rseId) && s.versionNr === event.versionNr
   );
+}
+
+/** Determines whether an event represents the current/final end state of its RSE */
+export function isEventFinalState(
+  ev: RsePhaseEvent,
+  allEventsForRse: RsePhaseEvent[],
+  primaryStep?: DevelopmentStep
+): boolean {
+  const hasLaterChange = allEventsForRse.some(
+    (other) => other.versionNr > ev.versionNr && other.statusCode !== 'CV'
+  );
+  if (hasLaterChange) return false;
+  const standLower = (primaryStep?.stand || '').toLowerCase();
+  if (
+    standLower.includes('überarbeitet') ||
+    standLower.includes('abgelöst') ||
+    standLower.includes('ersetzt')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/** Summarizes ISEM register-tab counts (CV, EC, UD, NEW, REM) for a development step card */
+export function countEventIsemCategories(
+  ev: RsePhaseEvent
+): { CV: number; EC: number; UD: number; NEW: number; REM: number } {
+  const counts = { CV: 0, EC: 0, UD: 0, NEW: 0, REM: 0 };
+  for (const r of ev.references) {
+    if (r.variationType === 'CV') {
+      counts.CV++;
+    } else if (r.variationType === 'REM') {
+      counts.REM++;
+    } else if (
+      ev.statusCode === 'NEW' ||
+      r.originGeneration.toLowerCase().includes('neu') ||
+      r.originGeneration.toLowerCase().includes('extern')
+    ) {
+      counts.NEW++;
+    } else if (!ev.isPlanned || ev.statusCode === 'UD-AV' || ev.statusCode === 'UD-PV') {
+      counts.UD++;
+    } else {
+      counts.EC++;
+    }
+  }
+  // Ensure the event's own ISEM category is always reflected
+  const selfGroup = statusCodeToColorGroup(ev.statusCode);
+  if (selfGroup === 'CV' && counts.CV === 0) counts.CV = 1;
+  else if (selfGroup === 'EC' && counts.EC === 0) counts.EC = 1;
+  else if (selfGroup === 'UD' && counts.UD === 0) counts.UD = 1;
+  else if (selfGroup === 'NEW' && counts.NEW === 0) counts.NEW = 1;
+  else if (selfGroup === 'REM' && counts.REM === 0) counts.REM = 1;
+  else if (selfGroup === 'BASE' && counts.CV === 0) counts.CV = 1;
+  return counts;
 }
 
 /** Determines card lifecycle badge (FINAL / ÜBERARBEITET / ENTFALL / REFERENZ) */

@@ -19,6 +19,7 @@ import {
   MediaAttachment,
   NomenclatureLang,
   SgeDataset,
+  SgeVariationFilterGroup,
   StatusCode,
   StatusColorGroup,
   WorkspaceView,
@@ -39,15 +40,21 @@ import {
   addEventReference,
   addMicroIteration,
   addRse,
+  addVersionColumn,
   deleteArrow,
   deleteCause,
   deleteEventReference,
+  deleteGenerationGroup,
   deleteKombi,
   deleteLearning,
   deleteMicroIteration,
   deleteRse,
   deleteRseEvent,
+  deleteVersionColumn,
+  reorderGenerationGroup,
+  reorderVersionColumn,
   updateEventReference,
+  updateGenerationGroup,
   updateMicroIteration,
   updateRse,
   updateSpur,
@@ -95,10 +102,12 @@ export default function App() {
   const [topMenuCollapsed, setTopMenuCollapsed] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
-  // Version Slider, SGE Color Filters, Color Mode (default: ISEM), Custom Palette, Search
+  // Version Slider, Perspective Filters (ISEM vs Model of SGE), Color Mode (default: ISEM), Photos Toggle, Custom Palette, Search
   const [selectedVersionIndex, setSelectedVersionIndex] = useState<number>(6);
   const [activeColorFilters, setActiveColorFilters] = useState<StatusColorGroup[]>([]);
+  const [activeVariationFilters, setActiveVariationFilters] = useState<SgeVariationFilterGroup[]>([]);
   const [colorMode, setColorMode] = useState<ColorMode>('planning');
+  const [showPhotos, setShowPhotos] = useState<boolean>(true);
   const [palette, setPalette] = useState<CustomPalette>(() => loadPaletteFromLocalStorage());
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -131,9 +140,9 @@ export default function App() {
     try {
       if (!ignoreSaved) {
         const persisted = await loadPersistedDatasetFromIndexedDb();
-        // Verify schema has updated G_1–G_2 hierarchy (NO G_0, NO G_3) + systemDomain + references
+        // Verify schema has modern G_n hierarchy (auto-migrate legacy G_0 workbooks, keep user-added G_3+)
         const hasLegacyGen = persisted?.dataset?.versions?.some((v) =>
-          /^G_?[03]$/i.test(v.generationId)
+          /^G_?0$/i.test(v.generationId)
         );
         const hasNewSchema =
           Boolean(persisted?.dataset?.versions?.[0]?.generationId) &&
@@ -259,7 +268,9 @@ export default function App() {
         setSelectedRseId(null);
         setSelectedArrowId(null);
         setActiveColorFilters([]);
+        setActiveVariationFilters([]);
         setSearchQuery('');
+        setIntegrityDismissed(false);
         setIntegrityOpen(nextReport.errorCount > 0 || nextReport.warningCount > 0);
         showToast(
           `Importiert: ${parsed.rseList.length} RSE, ${parsed.events.length} Events (${nextReport.errorCount} Fehler)`
@@ -285,6 +296,12 @@ export default function App() {
 
   const handleToggleColorFilter = useCallback((group: StatusColorGroup) => {
     setActiveColorFilters((prev) =>
+      prev.includes(group) ? prev.filter((g) => g !== group) : [...prev, group]
+    );
+  }, []);
+
+  const handleToggleVariationFilter = useCallback((group: SgeVariationFilterGroup) => {
+    setActiveVariationFilters((prev) =>
       prev.includes(group) ? prev.filter((g) => g !== group) : [...prev, group]
     );
   }, []);
@@ -415,6 +432,10 @@ export default function App() {
           onChangeAppMode={setAppMode}
           detailLevel={detailLevel}
           onChangeDetailLevel={setDetailLevel}
+          colorMode={colorMode}
+          onChangeColorMode={setColorMode}
+          showPhotos={showPhotos}
+          onToggleShowPhotos={() => setShowPhotos((p) => !p)}
           mediaCount={mediaCount}
           changeCount={changeCount}
           onExcelFileSelected={handleExcelFileSelected}
@@ -487,6 +508,9 @@ export default function App() {
           activeColorFilters={activeColorFilters}
           onToggleColorFilter={handleToggleColorFilter}
           onSetColorFilters={setActiveColorFilters}
+          activeVariationFilters={activeVariationFilters}
+          onToggleVariationFilter={handleToggleVariationFilter}
+          onSetVariationFilters={setActiveVariationFilters}
           colorMode={colorMode}
           onChangeColorMode={setColorMode}
           palette={palette}
@@ -523,9 +547,18 @@ export default function App() {
                 dataset={dataset}
                 appMode={appMode}
                 detailLevel={detailLevel}
+                colorMode={colorMode}
+                onChangeColorMode={setColorMode}
+                showPhotos={showPhotos}
+                onToggleShowPhotos={() => setShowPhotos((p) => !p)}
                 lang={lang}
                 palette={palette}
                 activeColorFilters={activeColorFilters}
+                onToggleColorFilter={handleToggleColorFilter}
+                onSetColorFilters={setActiveColorFilters}
+                activeVariationFilters={activeVariationFilters}
+                onToggleVariationFilter={handleToggleVariationFilter}
+                onSetVariationFilters={setActiveVariationFilters}
                 searchQuery={searchQuery}
                 darkMode={darkMode}
                 mediaMap={mediaMap}
@@ -536,6 +569,30 @@ export default function App() {
                 onCollapseGlobalDeepDive={() => {
                   if (detailLevel === 3) setDetailLevel(1);
                 }}
+                onReorderVersion={(versionKey, dir) =>
+                  mutateDataset(
+                    (prev) => reorderVersionColumn(prev, versionKey, dir),
+                    'Spaltenreihenfolge aktualisiert'
+                  )
+                }
+                onReorderGeneration={(genId, dir) =>
+                  mutateDataset(
+                    (prev) => reorderGenerationGroup(prev, genId, dir),
+                    'Generationsreihenfolge aktualisiert'
+                  )
+                }
+                onDeleteVersion={(versionKey) =>
+                  mutateDataset(
+                    (prev) => deleteVersionColumn(prev, versionKey),
+                    'Spalte gelöscht'
+                  )
+                }
+                onDeleteGeneration={(genId) =>
+                  mutateDataset(
+                    (prev) => deleteGenerationGroup(prev, genId),
+                    `Produktgeneration ${genId} gelöscht`
+                  )
+                }
                 onSelectRse={(id, verIdx) => {
                   setSelectedArrowId(null);
                   setSelectedRseId(id);
@@ -580,8 +637,10 @@ export default function App() {
                 rseStates={rseStates}
                 appMode={appMode}
                 detailLevel={detailLevel}
+                showPhotos={showPhotos}
                 lang={lang}
                 activeColorFilters={activeColorFilters}
+                activeVariationFilters={activeVariationFilters}
                 colorMode={colorMode}
                 palette={palette}
                 searchQuery={searchQuery}
@@ -624,6 +683,7 @@ export default function App() {
                 selectedVersionIndex={selectedVersionIndex}
                 selectedVersion={selectedVersion}
                 activeColorFilters={activeColorFilters}
+                activeVariationFilters={activeVariationFilters}
                 colorMode={colorMode}
                 palette={palette}
                 searchQuery={searchQuery}
@@ -823,7 +883,31 @@ export default function App() {
           onUpdateVersion={(versionKey, patch) =>
             mutateDataset(
               (prev) => updateVersionConfig(prev, versionKey, patch),
-              `Generation / Version ${versionKey} gespeichert`
+              `Spalte gespeichert`
+            )
+          }
+          onAddVersion={(input) =>
+            mutateDataset(
+              (prev) => addVersionColumn(prev, input),
+              `Spalte ${input.engineeringGenId} (${input.generationId}) hinzugefügt`
+            )
+          }
+          onDeleteVersion={(versionKey) =>
+            mutateDataset(
+              (prev) => deleteVersionColumn(prev, versionKey),
+              `Spalte entfernt`
+            )
+          }
+          onUpdateGeneration={(oldGenId, patch) =>
+            mutateDataset(
+              (prev) => updateGenerationGroup(prev, oldGenId, patch),
+              `Produktgeneration ${patch.generationId} gespeichert`
+            )
+          }
+          onDeleteGeneration={(genId) =>
+            mutateDataset(
+              (prev) => deleteGenerationGroup(prev, genId),
+              `Produktgeneration ${genId} entfernt`
             )
           }
         />

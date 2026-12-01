@@ -40,6 +40,8 @@ import {
   formatVariationCode,
   getLaneDisplayName,
   getSwatchForStatus,
+  getVariationShortLabel,
+  statusCodeToColorGroup,
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
@@ -413,8 +415,13 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
           </div>
         </div>
 
-        {/* Mini 7-Version Status Strip (clickable to jump or add event in Edit Mode) */}
-        <div className="mt-3 grid grid-cols-7 gap-1">
+        {/* Mini Version Status Strip (adapts dynamically to added/removed columns) */}
+        <div
+          style={{
+            gridTemplateColumns: `repeat(${Math.max(1, dataset.versions.length)}, minmax(0, 1fr))`,
+          }}
+          className="mt-3 grid gap-1"
+        >
           {dataset.versions.map((ver, idx) => {
             const stCode = matrixRow?.statusByVersionKey[ver.versionKey] ?? '';
             const sw = getSwatchForStatus(stCode, colorMode, palette, rse.currentLifecycle);
@@ -455,7 +462,13 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                   <SgeIndexSpan code={ver.engineeringGenId} />
                 </span>
                 <span className="font-mono text-[9px] font-bold">
-                  {stCode || (isEdit ? '+' : '—')}
+                  {stCode
+                    ? colorMode === 'variation'
+                      ? getVariationShortLabel(stCode, lang)
+                      : statusCodeToColorGroup(stCode)
+                    : isEdit
+                      ? '+'
+                      : '—'}
                 </span>
               </button>
             );
@@ -790,7 +803,9 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                               style={{ borderColor: swatch.border }}
                               className="rounded border bg-white/85 px-1.5 py-0.5 font-mono text-[10px] font-bold"
                             >
-                              {formatStatusCodeDisplay(effectiveStatus, lang)}
+                              {colorMode === 'variation'
+                                ? getVariationShortLabel(effectiveStatus, lang)
+                                : statusCodeToColorGroup(effectiveStatus)}
                             </span>
                           )
                         )}

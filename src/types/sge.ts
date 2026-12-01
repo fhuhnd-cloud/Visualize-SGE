@@ -14,6 +14,10 @@ export type StatusCode =
 
 export type StatusColorGroup = 'BASE' | 'CV' | 'NEW' | 'EC' | 'UD' | 'REM' | 'KOMBI';
 
+/** Filter categories in "Model of SGE" perspective */
+export type SgeVariationFilterGroup = 'BASE' | 'CV' | 'AV' | 'PV' | 'REM';
+
+/** Perspective mode: 'planning' = ISEM, 'variation' = Model of SGE */
 export type ColorMode = 'planning' | 'variation';
 
 /** Toggle between canonical English (CV / AV / PV) and German (ÜV / AV / PV) labels */
@@ -22,8 +26,8 @@ export type NomenclatureLang = 'en' | 'de';
 /** Global application mode: clean presentation vs full editing */
 export type AppMode = 'presentation' | 'edit';
 
-/** Progressive disclosure depth (1=Compact, 2=Standard, 3=Deep Dive) */
-export type DetailLevel = 1 | 2 | 3;
+/** Progressive disclosure depth (0=Minimal, 1=Compact, 2=Standard, 3=Deep Dive) */
+export type DetailLevel = 0 | 1 | 2 | 3;
 
 export type WorkspaceView = 'swimlane2d' | 'board' | 'matrix' | 'media' | 'tables';
 

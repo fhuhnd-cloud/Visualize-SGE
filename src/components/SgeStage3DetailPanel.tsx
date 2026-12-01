@@ -31,7 +31,6 @@ import {
   VARIATION_MARKER_COLORS,
   formatVariationCode,
   getLaneDisplayName,
-  getLaneSubsystemSup,
   splitSgeSubscript,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
@@ -135,7 +134,6 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
   }, [onClose, onChangeIndex, safeIndex, totalItems]);
 
   const laneName = getLaneDisplayName(focus.rse.spur);
-  const subSup = getLaneSubsystemSup(focus.rse.spur);
   const domainLabel = focus.rse.systemDomain === 'waschanlage' ? 'Waschanlage' : 'Sortiermodul';
 
   // Resolve Fact (Beobachtung) & Hypothesis (Hypothese / Grenze)
@@ -251,7 +249,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-100 px-2 py-1 text-xs font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white">
                   <SgeIndexSpan
                     code={focus.version.engineeringGenId || focus.version.generationId}
-                    sup={subSup}
+                    sup={focus.rse.rseId}
                     subExtra={String(safeIndex + 1)}
                   />
                   <span className="font-sans text-[11px] font-semibold text-slate-600 dark:text-slate-300">

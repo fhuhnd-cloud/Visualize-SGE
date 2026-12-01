@@ -9,11 +9,13 @@ import {
   NomenclatureLang,
   PhaseVersionConfig,
   SgeDataset,
+  SgeVariationFilterGroup,
   StatusCode,
   StatusColorGroup,
 } from '../types/sge';
 import { computeVersionKpis } from '../utils/sgeAnalytics';
 import {
+  VARIATION_MARKER_COLORS,
   formatLaneCodeAndLabel,
   formatSgeCodeUnicode,
   formatStatusCodeDisplay,
@@ -22,6 +24,7 @@ import {
   getSwatchForStatus,
   getVariationShortLabel,
   statusCodeToColorGroup,
+  statusCodeToSgeFilterGroup,
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
@@ -38,6 +41,7 @@ interface RseMatrixViewProps {
   selectedVersionIndex: number;
   selectedVersion: PhaseVersionConfig;
   activeColorFilters: StatusColorGroup[];
+  activeVariationFilters?: SgeVariationFilterGroup[];
   colorMode: ColorMode;
   palette: CustomPalette;
   searchQuery: string;
@@ -52,13 +56,21 @@ interface RseMatrixViewProps {
   onOpenLightbox: (payload: LightboxPayload) => void;
 }
 
-const CHART_STACK_GROUPS: { group: Exclude<StatusColorGroup, 'KOMBI'>; label: string }[] = [
-  { group: 'BASE', label: 'G₁ (Ref.)' },
+const ISEM_STACK_GROUPS: { group: Exclude<StatusColorGroup, 'KOMBI'>; label: string }[] = [
+  { group: 'BASE', label: 'BASE' },
   { group: 'CV', label: 'CV' },
-  { group: 'NEW', label: 'PV (Neu)' },
-  { group: 'EC', label: 'EC (AV+PV)' },
-  { group: 'UD', label: 'UD (AV+PV)' },
-  { group: 'REM', label: 'Entfall' },
+  { group: 'EC', label: 'EC' },
+  { group: 'UD', label: 'UD' },
+  { group: 'NEW', label: 'NEW' },
+  { group: 'REM', label: 'REM' },
+];
+
+const SGE_STACK_GROUPS: { group: SgeVariationFilterGroup; label: string }[] = [
+  { group: 'BASE', label: 'G₁ Ref.' },
+  { group: 'CV', label: 'CV' },
+  { group: 'AV', label: 'AV' },
+  { group: 'PV', label: 'PV' },
+  { group: 'REM', label: 'REM' },
 ];
 
 export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
@@ -69,6 +81,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   selectedVersionIndex,
   selectedVersion,
   activeColorFilters,
+  activeVariationFilters = [],
   colorMode,
   palette,
   searchQuery,
@@ -148,6 +161,11 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   }, [dataset.lanes, filteredMatrixRows]);
 
   const cellMatchesFilter = (statusCode: string, kombiIds: string[]): boolean => {
+    if (colorMode === 'variation') {
+      if (activeVariationFilters.length === 0) return true;
+      if (!statusCode) return false;
+      return activeVariationFilters.includes(statusCodeToSgeFilterGroup(statusCode as StatusCode));
+    }
     if (activeColorFilters.length === 0) return true;
     for (const grp of activeColorFilters) {
       if (grp === 'KOMBI' && kombiIds.length > 0) return true;
@@ -155,6 +173,9 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
     }
     return false;
   };
+
+  const hasActiveMatrixFilters =
+    colorMode === 'variation' ? activeVariationFilters.length > 0 : activeColorFilters.length > 0;
 
   return (
     <div className="flex-1 overflow-auto p-4 sm:p-5 space-y-5">
@@ -167,34 +188,57 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
               <span>SGE-Kennzahlen & Gestapelte Generations-Auswertung (G₁ – G₂)</span>
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Verteilung der ISEM-Kategorien, Carryover-Quote (CV) und Ungeplant-Quote (UD) je
-              Systemgeneration.
+              {colorMode === 'planning'
+                ? 'Perspektive ISEM: Verteilung der Entwicklungs- & Planungskategorien (BASE, CV, EC, UD, NEW, REM).'
+                : 'Perspektive Model of SGE: Verteilung der Variationsarten (G₁ Referenz, CV, AV, PV, REM).'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[10px]">
-            {CHART_STACK_GROUPS.map((seg) => {
-              const sw = palette[seg.group];
-              return (
-                <span key={seg.group} className="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
-                  <span
-                    style={{
-                      backgroundColor: sw.bg,
-                      borderColor: sw.border,
-                      borderStyle: sw.dashed ? 'dashed' : 'solid',
-                    }}
-                    className="h-2.5 w-2.5 rounded-xs border"
-                  />
-                  {seg.label}
-                </span>
-              );
-            })}
+            {colorMode === 'planning'
+              ? ISEM_STACK_GROUPS.map((seg) => {
+                  const sw = palette[seg.group];
+                  return (
+                    <span key={seg.group} className="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
+                      <span
+                        style={{
+                          backgroundColor: sw.bg,
+                          borderColor: sw.border,
+                          borderStyle: sw.dashed ? 'dashed' : 'solid',
+                        }}
+                        className="h-2.5 w-2.5 rounded-xs border"
+                      />
+                      {seg.label}
+                    </span>
+                  );
+                })
+              : SGE_STACK_GROUPS.map((seg) => {
+                  const vc = VARIATION_MARKER_COLORS[seg.group];
+                  return (
+                    <span key={seg.group} className="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
+                      <span
+                        style={{
+                          backgroundColor: vc.bg,
+                          borderColor: vc.border,
+                          borderStyle: seg.group === 'REM' ? 'dashed' : 'solid',
+                        }}
+                        className="h-2.5 w-2.5 rounded-xs border"
+                      />
+                      {seg.label}
+                    </span>
+                  );
+                })}
           </div>
         </div>
 
         {/* Stacked Bars Grid */}
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div className="lg:col-span-8">
-            <div className="grid grid-cols-7 items-end gap-2 sm:gap-3 pt-2">
+            <div
+              style={{
+                gridTemplateColumns: `repeat(${Math.max(1, dataset.versions.length)}, minmax(0, 1fr))`,
+              }}
+              className="grid items-end gap-2 sm:gap-3 pt-2"
+            >
               {dataset.versions.map((ver, idx) => {
                 const kpi = kpisByVersionKey.get(ver.versionKey);
                 if (!kpi) return null;
@@ -227,27 +271,49 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                         style={{ height: barHeightPx }}
                         className="flex w-full flex-col-reverse overflow-hidden rounded-t-md border border-slate-300/80 shadow-2xs dark:border-slate-700"
                       >
-                        {CHART_STACK_GROUPS.map((seg) => {
-                          const val = kpi.countsByGroup[seg.group];
-                          if (!val) return null;
-                          const pct = (val / Math.max(1, barTotal)) * 100;
-                          const sw = palette[seg.group];
-                          return (
-                            <div
-                              key={seg.group}
-                              style={{
-                                height: `${pct}%`,
-                                backgroundColor: sw.bg,
-                                borderTop: `1px solid ${sw.border}`,
-                                color: sw.text,
-                              }}
-                              title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} RSE`}
-                              className="flex items-center justify-center overflow-hidden font-mono text-[9px] font-bold"
-                            >
-                              {val >= 4 ? val : ''}
-                            </div>
-                          );
-                        })}
+                        {colorMode === 'planning'
+                          ? ISEM_STACK_GROUPS.map((seg) => {
+                              const val = kpi.countsByGroup[seg.group];
+                              if (!val) return null;
+                              const pct = (val / Math.max(1, barTotal)) * 100;
+                              const sw = palette[seg.group];
+                              return (
+                                <div
+                                  key={seg.group}
+                                  style={{
+                                    height: `${pct}%`,
+                                    backgroundColor: sw.bg,
+                                    borderTop: `1px solid ${sw.border}`,
+                                    color: sw.text,
+                                  }}
+                                  title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} RSE`}
+                                  className="flex items-center justify-center overflow-hidden font-mono text-[9px] font-bold"
+                                >
+                                  {val >= 4 ? val : ''}
+                                </div>
+                              );
+                            })
+                          : SGE_STACK_GROUPS.map((seg) => {
+                              const val = kpi.countsBySgeFilter[seg.group];
+                              if (!val) return null;
+                              const pct = (val / Math.max(1, barTotal)) * 100;
+                              const vc = VARIATION_MARKER_COLORS[seg.group];
+                              return (
+                                <div
+                                  key={seg.group}
+                                  style={{
+                                    height: `${pct}%`,
+                                    backgroundColor: vc.bg,
+                                    borderTop: `1px solid ${vc.border}`,
+                                    color: vc.text,
+                                  }}
+                                  title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} RSE`}
+                                  className="flex items-center justify-center overflow-hidden font-mono text-[9px] font-bold"
+                                >
+                                  {val >= 4 ? val : ''}
+                                </div>
+                              );
+                            })}
                       </div>
                     </div>
 
@@ -520,7 +586,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                     borderStyle: sw.dashed ? 'dashed' : 'solid',
                                   }}
                                   className={`inline-flex min-w-[58px] items-center justify-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold transition-opacity ${
-                                    activeColorFilters.length > 0 && !isCellHighlighted
+                                    hasActiveMatrixFilters && !isCellHighlighted
                                       ? 'opacity-20'
                                       : 'opacity-100'
                                   }`}

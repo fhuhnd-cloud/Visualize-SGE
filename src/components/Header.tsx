@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import {
   AppMode,
+  ColorMode,
   DetailLevel,
   WorkspaceView,
 } from '../types/sge';
@@ -31,6 +32,10 @@ interface HeaderProps {
   onChangeAppMode: (mode: AppMode) => void;
   detailLevel: DetailLevel;
   onChangeDetailLevel: (level: DetailLevel) => void;
+  colorMode: ColorMode;
+  onChangeColorMode: (mode: ColorMode) => void;
+  showPhotos: boolean;
+  onToggleShowPhotos: () => void;
   mediaCount: number;
   changeCount: number;
   onExcelFileSelected: (file: File) => void;
@@ -52,6 +57,10 @@ export const Header: React.FC<HeaderProps> = ({
   onChangeAppMode,
   detailLevel,
   onChangeDetailLevel,
+  colorMode,
+  onChangeColorMode,
+  showPhotos,
+  onToggleShowPhotos,
   mediaCount,
   changeCount,
   onExcelFileSelected,
@@ -112,18 +121,20 @@ export const Header: React.FC<HeaderProps> = ({
 
   const showDetailSwitcher =
     activeView === 'board' || activeView === 'swimlane2d' || activeView === 'matrix';
+  const showPhotoToggle =
+    (activeView === 'swimlane2d' || activeView === 'board') && detailLevel >= 1;
 
   return (
     <header
-      className={`sticky top-0 z-30 border-b transition-colors ${
+      className={`sticky top-0 z-30 w-full max-w-full border-b transition-colors ${
         isEditMode
           ? 'border-amber-300 bg-amber-50/45 dark:border-amber-800/80 dark:bg-slate-900'
           : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 px-3 py-1.5 overflow-x-auto">
-        {/* Zone 1: Brand + View Switcher + Detail Depth */}
-        <div className="flex items-center gap-2 min-w-0 shrink-0">
+      <div className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-1.5">
+        {/* Zone 1: Brand + View Switcher + Perspective (ISEM / Model of SGE) + Detail Depth (0-3) + Photos */}
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={() => onChangeView('swimlane2d')}
@@ -149,7 +160,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* A) Darstellungsart (View Switcher) */}
           <nav
             aria-label="Darstellungsart"
-            className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
+            className="flex flex-wrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
           >
             {viewItems.map((item) => {
               const isActive = activeView === item.key;
@@ -176,16 +187,46 @@ export const Header: React.FC<HeaderProps> = ({
             })}
           </nav>
 
-          {/* B) Detailtiefe (Progressive Disclosure – 3 Stufen) */}
+          {/* B) Global Perspective Switcher: ISEM vs Model of SGE (in ALL views) */}
+          <div
+            role="group"
+            aria-label="Perspektive umschalten"
+            title="Zwischen ISEM (Planungs-/Entwicklungskategorien) und Model of SGE (Variationsarten) umschalten"
+            className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
+          >
+            {(
+              [
+                { id: 'planning', label: 'ISEM' },
+                { id: 'variation', label: 'Model of SGE' },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => onChangeColorMode(m.id)}
+                aria-pressed={colorMode === m.id}
+                className={`rounded-md px-2 py-0.5 font-semibold transition-colors whitespace-nowrap ${
+                  colorMode === m.id
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          {/* C) Detailtiefe (Progressive Disclosure – 4 Stufen: 0 Minimal bis 3 Deep Dive) */}
           {showDetailSwitcher && (
             <div
               role="group"
               aria-label="Detailtiefe"
-              title="Detailtiefe umschalten (1 Kompakt → 3 Deep Dive)"
+              title="Detailtiefe umschalten (0 Minimal → 3 Deep Dive)"
               className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
             >
               {(
                 [
+                  { level: 0, label: '0 · Minimal' },
                   { level: 1, label: '1 · Kompakt' },
                   { level: 2, label: '2 · Standard' },
                   { level: 3, label: '3 · Deep Dive' },
@@ -206,6 +247,24 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               ))}
             </div>
+          )}
+
+          {/* D) Option "Fotos anzeigen" (für Detailstufen 1 bis 3) */}
+          {showPhotoToggle && (
+            <button
+              type="button"
+              onClick={onToggleShowPhotos}
+              aria-pressed={showPhotos}
+              title="Verknüpfte Fotos in Kacheln/Karten ein- oder ausblenden (Stufen 1–3)"
+              className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
+                showPhotos
+                  ? 'border-teal-400 bg-teal-50 text-teal-800 dark:border-teal-700 dark:bg-teal-950/60 dark:text-teal-200'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              <Camera className="h-3 w-3" />
+              <span>Fotos anzeigen</span>
+            </button>
           )}
         </div>
 

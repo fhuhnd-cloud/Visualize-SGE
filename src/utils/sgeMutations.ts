@@ -209,6 +209,115 @@ export function updateSpur(
 }
 
 // --- VERSION / GENERATION CRUD ---
+function remapAndReconcileVersions(
+  dataset: SgeDataset,
+  nextVersionsRaw: PhaseVersionConfig[],
+  removedVersionKeys?: Set<string>
+): SgeDataset {
+  const oldByKey = new Map(dataset.versions.map((v) => [v.versionKey, v]));
+  const oldSortToKey = new Map(dataset.versions.map((v) => [v.sortOrder, v.versionKey]));
+
+  const versions: PhaseVersionConfig[] = nextVersionsRaw.map((v, idx) => ({
+    ...v,
+    sortOrder: idx + 1,
+    rowIndex: idx + 2,
+  }));
+
+  const newByKey = new Map(versions.map((v) => [v.versionKey, v]));
+  const removed = removedVersionKeys ?? new Set<string>();
+
+  const resolveKeyForOldSort = (oldSort: number | null): string | undefined => {
+    if (oldSort == null) return undefined;
+    return oldSortToKey.get(oldSort);
+  };
+
+  const events = dataset.events
+    .filter((ev) => {
+      const k = resolveKeyForOldSort(ev.versionNr);
+      if (k && removed.has(k)) return false;
+      return true;
+    })
+    .map((ev) => {
+      const k = resolveKeyForOldSort(ev.versionNr);
+      const nextVer = k ? newByKey.get(k) : undefined;
+      if (!nextVer) return ev;
+      return {
+        ...ev,
+        versionNr: nextVer.sortOrder,
+        version: nextVer.phaseName,
+        lookupKey: `${ev.rseId}|${nextVer.sortOrder}`,
+      };
+    });
+
+  const steps = dataset.steps
+    .filter((s) => {
+      const k = resolveKeyForOldSort(s.versionNr);
+      if (k && removed.has(k)) return false;
+      return true;
+    })
+    .map((s) => {
+      const k = resolveKeyForOldSort(s.versionNr);
+      const nextVer = k ? newByKey.get(k) : undefined;
+      if (!nextVer) return s;
+      return {
+        ...s,
+        versionNr: nextVer.sortOrder,
+        version: nextVer.phaseName,
+      };
+    });
+
+  const microIterations = dataset.microIterations
+    .filter((m) => {
+      const k = resolveKeyForOldSort(m.versionNr);
+      if (k && removed.has(k)) return false;
+      return true;
+    })
+    .map((m) => {
+      const k = resolveKeyForOldSort(m.versionNr);
+      const nextVer = k ? newByKey.get(k) : undefined;
+      if (!nextVer) return m;
+      return {
+        ...m,
+        versionNr: nextVer.sortOrder,
+        version: nextVer.phaseName,
+      };
+    });
+
+  const validStepIds = new Set(steps.map((s) => s.id));
+  const arrows = dataset.arrows.filter((a) => {
+    if (a.fromVersionKey && removed.has(a.fromVersionKey)) return false;
+    if (a.toVersionKey && removed.has(a.toVersionKey)) return false;
+    if (removed.size > 0 && (!validStepIds.has(a.from) || !validStepIds.has(a.to))) {
+      // Only remove arrow if one of its steps was deleted along with the column
+      const hadFromOld = dataset.steps.some((s) => s.id === a.from);
+      const hadToOld = dataset.steps.some((s) => s.id === a.to);
+      if ((hadFromOld && !validStepIds.has(a.from)) || (hadToOld && !validStepIds.has(a.to))) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  // Preserve sgeSummary values for surviving keys
+  const sgeSummary = dataset.sgeSummary.map((row) => {
+    const nextVals: Record<string, string> = {};
+    for (const v of versions) {
+      nextVals[v.versionKey] = row.valuesByVersionKey[v.versionKey] ?? (oldByKey.has(v.versionKey) ? '' : '');
+    }
+    return { ...row, valuesByVersionKey: nextVals };
+  });
+
+  return reconcileDerivedFields({
+    ...dataset,
+    versions,
+    events,
+    steps,
+    microIterations,
+    arrows,
+    sgeSummary,
+  });
+}
+
 export function updateVersionConfig(
   dataset: SgeDataset,
   versionKey: string,
@@ -235,7 +344,163 @@ export function updateVersionConfig(
       systemStateSummary: patch.systemStateSummary ?? v.systemStateSummary,
     };
   });
-  return { ...dataset, versions };
+  return remapAndReconcileVersions(dataset, versions);
+}
+
+export function addVersionColumn(
+  dataset: SgeDataset,
+  input: {
+    generationId: string;
+    generationName: string;
+    engineeringGenId: string;
+    phaseName: string;
+    milestoneLabel?: string;
+    milestoneBadge?: string;
+    systemStateSummary?: string;
+    insertAfterVersionKey?: string;
+  }
+): SgeDataset {
+  const genId = input.generationId.trim() || 'G_2';
+  const engId = input.engineeringGenId.trim() || genId;
+  const baseKey = `col_${genId}_${engId}`.replace(/[^A-Za-z0-9_]/g, '_');
+  let versionKey = baseKey;
+  let suffix = 2;
+  const existingKeys = new Set(dataset.versions.map((v) => v.versionKey));
+  while (existingKeys.has(versionKey)) {
+    versionKey = `${baseKey}_${suffix++}`;
+  }
+
+  const mLabel = (input.milestoneLabel ?? '').trim();
+  const badge = (input.milestoneBadge ?? '').trim();
+  const newCol: PhaseVersionConfig = {
+    versionKey,
+    sortOrder: dataset.versions.length + 1,
+    generationId: genId,
+    generationName: input.generationName.trim() || genId,
+    engineeringGenId: engId,
+    phaseName: input.phaseName.trim() || engId,
+    milestoneLabel: mLabel === '-' ? '' : mLabel,
+    milestoneBadge: badge === '-' ? '' : badge,
+    isMilestone: /^ME\s*G/i.test(mLabel) || /^M\d+/i.test(badge) || /^M\d+/i.test(mLabel),
+    systemStateSummary: input.systemStateSummary?.trim() ?? '',
+    rowIndex: dataset.versions.length + 2,
+  };
+
+  const nextVersions = [...dataset.versions];
+  if (input.insertAfterVersionKey) {
+    const idx = nextVersions.findIndex((v) => v.versionKey === input.insertAfterVersionKey);
+    if (idx >= 0) {
+      nextVersions.splice(idx + 1, 0, newCol);
+    } else {
+      nextVersions.push(newCol);
+    }
+  } else {
+    // Insert at the end of matching generationId group if it already exists, else at the end
+    let lastGenIdx = -1;
+    for (let i = 0; i < nextVersions.length; i++) {
+      if (nextVersions[i].generationId === genId) lastGenIdx = i;
+    }
+    if (lastGenIdx >= 0) {
+      nextVersions.splice(lastGenIdx + 1, 0, newCol);
+    } else {
+      nextVersions.push(newCol);
+    }
+  }
+
+  return remapAndReconcileVersions(dataset, nextVersions);
+}
+
+export function updateGenerationGroup(
+  dataset: SgeDataset,
+  oldGenerationId: string,
+  patch: { generationId: string; generationName: string; milestoneLabel?: string }
+): SgeDataset {
+  const nextGenId = patch.generationId.trim() || oldGenerationId;
+  const nextGenName = patch.generationName.trim() || nextGenId;
+  const matchingIndices: number[] = [];
+  dataset.versions.forEach((v, idx) => {
+    if (v.generationId === oldGenerationId) matchingIndices.push(idx);
+  });
+  const lastIdx = matchingIndices[matchingIndices.length - 1];
+
+  const versions = dataset.versions.map((v, idx) => {
+    if (v.generationId !== oldGenerationId) return v;
+    const isLast = idx === lastIdx;
+    const nextMilestone =
+      isLast && patch.milestoneLabel !== undefined
+        ? patch.milestoneLabel.trim() === '-'
+          ? ''
+          : patch.milestoneLabel.trim()
+        : v.milestoneLabel;
+    return {
+      ...v,
+      generationId: nextGenId,
+      generationName: nextGenName,
+      milestoneLabel: nextMilestone,
+      isMilestone:
+        /^ME\s*G/i.test(nextMilestone) ||
+        /^M\d+/i.test(v.milestoneBadge) ||
+        /^M\d+/i.test(nextMilestone),
+    };
+  });
+
+  return remapAndReconcileVersions(dataset, versions);
+}
+
+export function deleteVersionColumn(dataset: SgeDataset, versionKey: string): SgeDataset {
+  if (dataset.versions.length <= 1) return dataset;
+  const nextVersions = dataset.versions.filter((v) => v.versionKey !== versionKey);
+  if (nextVersions.length === dataset.versions.length) return dataset;
+  return remapAndReconcileVersions(dataset, nextVersions, new Set([versionKey]));
+}
+
+export function deleteGenerationGroup(dataset: SgeDataset, generationId: string): SgeDataset {
+  const removedKeys = new Set(
+    dataset.versions.filter((v) => v.generationId === generationId).map((v) => v.versionKey)
+  );
+  if (removedKeys.size === 0 || removedKeys.size >= dataset.versions.length) return dataset;
+  const nextVersions = dataset.versions.filter((v) => v.generationId !== generationId);
+  return remapAndReconcileVersions(dataset, nextVersions, removedKeys);
+}
+
+export function reorderVersionColumn(
+  dataset: SgeDataset,
+  versionKey: string,
+  direction: 'left' | 'right'
+): SgeDataset {
+  const idx = dataset.versions.findIndex((v) => v.versionKey === versionKey);
+  if (idx < 0) return dataset;
+  const targetIdx = direction === 'left' ? idx - 1 : idx + 1;
+  if (targetIdx < 0 || targetIdx >= dataset.versions.length) return dataset;
+  // Keep within same generation group if neighbors share generation, or allow smooth move
+  const nextVersions = [...dataset.versions];
+  const [moved] = nextVersions.splice(idx, 1);
+  nextVersions.splice(targetIdx, 0, moved);
+  return remapAndReconcileVersions(dataset, nextVersions);
+}
+
+export function reorderGenerationGroup(
+  dataset: SgeDataset,
+  generationId: string,
+  direction: 'left' | 'right'
+): SgeDataset {
+  const groupOrder: string[] = [];
+  const byGen = new Map<string, PhaseVersionConfig[]>();
+  for (const v of dataset.versions) {
+    if (!byGen.has(v.generationId)) {
+      groupOrder.push(v.generationId);
+      byGen.set(v.generationId, []);
+    }
+    byGen.get(v.generationId)!.push(v);
+  }
+  const idx = groupOrder.indexOf(generationId);
+  if (idx < 0) return dataset;
+  const targetIdx = direction === 'left' ? idx - 1 : idx + 1;
+  if (targetIdx < 0 || targetIdx >= groupOrder.length) return dataset;
+  const [moved] = groupOrder.splice(idx, 1);
+  groupOrder.splice(targetIdx, 0, moved);
+  const nextVersions = groupOrder.flatMap((g) => byGen.get(g) ?? []);
+  return remapAndReconcileVersions(dataset, nextVersions);
 }
 
 // --- RSE CRUD ---
