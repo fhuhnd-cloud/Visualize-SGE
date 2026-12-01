@@ -159,19 +159,30 @@ export const CARD_LIFECYCLE_STYLES: Record<
 };
 
 /**
- * Unified card border logic across all views:
- * - Only final tiles get a subtle green border (emerald-600/80, 2px)
- * - All other (intermediate / revised) tiles get an unobtrusive dark gray border (slate-500, 1.5px)
- * - Removed elements (REM) keep dashed border (dark gray, or green if final end state)
+ * Unified card border & fill logic across all views:
+ * - Uniform 1.5px stroke width for ALL tiles (final, revised, solid, dashed)
+ * - Final tiles: subtle green border (#059669) + very pale green background fill (#F0FDF4 / bg-emerald-50/75)
+ * - Non-final (intermediate / revised) tiles: unobtrusive dark gray border (#64748B) + white fill
+ * - Removed elements (REM): dashed border (dark gray, or green + pale green fill if final end state)
  */
 export function getCardBorderStyle(
   isFinal: boolean,
   isRemoved: boolean
-): { borderColor: string; borderWidth: number; borderStyle: 'solid' | 'dashed' } {
+): {
+  borderColor: string;
+  borderWidth: number;
+  borderStyle: 'solid' | 'dashed';
+  bgClass: string;
+  bgHex: string;
+} {
   return {
-    borderColor: isFinal ? 'rgba(5, 150, 105, 0.85)' : '#64748B',
-    borderWidth: isFinal ? 2 : 1.5,
+    borderColor: isFinal ? '#059669' : '#64748B',
+    borderWidth: 1.5,
     borderStyle: isRemoved ? 'dashed' : 'solid',
+    bgClass: isFinal
+      ? 'bg-emerald-50/75 dark:bg-emerald-950/30'
+      : 'bg-white dark:bg-slate-900',
+    bgHex: isFinal ? '#F0FDF4' : '#FFFFFF',
   };
 }
 

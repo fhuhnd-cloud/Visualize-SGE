@@ -4,10 +4,12 @@ import {
   ArrowRight,
   BarChart2,
   BookOpen,
+  Box,
   Camera,
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Copy,
   Edit3,
   Eye,
   EyeOff,
@@ -19,11 +21,13 @@ import {
   Layers,
   Link2,
   Maximize2,
+  Minimize2,
   Minus,
   Pin,
   PinOff,
   Plus,
   RotateCcw,
+  Rows3,
   Trash2,
   X,
 } from 'lucide-react';
@@ -47,7 +51,8 @@ import {
   SystemDomainId,
 } from '../types/sge';
 import {
-  computeVersionKpis,
+  computePerspectiveShares,
+  computeRseStatesAtVersion,
   countEventIsemCategories,
   countReferencesByVariation,
   getCausesForEvent,
@@ -239,10 +244,15 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     () => new Set(['G_1'])
   );
 
-  // Collapsible & Dockable Legend + Category Filter Bar
+  // Collapsible & Dockable Legend + Category Filter Bar + CV Cards Toggle + Lane Summary Row Toggle
   const [legendOpen, setLegendOpen] = useState(true);
   const [legendDocked, setLegendDocked] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(true);
+  const [showCvCards, setShowCvCards] = useState(false);
+  const [showLaneSummary, setShowLaneSummary] = useState(false);
+
+  // KOMBI-xx cross-card hover/click highlight
+  const [hoveredKombiIds, setHoveredKombiIds] = useState<string[]>([]);
 
   // Quick photo upload directly from any card in Edit Mode (opens Crop + Rotate modal)
   const [quickPhotoEventId, setQuickPhotoEventId] = useState<string | null>(null);
@@ -398,19 +408,51 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     return map;
   }, [visibleColumns]);
 
-  // Stacked CV / AV / PV variation shares per visible column
-  const variationSharesByColId = useMemo(() => {
-    const map = new Map<string, { cv: number; av: number; pv: number; rem: number; total: number }>();
+  const matrixByRse = useMemo(
+    () => new Map(dataset.matrix.map((m) => [m.rseId, m])),
+    [dataset.matrix]
+  );
+
+  // Active KOMBI-xx IDs highlighted via hover or clicked/selected RSE
+  const activeKombiSet = useMemo(() => {
+    const set = new Set<string>();
+    if (hoveredKombiIds.length > 0) {
+      hoveredKombiIds.forEach((k) => set.add(k));
+    } else if (selectedRseId) {
+      const selRse = rseById.get(selectedRseId);
+      selRse?.currentKombiIds.forEach((k) => set.add(k));
+    }
+    return set;
+  }, [hoveredKombiIds, selectedRseId, rseById]);
+
+  // Precompute RSE states per visible column (for dynamic perspective % bars + lane summaries)
+  const rseStatesByColId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof computeRseStatesAtVersion>>();
     for (const col of visibleColumns) {
-      const kpi = computeVersionKpis(dataset, col.primaryVersion);
-      const cv = kpi.countsByVariation.CV;
-      const av = kpi.countsByVariation.AV;
-      const pv = kpi.countsByVariation.PV;
-      const rem = kpi.countsByVariation.REM;
-      map.set(col.colId, { cv, av, pv, rem, total: Math.max(1, cv + av + pv + rem) });
+      map.set(col.colId, computeRseStatesAtVersion(dataset, col.primaryVersion));
     }
     return map;
   }, [visibleColumns, dataset]);
+
+  // Dynamic percentage breakdown per visible column matching active perspective (ISEM vs Model of SGE)
+  const perspectiveSharesByColId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof computePerspectiveShares>>();
+    for (const col of visibleColumns) {
+      const states = rseStatesByColId.get(col.colId);
+      const statuses: StatusCode[] = [];
+      if (states) {
+        for (const st of states.values()) {
+          if (st.presence === 'active' && st.statusCode) {
+            statuses.push(st.statusCode);
+          } else if (st.presence === 'removed_here') {
+            statuses.push('REM');
+          }
+        }
+      }
+      map.set(col.colId, computePerspectiveShares(statuses, colorMode, palette));
+    }
+    return map;
+  }, [visibleColumns, rseStatesByColId, colorMode, palette]);
 
   const eventByVerKey = useMemo(() => {
     const map = new Map<string, RsePhaseEvent>();
@@ -609,6 +651,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     detailLevel,
     colorMode,
     showPhotos,
+    showCvCards,
+    showLaneSummary,
     zoom,
     searchQuery,
     isEdit,
@@ -799,9 +843,18 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     );
   };
 
-  const labelWidthPx = detailLevel === 0 ? 172 : 212;
+  const labelWidthPx = detailLevel === 0 ? 196 : 212;
   const colWidthPx =
-    detailLevel === 0 ? 132 : detailLevel === 1 ? 242 : detailLevel === 2 ? 270 : 300;
+    detailLevel === 0
+      ? Math.max(
+          132,
+          Math.floor((viewportWidth - labelWidthPx - 18) / Math.max(1, visibleColumns.length))
+        )
+      : detailLevel === 1
+        ? 268
+        : detailLevel === 2
+          ? 286
+          : 312;
   const naturalGridWidth = labelWidthPx + Math.max(1, visibleColumns.length) * colWidthPx;
   const fitZoom = Math.min(
     1,
@@ -983,15 +1036,15 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
       <span className="border-l border-slate-300 pl-2 dark:border-slate-700 inline-flex flex-wrap items-center gap-2 whitespace-nowrap">
         <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-3.5 rounded-xs border-2 border-emerald-600/85 bg-white dark:bg-slate-900" />
+          <span className="h-2.5 w-3.5 rounded-xs border-[1.5px] border-emerald-600 bg-emerald-50/85 dark:bg-emerald-950/40" />
           <span>Final</span>
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-3.5 rounded-xs border border-slate-500 bg-white dark:bg-slate-900" />
+          <span className="h-2.5 w-3.5 rounded-xs border-[1.5px] border-slate-500 bg-white dark:bg-slate-900" />
           <span>Überarbeitet</span>
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-3.5 rounded-xs border border-dashed border-slate-500 bg-white dark:bg-slate-900" />
+          <span className="h-2.5 w-3.5 rounded-xs border-[1.5px] border-dashed border-slate-500 bg-white dark:bg-slate-900" />
           <span>Entfernt</span>
         </span>
       </span>
@@ -1216,9 +1269,39 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
           <button
             type="button"
+            onClick={() => setShowCvCards((p) => !p)}
+            aria-pressed={showCvCards}
+            title="Unveränderte Carryover-Übernahmen (CV) als Kacheln ein- oder ausblenden"
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
+              showCvCards
+                ? 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+          >
+            <Copy className="h-3 w-3" />
+            <span>CV-Kacheln</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowLaneSummary((p) => !p)}
+            aria-pressed={showLaneSummary}
+            title="Zusammenfassungszeile je Systemspur (Summe aller Register-Tags & Prozentbalken) ein-/ausblenden"
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
+              showLaneSummary
+                ? 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+          >
+            <Rows3 className="h-3 w-3" />
+            <span>Spurzusammenfassung</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowVariationBars((p) => !p)}
             aria-pressed={showVariationBars}
-            title="Gestapelte CV / AV / PV-Variationsbalken in den Spaltenköpfen ein-/ausblenden"
+            title={`Gestapelte ${colorMode === 'planning' ? 'ISEM' : 'Model of SGE'}-Prozentbalken in den Spaltenköpfen ein-/ausblenden`}
             className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
               showVariationBars
                 ? 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200'
@@ -1665,26 +1748,22 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             })}
           </div>
 
-          {/* Level 2: Subordinate Engineering Generations E_{n,m} + Optional Stacked CV/AV/PV Bar */}
+          {/* Level 2: Subordinate Engineering Generations E_{n,m} + Dynamic Perspective Stacked Bar (ISEM / Model of SGE) */}
           <div style={{ gridTemplateColumns: headerGridTemplateColumns }} className="grid items-stretch">
             <div className="flex flex-col justify-center border-r border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700 dark:border-slate-800 dark:text-slate-200">
               <span className="truncate">Teilsystem / RSE</span>
               <span className="truncate text-[9.5px] font-normal text-slate-400">
-                Leer = reine CV
+                {showCvCards ? 'CV-Kacheln sichtbar' : 'Leer = reine CV'}
               </span>
             </div>
 
             {visibleColumns.map((col, colIdx) => {
-              const share = variationSharesByColId.get(col.colId) ?? {
-                cv: 0,
-                av: 0,
-                pv: 0,
-                rem: 0,
-                total: 1,
+              const colShare = perspectiveSharesByColId.get(col.colId) ?? {
+                segments: [],
+                total: 0,
               };
-              const cvPct = Math.round((share.cv / share.total) * 100);
-              const avPct = Math.round((share.av / share.total) * 100);
-              const pvPct = Math.round(((share.pv + share.rem) / share.total) * 100);
+              const nonZeroSegs = colShare.segments.filter((s) => s.count > 0);
+              const shareTitle = nonZeroSegs.map((s) => `${s.label} ${s.pct}% (${s.count})`).join(' · ');
 
               return (
                 <div
@@ -1770,49 +1849,28 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     </div>
                   </div>
 
-                  {showVariationBars && detailLevel !== 0 && (
+                  {showVariationBars && detailLevel !== 0 && colShare.total > 0 && (
                     <div className="mt-1">
                       <div
                         className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
-                        title={`CV ${cvPct}% · AV ${avPct}% · PV ${pvPct}%`}
+                        title={shareTitle}
                       >
-                        {share.cv > 0 && (
+                        {nonZeroSegs.map((seg) => (
                           <div
+                            key={seg.key}
                             style={{
-                              width: `${(share.cv / share.total) * 100}%`,
-                              backgroundColor: VARIATION_MARKER_COLORS.CV.dot,
+                              width: `${(seg.count / Math.max(1, colShare.total)) * 100}%`,
+                              backgroundColor: seg.color,
                             }}
                           />
-                        )}
-                        {share.av > 0 && (
-                          <div
-                            style={{
-                              width: `${(share.av / share.total) * 100}%`,
-                              backgroundColor: VARIATION_MARKER_COLORS.AV.dot,
-                            }}
-                          />
-                        )}
-                        {share.pv > 0 && (
-                          <div
-                            style={{
-                              width: `${(share.pv / share.total) * 100}%`,
-                              backgroundColor: VARIATION_MARKER_COLORS.PV.dot,
-                            }}
-                          />
-                        )}
-                        {share.rem > 0 && (
-                          <div
-                            style={{
-                              width: `${(share.rem / share.total) * 100}%`,
-                              backgroundColor: VARIATION_MARKER_COLORS.REM.dot,
-                            }}
-                          />
-                        )}
+                        ))}
                       </div>
-                      <div className="mt-0.5 flex items-center justify-between font-mono text-[8.5px] tabular-nums text-slate-500 dark:text-slate-400">
-                        <span style={{ color: VARIATION_MARKER_COLORS.CV.dot }}>CV {cvPct}%</span>
-                        <span style={{ color: VARIATION_MARKER_COLORS.AV.dot }}>AV {avPct}%</span>
-                        <span style={{ color: VARIATION_MARKER_COLORS.PV.dot }}>PV {pvPct}%</span>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 font-mono text-[8px] tabular-nums text-slate-500 dark:text-slate-400">
+                        {nonZeroSegs.map((seg) => (
+                          <span key={seg.key} style={{ color: seg.color }} className="whitespace-nowrap font-semibold">
+                            {seg.label} {seg.pct}%
+                          </span>
+                        ))}
                       </div>
                     </div>
                   )}
@@ -2215,6 +2273,233 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                               })}
                             </div>
 
+                            {/* OPTIONAL SPUR-ZUSAMMENFASSUNGSZEILE (Standard: ausgeblendet) */}
+                            {showLaneSummary && (
+                              <div
+                                style={{ gridTemplateColumns }}
+                                className="grid items-stretch border-b border-slate-200 bg-indigo-50/35 dark:border-slate-800 dark:bg-indigo-950/15"
+                              >
+                                <div className="flex flex-col justify-center border-r border-slate-200 px-2.5 py-1.5 dark:border-slate-800">
+                                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
+                                    Zusammenfassung {code}
+                                  </span>
+                                  <span className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                                    Summe über {laneRses.length} RSE
+                                  </span>
+                                </div>
+
+                                {visibleColumns.map((col) => {
+                                  const colStates = rseStatesByColId.get(col.colId);
+                                  const laneStatuses: StatusCode[] = [];
+                                  let activeInLane = 0;
+                                  let changedInLane = 0;
+                                  let cvInLane = 0;
+                                  let sumAdded = 0;
+                                  let sumRemoved = 0;
+                                  let sumFindings = 0;
+                                  const sumIsem = { CV: 0, EC: 0, UD: 0, NEW: 0, REM: 0 };
+                                  const sumSge = { CV: 0, AV: 0, PV: 0 };
+
+                                  for (const r of laneRses) {
+                                    const st = colStates?.get(r.rseId);
+                                    if (st?.presence === 'active' && st.statusCode) {
+                                      laneStatuses.push(st.statusCode);
+                                      activeInLane++;
+                                      if (st.statusCode === 'CV') cvInLane++;
+                                      else if (st.statusCode !== 'BASE') changedInLane++;
+                                    } else if (st?.presence === 'removed_here') {
+                                      laneStatuses.push('REM');
+                                    }
+
+                                    // Aggregate lower register tags from real events in this column
+                                    const evs = col.versions
+                                      .map((v) => eventByVerKey.get(`${r.rseId}::${v.versionKey}`))
+                                      .filter(
+                                        (e): e is RsePhaseEvent =>
+                                          e !== undefined && (showCvCards || e.statusCode !== 'CV')
+                                      );
+                                    const ev = evs[evs.length - 1];
+                                    if (ev) {
+                                      const tab = getRseTabCountsForEvent(ev, dataset);
+                                      sumAdded += tab.addedCount;
+                                      sumRemoved += tab.removedCount;
+                                      const ic = countEventIsemCategories(ev);
+                                      sumIsem.CV += ic.CV;
+                                      sumIsem.EC += ic.EC;
+                                      sumIsem.UD += ic.UD;
+                                      sumIsem.NEW += ic.NEW;
+                                      sumIsem.REM += ic.REM;
+                                      const rc = countReferencesByVariation(ev.references);
+                                      sumSge.CV += rc.CV;
+                                      sumSge.AV += rc.AV;
+                                      sumSge.PV += rc.PV;
+                                      sumFindings += getCausesForEvent(ev, dataset).length;
+                                    } else if (st?.presence === 'active' && st.statusCode === 'CV') {
+                                      sumIsem.CV += 1;
+                                      sumSge.CV += 1;
+                                    }
+                                  }
+
+                                  const laneShare = computePerspectiveShares(
+                                    laneStatuses,
+                                    colorMode,
+                                    palette
+                                  );
+                                  const nonZero = laneShare.segments.filter((s) => s.count > 0);
+                                  const summaryLine =
+                                    laneShare.total === 0
+                                      ? 'Noch keine aktiven Elemente'
+                                      : changedInLane > 0
+                                        ? `${changedInLane} Änderungen · ${cvInLane} Übernahmen`
+                                        : col.generationId === 'G_1'
+                                          ? `Referenzstand (${activeInLane} RSE)`
+                                          : `${activeInLane} unverändert übernommen`;
+
+                                  return (
+                                    <div
+                                      key={`sum-${spurId}-${col.colId}`}
+                                      className="flex flex-col justify-center border-r border-slate-200/80 px-2 py-1.5 last:border-r-0 dark:border-slate-800"
+                                    >
+                                      <div className="rounded-lg border-[1.5px] border-indigo-300/90 bg-white/95 px-2 py-1.5 shadow-2xs dark:border-indigo-800 dark:bg-slate-900">
+                                        <div className="flex items-center justify-between gap-1 text-[10px]">
+                                          <span className="truncate font-bold text-slate-800 dark:text-slate-100">
+                                            {summaryLine}
+                                          </span>
+                                          <span className="font-mono text-[9px] font-semibold text-indigo-700 dark:text-indigo-300 shrink-0">
+                                            {activeInLane}/{laneRses.length}
+                                          </span>
+                                        </div>
+
+                                        {laneShare.total > 0 && (
+                                          <div className="mt-1">
+                                            <div
+                                              className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+                                              title={nonZero
+                                                .map((s) => `${s.label} ${s.pct}% (${s.count})`)
+                                                .join(' · ')}
+                                            >
+                                              {nonZero.map((seg) => (
+                                                <div
+                                                  key={seg.key}
+                                                  style={{
+                                                    width: `${(seg.count / Math.max(1, laneShare.total)) * 100}%`,
+                                                    backgroundColor: seg.color,
+                                                  }}
+                                                />
+                                              ))}
+                                            </div>
+                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[8px] tabular-nums">
+                                              {nonZero.map((seg) => (
+                                                <span
+                                                  key={seg.key}
+                                                  style={{ color: seg.color }}
+                                                  className="font-semibold whitespace-nowrap"
+                                                >
+                                                  {seg.label} {seg.pct}%
+                                                </span>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      {/* Aggregated single-line lower register tags for this lane & column */}
+                                      <div className="-mt-[1px] flex flex-nowrap items-center justify-between gap-1 px-1 whitespace-nowrap">
+                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-slate-50 px-1 py-0.5 font-mono text-[8px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                          <Box className="h-2.5 w-2.5 text-slate-500" />
+                                          <span>{activeInLane}</span>
+                                          {colorMode === 'variation' && sumAdded > 0 && (
+                                            <span className="text-emerald-700 dark:text-emerald-400">
+                                              +{sumAdded}
+                                            </span>
+                                          )}
+                                          {colorMode === 'variation' && sumRemoved > 0 && (
+                                            <span className="text-red-600 dark:text-red-400">
+                                              ×{sumRemoved}
+                                            </span>
+                                          )}
+                                        </span>
+
+                                        <div className="flex flex-nowrap items-center gap-[2px]">
+                                          {colorMode === 'planning'
+                                            ? (
+                                                [
+                                                  { key: 'CV' as const, count: sumIsem.CV },
+                                                  { key: 'EC' as const, count: sumIsem.EC },
+                                                  { key: 'UD' as const, count: sumIsem.UD },
+                                                  { key: 'NEW' as const, count: sumIsem.NEW },
+                                                  { key: 'REM' as const, count: sumIsem.REM },
+                                                ]
+                                              ).map(({ key, count }) => {
+                                                const sw = palette[key];
+                                                return (
+                                                  <span
+                                                    key={key}
+                                                    style={
+                                                      count > 0
+                                                        ? {
+                                                            backgroundColor: sw.bg,
+                                                            borderColor: sw.border,
+                                                            color: sw.text,
+                                                            borderStyle: sw.dashed
+                                                              ? 'dashed'
+                                                              : 'solid',
+                                                          }
+                                                        : undefined
+                                                    }
+                                                    className={`rounded-b-md border border-t-0 px-1 py-0.5 font-mono text-[7.5px] font-bold leading-none ${
+                                                      count > 0
+                                                        ? ''
+                                                        : 'border-slate-200 bg-white text-slate-400 opacity-60 dark:border-slate-700 dark:bg-slate-900'
+                                                    }`}
+                                                  >
+                                                    {key} {count}
+                                                  </span>
+                                                );
+                                              })
+                                            : (
+                                                [
+                                                  { kind: 'CV' as const, count: sumSge.CV },
+                                                  { kind: 'AV' as const, count: sumSge.AV },
+                                                  { kind: 'PV' as const, count: sumSge.PV },
+                                                ]
+                                              ).map(({ kind, count }) => {
+                                                const vc = VARIATION_MARKER_COLORS[kind];
+                                                return (
+                                                  <span
+                                                    key={kind}
+                                                    style={
+                                                      count > 0
+                                                        ? {
+                                                            backgroundColor: vc.bg,
+                                                            borderColor: vc.border,
+                                                            color: vc.text,
+                                                          }
+                                                        : undefined
+                                                    }
+                                                    className={`rounded-b-md border border-t-0 px-1 py-0.5 font-mono text-[8px] font-bold leading-none ${
+                                                      count > 0
+                                                        ? ''
+                                                        : 'border-slate-200 bg-white text-slate-400 opacity-60 dark:border-slate-700 dark:bg-slate-900'
+                                                    }`}
+                                                  >
+                                                    {kind} {count}
+                                                  </span>
+                                                );
+                                              })}
+                                        </div>
+
+                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-white px-1 py-0.5 font-mono text-[8px] font-extrabold text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                                          <FlaskConical className="h-2.5 w-2.5 text-slate-950 dark:text-slate-100" />
+                                          <span>{sumFindings}</span>
+                                        </span>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
                             {/* Individual RSE Rows */}
                             {!isCollapsed && (
                               <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -2227,19 +2512,35 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                   const isRowMinimal = rowDetailLevel === 0;
                                   const isRowCompact = rowDetailLevel === 1;
 
+                                  const isRowKombiHighlighted =
+                                    activeKombiSet.size > 0 &&
+                                    rse.currentKombiIds.some((k) => activeKombiSet.has(k));
+
                                   return (
                                     <div
                                       key={rse.rseId}
                                       style={{ gridTemplateColumns }}
                                       className={`grid items-stretch transition-colors ${
-                                        isSelectedRow
-                                          ? 'bg-blue-50/40 dark:bg-blue-950/20'
-                                          : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/25'
+                                        isRowKombiHighlighted
+                                          ? 'bg-teal-50/55 dark:bg-teal-950/25'
+                                          : isSelectedRow
+                                            ? 'bg-blue-50/40 dark:bg-blue-950/20'
+                                            : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/25'
                                       }`}
                                     >
                                       {/* RSE Row Label */}
                                       <div
+                                        onMouseEnter={() => {
+                                          if (rse.currentKombiIds.length > 0) {
+                                            setHoveredKombiIds(rse.currentKombiIds);
+                                          }
+                                        }}
+                                        onMouseLeave={() => setHoveredKombiIds([])}
                                         className={`flex items-center justify-between gap-1 border-r border-slate-200 dark:border-slate-800 ${
+                                          isRowKombiHighlighted
+                                            ? 'border-l-2 border-l-teal-500'
+                                            : ''
+                                        } ${
                                           isRowMinimal
                                             ? 'px-2 py-0.5'
                                             : isRowCompact
@@ -2258,6 +2559,20 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                               <span className="font-mono text-[10.5px] font-bold text-slate-900 dark:text-white shrink-0">
                                                 {rse.rseId}
                                               </span>
+                                              {rse.currentKombiIds.map((kId) => (
+                                                <span
+                                                  key={kId}
+                                                  style={{
+                                                    backgroundColor: palette.KOMBI.bg,
+                                                    borderColor: palette.KOMBI.border,
+                                                    color: palette.KOMBI.text,
+                                                  }}
+                                                  title={`${kId} – zugehörige Bauteile hervorheben`}
+                                                  className="shrink-0 rounded border px-1 py-0 font-mono text-[8px] font-bold leading-tight"
+                                                >
+                                                  {kId.replace('KOMBI-', 'K')}
+                                                </span>
+                                              ))}
                                               <span
                                                 className="truncate text-[10px] font-medium text-slate-600 dark:text-slate-400"
                                                 title={rse.name}
@@ -2279,6 +2594,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       borderColor: palette.KOMBI.border,
                                                       color: palette.KOMBI.text,
                                                     }}
+                                                    title={`${kId} – zugehörige Bauteile hervorheben`}
                                                     className="rounded border px-1 py-0.2 font-mono text-[9px] font-bold"
                                                   >
                                                     {kId.replace('KOMBI-', 'K')}
@@ -2335,20 +2651,75 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         </div>
                                       </div>
 
-                                      {/* Version / Generation Cells: ZERO boxes for pure CV! */}
+                                      {/* Version / Generation Cells: optional CV cards when showCvCards is ON */}
                                       {visibleColumns.map((col) => {
                                         const nodeKey = `${rse.rseId}::${col.colId}`;
 
-                                        const colEvents = col.versions
+                                        const colNonCvEvents = col.versions
                                           .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
                                           .filter(
                                             (e): e is RsePhaseEvent =>
                                               e !== undefined && e.statusCode !== 'CV'
                                           );
 
-                                        const activeEv = colEvents[colEvents.length - 1] ?? null;
+                                        let activeEv: RsePhaseEvent | null =
+                                          colNonCvEvents[colNonCvEvents.length - 1] ?? null;
+                                        let isSyntheticCv = false;
 
-                                        // Pure CV or inactive -> CLEAN EMPTY CELL!
+                                        if (!activeEv && showCvCards) {
+                                          const explicitCv = col.versions
+                                            .map((v) =>
+                                              eventByVerKey.get(`${rse.rseId}::${v.versionKey}`)
+                                            )
+                                            .find((e): e is RsePhaseEvent => e?.statusCode === 'CV');
+                                          if (explicitCv) {
+                                            activeEv = explicitCv;
+                                          } else {
+                                            const matStatus =
+                                              matrixByRse.get(rse.rseId)?.statusByVersionKey[
+                                                col.primaryVersion.versionKey
+                                              ] ?? '';
+                                            if (matStatus === 'CV') {
+                                              isSyntheticCv = true;
+                                              activeEv = {
+                                                eventId: `CV_${rse.rseId}_${col.colId}`,
+                                                rseId: rse.rseId,
+                                                spur: rse.spur,
+                                                version: col.primaryVersion.phaseName,
+                                                versionNr: col.primaryVersion.sortOrder,
+                                                lookupKey: `${rse.rseId}|${col.primaryVersion.sortOrder}`,
+                                                statusCode: 'CV',
+                                                sgeVariation: 'CV',
+                                                isPlanned: true,
+                                                planningCategoryFig2: 'Carryover Variation (Blau)',
+                                                variationType: 'CV (Carryover Variation)',
+                                                kombiPartIdRaw: rse.currentKombiIdRaw,
+                                                kombiPartIds: rse.currentKombiIds,
+                                                stateDescription: `Unveränderte Übernahme (CV) · ${rse.name}`,
+                                                rationale: '',
+                                                causeIdRaw: '',
+                                                causeIds: [],
+                                                stepIdRaw: '',
+                                                stepIds: [],
+                                                reviewStatus: '',
+                                                mediaRef: '',
+                                                references: [
+                                                  {
+                                                    id: `cv_ref_${rse.rseId}_${col.colId}`,
+                                                    refRseId: rse.rseId,
+                                                    refName: rse.name,
+                                                    originGeneration: col.generationId,
+                                                    variationType: 'CV',
+                                                    rationale: 'Unveränderte Übernahme',
+                                                  },
+                                                ],
+                                                rowIndex: 0,
+                                              };
+                                            }
+                                          }
+                                        }
+
+                                        // Pure CV (when toggle OFF) or inactive -> CLEAN EMPTY CELL!
                                         if (!activeEv) {
                                           return (
                                             <div
@@ -2359,16 +2730,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                             >
                                               <span
                                                 data-node-key={nodeKey}
-                                                title={
-                                                  arrowConnectedNodeKeys.has(nodeKey)
-                                                    ? `${rse.rseId} (${formatSgeCodeUnicode(col.labelTop)}): Carryover-Ankerpunkt eines Wirkpfeils`
-                                                    : undefined
-                                                }
-                                                className={
-                                                  arrowConnectedNodeKeys.has(nodeKey)
-                                                    ? 'h-2.5 w-2.5 rounded-full border-2 border-slate-400 bg-white shadow-xs dark:border-slate-500 dark:bg-slate-900'
-                                                    : 'pointer-events-none h-1 w-1'
-                                                }
+                                                className="pointer-events-none h-1 w-1"
                                               />
                                               {isEdit && (
                                                 <button
@@ -2392,7 +2754,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           );
                                         }
 
-                                        // Real development activity -> 4-STAGE PROGRESSIVE DISCLOSURE CARD!
+                                        // Active development tile (or CV tile when showCvCards is ON)
                                         const statusCode = activeEv.statusCode;
                                         const perspMarker = getPerspectiveMarker(
                                           statusCode,
@@ -2400,37 +2762,56 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           palette
                                         );
 
-                                        const linkedSteps = getStepsForEvent(activeEv, dataset);
+                                        const linkedSteps = isSyntheticCv
+                                          ? []
+                                          : getStepsForEvent(activeEv, dataset);
                                         const primaryStep = linkedSteps[0];
                                         const isRemoved =
                                           statusCode === 'REM' ||
                                           (primaryStep?.stand || '')
                                             .toLowerCase()
                                             .includes('entfall');
-                                        const isFinal = isEventFinalState(
-                                          activeEv,
-                                          allRseEvents,
-                                          primaryStep
-                                        );
+                                        const isFinal = isSyntheticCv
+                                          ? col.primaryVersion.sortOrder ===
+                                              dataset.versions[dataset.versions.length - 1]
+                                                ?.sortOrder && !isRemoved
+                                          : isEventFinalState(activeEv, allRseEvents, primaryStep);
                                         const borderVisual = getCardBorderStyle(isFinal, isRemoved);
 
-                                        const linkedCauses = getCausesForEvent(activeEv, dataset);
-                                        const linkedLearnings = getLearningsForEvent(activeEv, dataset);
+                                        const linkedCauses = isSyntheticCv
+                                          ? []
+                                          : getCausesForEvent(activeEv, dataset);
+                                        const linkedLearnings = isSyntheticCv
+                                          ? []
+                                          : getLearningsForEvent(activeEv, dataset);
                                         const micros = col.versions.flatMap(
                                           (v) => microByVerKey.get(`${rse.rseId}::${v.versionKey}`) ?? []
                                         );
-                                        const eventPhotos = getEventMediaList(
-                                          activeEv.eventId,
-                                          activeEv.mediaRef,
-                                          mediaMap
-                                        );
+                                        const eventPhotos = isSyntheticCv
+                                          ? []
+                                          : getEventMediaList(
+                                              activeEv.eventId,
+                                              activeEv.mediaRef,
+                                              mediaMap
+                                            );
                                         const kombisAtNode = activeEv.kombiPartIds;
+                                        const cardKombiIds = Array.from(
+                                          new Set([...kombisAtNode, ...rse.currentKombiIds])
+                                        );
+                                        const isKombiHighlighted =
+                                          activeKombiSet.size > 0 &&
+                                          cardKombiIds.some((k) => activeKombiSet.has(k));
+                                        const isKombiDimmed =
+                                          activeKombiSet.size > 0 && !isKombiHighlighted;
+
                                         const refCounts = countReferencesByVariation(activeEv.references);
                                         const isemCounts = countEventIsemCategories(activeEv);
                                         const rseTab = getRseTabCountsForEvent(activeEv, dataset);
-                                        const outgoingPins = outgoingPinsByNodeKey.get(nodeKey) ?? [];
                                         const incomingArrow = primaryIncomingArrowByNodeKey.get(nodeKey);
 
+                                        const isIndividuallyExpanded =
+                                          expandedCards.has(nodeKey) ||
+                                          (detailLevel < 3 && (isRseDeepDive || isLaneDeepDive));
                                         const isExpanded =
                                           !isRowMinimal &&
                                           (expandedCards.has(nodeKey) || rowDetailLevel === 3);
@@ -2463,8 +2844,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                             ? activeColorFilters.length === 0 ||
                                               activeColorFilters.some((g) =>
                                                 g === 'KOMBI'
-                                                  ? kombisAtNode.length > 0 ||
-                                                    rse.currentKombiIds.length > 0
+                                                  ? cardKombiIds.length > 0
                                                   : statusCodeToColorGroup(statusCode) === g
                                               )
                                             : activeVariationFilters.length === 0 ||
@@ -2477,12 +2857,35 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         );
                                         const flapCount = linkedCauses.length;
 
+                                        const collapseSingleCard = () => {
+                                          setExpandedCards((prev) => {
+                                            if (!prev.has(nodeKey)) return prev;
+                                            const next = new Set(prev);
+                                            next.delete(nodeKey);
+                                            return next;
+                                          });
+                                          if (isRseDeepDive) {
+                                            setDeepDiveRses((prev) => {
+                                              const next = new Set(prev);
+                                              next.delete(rse.rseId);
+                                              return next;
+                                            });
+                                          }
+                                          if (isLaneDeepDive) {
+                                            setDeepDiveLanes((prev) => {
+                                              const next = new Set(prev);
+                                              next.delete(spurId);
+                                              return next;
+                                            });
+                                          }
+                                        };
+
                                         const openStage3 = (causeIdx: number) => {
                                           setTooltip(null);
                                           setStage3Focus({
                                             nodeKey,
                                             rse,
-                                            event: activeEv,
+                                            event: activeEv!,
                                             version: col.primaryVersion,
                                             primaryStep,
                                             causes: linkedCauses,
@@ -2492,23 +2895,105 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           });
                                         };
 
+                                        // DETAIL LEVEL 0 (MINIMAL): Matrix-like compact Kennung-only badge directly wired to causal arrows!
+                                        if (isRowMinimal) {
+                                          return (
+                                            <div
+                                              key={col.colId}
+                                              className="group/cell relative flex items-center justify-center border-r border-slate-100 px-1.5 py-1 last:border-r-0 dark:border-slate-800/70"
+                                            >
+                                              <button
+                                                type="button"
+                                                data-node-key={nodeKey}
+                                                data-interactive-node="true"
+                                                onClick={() => onSelectRse(rse.rseId, verIdx)}
+                                                onMouseEnter={(e) => {
+                                                  setHoveredNodeKey(nodeKey);
+                                                  if (cardKombiIds.length > 0) {
+                                                    setHoveredKombiIds(cardKombiIds);
+                                                  }
+                                                  const c0 = linkedCauses[0];
+                                                  setTooltip({
+                                                    x: e.clientX,
+                                                    y: e.clientY,
+                                                    badge: perspMarker.shortCode,
+                                                    badgeSwatch: {
+                                                      bg: perspMarker.bg,
+                                                      border: perspMarker.border,
+                                                      text: perspMarker.text,
+                                                      dashed: isRemoved,
+                                                    },
+                                                    title: `${rse.rseId} · ${fullCardTitle}`,
+                                                    subtitle: `${formatSgeCodeUnicode(col.labelTop)} · ${laneName}`,
+                                                    description:
+                                                      activeEv?.stateDescription ||
+                                                      rse.functionSummary,
+                                                    rationale: activeEv?.rationale || undefined,
+                                                    causeLabel: c0
+                                                      ? `${c0.id}: ${c0.title}`
+                                                      : undefined,
+                                                  });
+                                                }}
+                                                onMouseMove={(e) =>
+                                                  setTooltip((prev) =>
+                                                    prev
+                                                      ? { ...prev, x: e.clientX, y: e.clientY }
+                                                      : prev
+                                                  )
+                                                }
+                                                onMouseLeave={() => {
+                                                  setHoveredNodeKey(null);
+                                                  setHoveredKombiIds([]);
+                                                  setTooltip(null);
+                                                }}
+                                                style={{
+                                                  borderColor: borderVisual.borderColor,
+                                                  borderWidth: `${borderVisual.borderWidth}px`,
+                                                  borderStyle: borderVisual.borderStyle,
+                                                }}
+                                                className={`relative z-10 inline-flex items-center justify-center rounded-md px-2 py-0.5 font-mono text-[10.5px] font-extrabold text-slate-900 shadow-2xs transition-all dark:text-white ${
+                                                  borderVisual.bgClass
+                                                } ${
+                                                  !matchesFilter
+                                                    ? 'opacity-20 hover:opacity-85'
+                                                    : isKombiDimmed
+                                                      ? 'opacity-35 hover:opacity-90'
+                                                      : 'opacity-100'
+                                                } ${
+                                                  isKombiHighlighted
+                                                    ? 'ring-2 ring-teal-500 ring-offset-1 shadow-md'
+                                                    : hoveredNodeKey === nodeKey ||
+                                                        stage3Focus?.nodeKey === nodeKey
+                                                      ? 'ring-2 ring-slate-900/80 ring-offset-1 dark:ring-white'
+                                                      : 'hover:shadow-sm'
+                                                }`}
+                                              >
+                                                <SgeIndexSpan
+                                                  code={col.labelTop}
+                                                  sup={rse.rseId}
+                                                />
+                                              </button>
+                                            </div>
+                                          );
+                                        }
+
                                         return (
                                           <div
                                             key={col.colId}
                                             className={`group/cell relative flex flex-col justify-center border-r border-slate-100 last:border-r-0 dark:border-slate-800/70 ${
-                                              isRowMinimal
-                                                ? 'px-1.5 py-0.5'
-                                                : isRowCompact
-                                                  ? 'px-2 py-1'
-                                                  : 'px-2.5 py-1.5'
+                                              isRowCompact ? 'px-2 py-1' : 'px-2.5 py-1.5'
                                             }`}
                                           >
                                             <div
-                                              className={`relative ${
-                                                !matchesFilter ? 'opacity-20 hover:opacity-85' : ''
+                                              className={`relative transition-opacity ${
+                                                !matchesFilter
+                                                  ? 'opacity-20 hover:opacity-85'
+                                                  : isKombiDimmed
+                                                    ? 'opacity-35 hover:opacity-90'
+                                                    : 'opacity-100'
                                               }`}
                                             >
-                                              {/* CARD BODY: Subtle green border ONLY for final tiles, dark gray for intermediate, dashed for REM */}
+                                              {/* CARD BODY: Uniform 1.5px border, pale green fill for final tiles, NO thick edge dots */}
                                               <div
                                                 data-node-key={nodeKey}
                                                 data-interactive-node="true"
@@ -2523,6 +3008,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 }}
                                                 onMouseEnter={(e) => {
                                                   setHoveredNodeKey(nodeKey);
+                                                  if (cardKombiIds.length > 0) {
+                                                    setHoveredKombiIds(cardKombiIds);
+                                                  }
                                                   if (isExpanded) return;
                                                   const c0 = linkedCauses[0];
                                                   setTooltip({
@@ -2554,6 +3042,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 }
                                                 onMouseLeave={() => {
                                                   setHoveredNodeKey(null);
+                                                  setHoveredKombiIds([]);
                                                   setTooltip(null);
                                                 }}
                                                 style={{
@@ -2561,106 +3050,64 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   borderWidth: `${borderVisual.borderWidth}px`,
                                                   borderStyle: borderVisual.borderStyle,
                                                 }}
-                                                className={`relative z-10 rounded-xl bg-white text-left shadow-xs transition-all dark:bg-slate-900 ${
-                                                  isRowMinimal
-                                                    ? 'px-2 py-1'
-                                                    : isRowCompact
-                                                      ? 'px-2 py-1'
-                                                      : 'px-2.5 py-1.5'
+                                                className={`relative z-10 rounded-xl text-left shadow-xs transition-all ${
+                                                  borderVisual.bgClass
                                                 } ${
-                                                  hoveredNodeKey === nodeKey ||
-                                                  stage3Focus?.nodeKey === nodeKey
-                                                    ? 'ring-2 ring-slate-900/80 ring-offset-1 dark:ring-white'
-                                                    : 'hover:shadow-md'
+                                                  isRowCompact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+                                                } ${
+                                                  isKombiHighlighted
+                                                    ? 'ring-2 ring-teal-500 ring-offset-1 shadow-md'
+                                                    : hoveredNodeKey === nodeKey ||
+                                                        stage3Focus?.nodeKey === nodeKey
+                                                      ? 'ring-2 ring-slate-900/80 ring-offset-1 dark:ring-white'
+                                                      : 'hover:shadow-md'
                                                 }`}
                                               >
-                                                {/* LEFT CARD EDGE: Perspective-strict colored indicator dot (ISEM or Model of SGE) */}
-                                                <span
-                                                  title={`${colorMode === 'planning' ? 'ISEM' : 'Model of SGE'}: ${perspMarker.shortCode} (${formatStatusCodeDisplay(statusCode, lang)})`}
-                                                  style={{ backgroundColor: perspMarker.dot }}
-                                                  className="pointer-events-none absolute -left-[6px] top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full ring-2 ring-white dark:ring-slate-900"
-                                                />
-
-                                                {/* RIGHT CARD EDGE: Colored connector pins for outgoing causal arrows */}
-                                                {outgoingPins.length > 0 && (
-                                                  <div className="pointer-events-none absolute -right-[5px] top-1/2 flex -translate-y-1/2 flex-col gap-1">
-                                                    {outgoingPins.slice(0, 3).map((cat) => (
-                                                      <span
-                                                        key={cat}
-                                                        title={EDGE_STYLES[cat].shortLabel}
-                                                        style={{
-                                                          backgroundColor: darkMode
-                                                            ? EDGE_STYLES[cat].strokeDark
-                                                            : EDGE_STYLES[cat].strokeLight,
-                                                        }}
-                                                        className="h-2 w-2 rounded-full ring-2 ring-white dark:ring-slate-900"
-                                                      />
-                                                    ))}
-                                                  </div>
-                                                )}
-
-                                                {/* DETAIL LEVEL 0 (MINIMAL): ONLY short symbol (G₁^R3.1) + small perspective dot */}
-                                                {isRowMinimal ? (
-                                                  <div className="flex items-center justify-between gap-1">
-                                                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-900 dark:text-white">
-                                                      <span
-                                                        style={{ backgroundColor: perspMarker.dot }}
-                                                        className="h-2 w-2 rounded-full shrink-0"
-                                                      />
+                                                {/* DETAIL LEVEL 1 (KOMPAKT): Kennung far-left spanning both lines vertically; Title flush right beside it */}
+                                                {isRowCompact ? (
+                                                  <div className="flex items-stretch justify-between gap-2">
+                                                    {/* Kennung: independently bordered sub-tile spanning both lines on the left */}
+                                                    <div className="flex shrink-0 items-center justify-center self-stretch rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-900 shadow-2xs dark:border-slate-600 dark:bg-slate-800/95 dark:text-white">
                                                       <SgeIndexSpan
                                                         code={col.labelTop}
                                                         sup={rse.rseId}
                                                       />
-                                                    </span>
-                                                    {isEdit && (
-                                                      <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                          e.stopPropagation();
-                                                          onOpenModal({
-                                                            kind: 'upsert-event',
-                                                            rseId: rse.rseId,
-                                                            versionKey:
-                                                              col.primaryVersion.versionKey,
-                                                            existing: activeEv,
-                                                          });
-                                                        }}
-                                                        title="Schritt bearbeiten"
-                                                        className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-500 hover:border-blue-500 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800"
-                                                      >
-                                                        <Edit3 className="h-2.5 w-2.5" />
-                                                      </button>
-                                                    )}
-                                                  </div>
-                                                ) : isRowCompact ? (
-                                                  /* DETAIL LEVEL 1 (KOMPAKT): Short symbol (G₁^R3.1) instead of E03 + punchy short headline */
-                                                  <div className="flex items-start justify-between gap-1.5">
-                                                    <div className="min-w-0 flex-1">
+                                                    </div>
+
+                                                    {/* Title directly right beside Kennung (never wraps below Kennung) */}
+                                                    <div className="flex min-w-0 flex-1 items-center">
                                                       <h4
                                                         className="line-clamp-2 text-[11px] font-bold leading-tight text-slate-900 dark:text-white"
                                                         title={fullCardTitle}
                                                       >
-                                                        <span className="mr-1 inline-flex items-baseline rounded bg-slate-100 px-1 py-[1px] align-baseline text-[9.5px] font-extrabold text-slate-800 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700">
-                                                          <SgeIndexSpan
-                                                            code={col.labelTop}
-                                                            sup={rse.rseId}
-                                                          />
-                                                        </span>
                                                         {compactCardTitle}
                                                       </h4>
                                                     </div>
 
-                                                    <div className="flex items-center gap-0.5 shrink-0 pt-[1px]">
+                                                    <div className="flex items-center gap-0.5 shrink-0">
+                                                      {isExpanded && isIndividuallyExpanded && (
+                                                        <button
+                                                          type="button"
+                                                          onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            collapseSingleCard();
+                                                          }}
+                                                          title="Kachel wieder auf Standard-Detailstufe einklappen"
+                                                          className="inline-flex h-4 w-4 items-center justify-center rounded border border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200"
+                                                        >
+                                                          <Minimize2 className="h-2.5 w-2.5" />
+                                                        </button>
+                                                      )}
                                                       {micros.length > 0 && (
                                                         <span
                                                           title={`${micros.length} Mikro-Iterationen`}
                                                           className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1 py-[1px] font-mono text-[8.5px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
                                                         >
-                                                          <FlaskConical className="h-2.5 w-2.5 text-blue-600 dark:text-blue-400" />
+                                                          <FlaskConical className="h-2.5 w-2.5 text-slate-800 dark:text-slate-200" />
                                                           {micros.length}
                                                         </span>
                                                       )}
-                                                      {isEdit && (
+                                                      {isEdit && !isSyntheticCv && (
                                                         <>
                                                           <button
                                                             type="button"
@@ -2697,20 +3144,21 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   </div>
                                                 ) : (
                                                   <>
-                                                    {/* DETAIL LEVEL 2 (STANDARD) & 3 (DEEP DIVE): Cleaned Header (NO "überarbeitet"/"final" pills!) */}
-                                                    <div className="flex items-center justify-between gap-1">
+                                                    {/* DETAIL LEVEL 2 (STANDARD) & 3 (DEEP DIVE): Kennung top-left + per-card collapse */}
+                                                    <div className="flex items-start justify-between gap-1">
                                                       <div className="flex flex-wrap items-center gap-1 min-w-0">
-                                                        <span className="inline-flex items-baseline gap-1 text-[10.5px] font-bold text-slate-900 dark:text-slate-100">
+                                                        {/* Kennung top-left in Standard & Deep Dive */}
+                                                        <span className="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-slate-900 shadow-2xs dark:border-slate-600 dark:bg-slate-800/95 dark:text-white">
                                                           <SgeIndexSpan
                                                             code={col.labelTop}
                                                             sup={rse.rseId}
                                                           />
-                                                          <span className="max-w-[78px] truncate font-sans text-[9.5px] font-medium text-slate-500 dark:text-slate-400">
-                                                            {laneName}
-                                                          </span>
+                                                        </span>
+                                                        <span className="max-w-[82px] truncate font-sans text-[9.5px] font-medium text-slate-500 dark:text-slate-400">
+                                                          {laneName}
                                                         </span>
 
-                                                        {isEdit && (
+                                                        {isEdit && !isSyntheticCv && (
                                                           <select
                                                             value={statusCode}
                                                             onClick={(e) => e.stopPropagation()}
@@ -2743,6 +3191,20 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       </div>
 
                                                       <div className="flex items-center gap-1 shrink-0">
+                                                        {isExpanded && isIndividuallyExpanded && (
+                                                          <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                              e.stopPropagation();
+                                                              collapseSingleCard();
+                                                            }}
+                                                            title="Diese Kachel einklappen"
+                                                            aria-label="Diese Kachel einklappen"
+                                                            className="inline-flex h-4 w-4 items-center justify-center rounded border border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                                                          >
+                                                            <Minimize2 className="h-2.5 w-2.5" />
+                                                          </button>
+                                                        )}
                                                         {micros.length > 0 && (
                                                           <span
                                                             title={`${micros.length} Experimente / Mikro-Iterationen`}
@@ -2761,7 +3223,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                             {eventPhotos.length}
                                                           </span>
                                                         )}
-                                                        {isEdit && (
+                                                        {isEdit && !isSyntheticCv && (
                                                           <>
                                                             <button
                                                               type="button"
@@ -2878,7 +3340,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 {showPhotos &&
                                                   rowDetailLevel >= 1 &&
                                                   (eventPhotos.length > 0 ||
-                                                    (rowDetailLevel === 3 && isEdit)) && (
+                                                    (rowDetailLevel === 3 && isEdit && !isSyntheticCv)) && (
                                                     <div className="mt-1.5">
                                                       <EventMediaCarousel
                                                         eventId={activeEv.eventId}
@@ -2901,7 +3363,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     onClick={(e) => e.stopPropagation()}
                                                     className="mt-2 border-t border-dashed border-slate-300 pt-2 dark:border-slate-700"
                                                   >
-                                                    {/* Mini Tab Switcher: Ursachen/Befunde vs Referenzen */}
+                                                    {/* Mini Tab Switcher: Ursachen/Befunde vs Referenzen + per-card Collapse */}
                                                     <div className="flex items-center justify-between gap-1">
                                                       <button
                                                         type="button"
@@ -2911,34 +3373,46 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                             [nodeKey]: 'causes',
                                                           }))
                                                         }
-                                                        className={`text-[9px] font-extrabold uppercase tracking-wider transition-colors ${
+                                                        className={`truncate text-[9px] font-extrabold uppercase tracking-wider transition-colors ${
                                                           activeSubTab === 'causes'
                                                             ? 'text-slate-800 dark:text-white'
                                                             : 'text-slate-400 hover:text-slate-600'
                                                         }`}
                                                       >
-                                                        Verknüpfte Ursachen, Tests & Befunde ·{' '}
+                                                        Ursachen, Tests & Befunde ·{' '}
                                                         {linkedCauses.length}
                                                       </button>
-                                                      <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                          setCardActiveTab((prev) => ({
-                                                            ...prev,
-                                                            [nodeKey]:
-                                                              activeSubTab === 'refs'
-                                                                ? 'causes'
-                                                                : 'refs',
-                                                          }))
-                                                        }
-                                                        className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold transition-colors shrink-0 ${
-                                                          activeSubTab === 'refs'
-                                                            ? 'bg-slate-900 text-white dark:bg-blue-600'
-                                                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-                                                        }`}
-                                                      >
-                                                        Ref ({refCounts.total})
-                                                      </button>
+                                                      <div className="flex items-center gap-1 shrink-0">
+                                                        <button
+                                                          type="button"
+                                                          onClick={() =>
+                                                            setCardActiveTab((prev) => ({
+                                                              ...prev,
+                                                              [nodeKey]:
+                                                                activeSubTab === 'refs'
+                                                                  ? 'causes'
+                                                                  : 'refs',
+                                                            }))
+                                                          }
+                                                          className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold transition-colors shrink-0 ${
+                                                            activeSubTab === 'refs'
+                                                              ? 'bg-slate-900 text-white dark:bg-blue-600'
+                                                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                                                          }`}
+                                                        >
+                                                          Ref ({refCounts.total})
+                                                        </button>
+                                                        {isIndividuallyExpanded && (
+                                                          <button
+                                                            type="button"
+                                                            onClick={collapseSingleCard}
+                                                            title="Diese Kachel einklappen"
+                                                            className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 text-[8.5px] font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
+                                                          >
+                                                            <Minimize2 className="h-2.5 w-2.5" />
+                                                          </button>
+                                                        )}
+                                                      </div>
                                                     </div>
 
                                                     {activeSubTab === 'refs' ? (
@@ -3021,7 +3495,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                           </button>
                                                         )}
 
-                                                        {isEdit && (
+                                                        {isEdit && !isSyntheticCv && (
                                                           <button
                                                             type="button"
                                                             onClick={() =>
@@ -3042,178 +3516,182 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 )}
                                               </div>
 
-                                              {/* DETACHED REGISTER-TABS DIRECTLY DOCKED BELOW CARD BODY (Hidden in 0 - Minimal!) */}
-                                              {!isRowMinimal && (
-                                                <div
-                                                  data-interactive-node="true"
-                                                  onClick={(e) => e.stopPropagation()}
-                                                  className="relative z-0 -mt-[2px] flex items-start justify-between gap-1 px-1"
+                                              {/* SINGLE-LINE DETACHED REGISTER-TABS DIRECTLY DOCKED BELOW CARD BODY (Levels 1–3) */}
+                                              <div
+                                                data-interactive-node="true"
+                                                onClick={(e) => e.stopPropagation()}
+                                                className="relative z-0 -mt-[2px] flex flex-nowrap items-start justify-between gap-1 px-1 whitespace-nowrap"
+                                              >
+                                                {/* LEFT TAB: Component Box Icon + count (NO "RSE" text); clickable to toggle card */}
+                                                <button
+                                                  type="button"
+                                                  onClick={() => toggleCardExpanded(nodeKey)}
+                                                  title={
+                                                    colorMode === 'planning'
+                                                      ? `${rseTab.totalRse} betroffene Systemelemente – klicken zum Auf-/Einklappen`
+                                                      : `${rseTab.totalRse} betroffene Systemelemente${rseTab.addedCount ? `, +${rseTab.addedCount} neu` : ''}${rseTab.removedCount ? `, ×${rseTab.removedCount} entfallen` : ''} – klicken zum Auf-/Einklappen`
+                                                  }
+                                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[8px] font-bold leading-none text-slate-700 shadow-2xs transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                                                 >
-                                                  {/* LEFT TAB: ISEM -> ONLY total RSE (NO +/-); Model of SGE -> total RSE WITH +added & ×removed */}
-                                                  <div
-                                                    title={
-                                                      colorMode === 'planning'
-                                                        ? `${rseTab.totalRse} betroffene RSE`
-                                                        : `${rseTab.totalRse} betroffene RSE${rseTab.addedCount ? `, +${rseTab.addedCount} neu` : ''}${rseTab.removedCount ? `, ×${rseTab.removedCount} entfallen` : ''}`
-                                                    }
-                                                    className="inline-flex shrink-0 items-center gap-1 rounded-b-md border border-t-0 border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[8.5px] font-bold text-slate-700 shadow-2xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                                                  >
-                                                    <span>{rseTab.totalRse} RSE</span>
-                                                    {colorMode === 'variation' &&
-                                                      rseTab.addedCount > 0 && (
-                                                        <span className="border-l border-slate-300 pl-1 text-emerald-700 dark:border-slate-600 dark:text-emerald-400">
-                                                          +{rseTab.addedCount}
-                                                        </span>
-                                                      )}
-                                                    {colorMode === 'variation' &&
-                                                      rseTab.removedCount > 0 && (
-                                                        <span className="border-l border-slate-300 pl-1 text-red-600 dark:border-slate-600 dark:text-red-400">
-                                                          ×{rseTab.removedCount}
-                                                        </span>
-                                                      )}
-                                                  </div>
-
-                                                  {/* CENTER TABS: ISEM -> CV, EC, UD, NEW, REM | Model of SGE -> CV, AV, PV */}
-                                                  <div className="flex flex-wrap items-center justify-center gap-0.5">
-                                                    {colorMode === 'planning'
-                                                      ? (
-                                                          [
-                                                            {
-                                                              key: 'CV' as const,
-                                                              count: isemCounts.CV,
-                                                            },
-                                                            {
-                                                              key: 'EC' as const,
-                                                              count: isemCounts.EC,
-                                                            },
-                                                            {
-                                                              key: 'UD' as const,
-                                                              count: isemCounts.UD,
-                                                            },
-                                                            {
-                                                              key: 'NEW' as const,
-                                                              count: isemCounts.NEW,
-                                                            },
-                                                            {
-                                                              key: 'REM' as const,
-                                                              count: isemCounts.REM,
-                                                            },
-                                                          ]
-                                                        ).map(({ key, count }) => {
-                                                          const sw = palette[key];
-                                                          const hasVal = count > 0;
-                                                          return (
-                                                            <button
-                                                              key={key}
-                                                              type="button"
-                                                              onClick={() => {
-                                                                setExpandedCards((prev) =>
-                                                                  new Set(prev).add(nodeKey)
-                                                                );
-                                                                setCardActiveTab((prev) => ({
-                                                                  ...prev,
-                                                                  [nodeKey]: 'refs',
-                                                                }));
-                                                              }}
-                                                              title={`ISEM ${key}: ${count}`}
-                                                              style={
-                                                                hasVal
-                                                                  ? {
-                                                                      backgroundColor: sw.bg,
-                                                                      borderColor: sw.border,
-                                                                      color: sw.text,
-                                                                      borderStyle: sw.dashed
-                                                                        ? 'dashed'
-                                                                        : 'solid',
-                                                                    }
-                                                                  : undefined
-                                                              }
-                                                              className={`rounded-b-md border border-t-0 px-1 py-0.5 font-mono text-[8px] font-bold leading-none transition-opacity ${
-                                                                hasVal
-                                                                  ? 'opacity-100'
-                                                                  : 'border-slate-200 bg-white text-slate-400 opacity-65 dark:border-slate-700 dark:bg-slate-900'
-                                                              }`}
-                                                            >
-                                                              {key} {count}
-                                                            </button>
-                                                          );
-                                                        })
-                                                      : (
-                                                          [
-                                                            {
-                                                              kind: 'CV' as const,
-                                                              count: refCounts.CV,
-                                                            },
-                                                            {
-                                                              kind: 'AV' as const,
-                                                              count: refCounts.AV,
-                                                            },
-                                                            {
-                                                              kind: 'PV' as const,
-                                                              count: refCounts.PV,
-                                                            },
-                                                          ]
-                                                        ).map(({ kind, count }) => {
-                                                          const vc = VARIATION_MARKER_COLORS[kind];
-                                                          const hasVal = count > 0;
-                                                          return (
-                                                            <button
-                                                              key={kind}
-                                                              type="button"
-                                                              onClick={() => {
-                                                                setExpandedCards((prev) =>
-                                                                  new Set(prev).add(nodeKey)
-                                                                );
-                                                                setCardActiveTab((prev) => ({
-                                                                  ...prev,
-                                                                  [nodeKey]: 'refs',
-                                                                }));
-                                                              }}
-                                                              title={`${formatVariationCode(kind, lang)}: ${count} Referenz(en) – klicken für Referenztabelle`}
-                                                              style={
-                                                                hasVal
-                                                                  ? {
-                                                                      backgroundColor: vc.bg,
-                                                                      borderColor: vc.border,
-                                                                      color: vc.text,
-                                                                    }
-                                                                  : undefined
-                                                              }
-                                                              className={`rounded-b-md border border-t-0 px-1.5 py-0.5 font-mono text-[8.5px] font-bold leading-none transition-opacity ${
-                                                                hasVal
-                                                                  ? 'opacity-100'
-                                                                  : 'border-slate-200 bg-white text-slate-400 opacity-65 dark:border-slate-700 dark:bg-slate-900'
-                                                              }`}
-                                                            >
-                                                              {formatVariationCode(kind, lang)}{' '}
-                                                              {count}
-                                                            </button>
-                                                          );
-                                                        })}
-                                                  </div>
-
-                                                  {/* RIGHT FLAP: ALWAYS WHITE background for Tests, Ursachen & Befunde */}
-                                                  <button
-                                                    type="button"
-                                                    onClick={() => toggleCardExpanded(nodeKey)}
-                                                    aria-expanded={isExpanded}
-                                                    title={
-                                                      isExpanded
-                                                        ? 'Ursachen, Tests & Befunde einklappen'
-                                                        : `${flapCount} verknüpfte Tests, Ursachen & Befunde aufklappen`
-                                                    }
-                                                    className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-                                                  >
-                                                    <Layers className="h-2.5 w-2.5 text-slate-600 dark:text-slate-300" />
-                                                    <span className="tabular-nums">{flapCount}</span>
-                                                    {isExpanded ? (
-                                                      <ChevronUp className="h-2.5 w-2.5" />
-                                                    ) : (
-                                                      <ChevronDown className="h-2.5 w-2.5" />
+                                                  <Box className="h-2.5 w-2.5 shrink-0 text-slate-600 dark:text-slate-300" />
+                                                  <span className="tabular-nums">{rseTab.totalRse}</span>
+                                                  {colorMode === 'variation' &&
+                                                    rseTab.addedCount > 0 && (
+                                                      <span className="border-l border-slate-300 pl-0.5 text-emerald-700 dark:border-slate-600 dark:text-emerald-400">
+                                                        +{rseTab.addedCount}
+                                                      </span>
                                                     )}
-                                                  </button>
+                                                  {colorMode === 'variation' &&
+                                                    rseTab.removedCount > 0 && (
+                                                      <span className="border-l border-slate-300 pl-0.5 text-red-600 dark:border-slate-600 dark:text-red-400">
+                                                        ×{rseTab.removedCount}
+                                                      </span>
+                                                    )}
+                                                </button>
+
+                                                {/* CENTER TABS (ALWAYS SINGLE-LINE): ISEM -> CV, EC, UD, NEW, REM | Model of SGE -> CV, AV, PV */}
+                                                <div className="flex flex-nowrap items-center justify-center gap-[2px]">
+                                                  {colorMode === 'planning'
+                                                    ? (
+                                                        [
+                                                          {
+                                                            key: 'CV' as const,
+                                                            count: isemCounts.CV,
+                                                          },
+                                                          {
+                                                            key: 'EC' as const,
+                                                            count: isemCounts.EC,
+                                                          },
+                                                          {
+                                                            key: 'UD' as const,
+                                                            count: isemCounts.UD,
+                                                          },
+                                                          {
+                                                            key: 'NEW' as const,
+                                                            count: isemCounts.NEW,
+                                                          },
+                                                          {
+                                                            key: 'REM' as const,
+                                                            count: isemCounts.REM,
+                                                          },
+                                                        ]
+                                                      ).map(({ key, count }) => {
+                                                        const sw = palette[key];
+                                                        const hasVal = count > 0;
+                                                        return (
+                                                          <button
+                                                            key={key}
+                                                            type="button"
+                                                            onClick={() => {
+                                                              if (isExpanded && activeSubTab === 'refs') {
+                                                                collapseSingleCard();
+                                                              } else {
+                                                                setExpandedCards((prev) =>
+                                                                  new Set(prev).add(nodeKey)
+                                                                );
+                                                                setCardActiveTab((prev) => ({
+                                                                  ...prev,
+                                                                  [nodeKey]: 'refs',
+                                                                }));
+                                                              }
+                                                            }}
+                                                            title={`ISEM ${key}: ${count} – klicken für Details`}
+                                                            style={
+                                                              hasVal
+                                                                ? {
+                                                                    backgroundColor: sw.bg,
+                                                                    borderColor: sw.border,
+                                                                    color: sw.text,
+                                                                    borderStyle: sw.dashed
+                                                                      ? 'dashed'
+                                                                      : 'solid',
+                                                                  }
+                                                                : undefined
+                                                            }
+                                                            className={`rounded-b-md border border-t-0 px-1 py-0.5 font-mono text-[7.5px] font-bold leading-none whitespace-nowrap transition-opacity ${
+                                                              hasVal
+                                                                ? 'opacity-100'
+                                                                : 'border-slate-200 bg-white text-slate-400 opacity-65 dark:border-slate-700 dark:bg-slate-900'
+                                                            }`}
+                                                          >
+                                                            {key} {count}
+                                                          </button>
+                                                        );
+                                                      })
+                                                    : (
+                                                        [
+                                                          {
+                                                            kind: 'CV' as const,
+                                                            count: refCounts.CV,
+                                                          },
+                                                          {
+                                                            kind: 'AV' as const,
+                                                            count: refCounts.AV,
+                                                          },
+                                                          {
+                                                            kind: 'PV' as const,
+                                                            count: refCounts.PV,
+                                                          },
+                                                        ]
+                                                      ).map(({ kind, count }) => {
+                                                        const vc = VARIATION_MARKER_COLORS[kind];
+                                                        const hasVal = count > 0;
+                                                        return (
+                                                          <button
+                                                            key={kind}
+                                                            type="button"
+                                                            onClick={() => {
+                                                              if (isExpanded && activeSubTab === 'refs') {
+                                                                collapseSingleCard();
+                                                              } else {
+                                                                setExpandedCards((prev) =>
+                                                                  new Set(prev).add(nodeKey)
+                                                                );
+                                                                setCardActiveTab((prev) => ({
+                                                                  ...prev,
+                                                                  [nodeKey]: 'refs',
+                                                                }));
+                                                              }
+                                                            }}
+                                                            title={`${formatVariationCode(kind, lang)}: ${count} Referenz(en) – klicken für Referenztabelle`}
+                                                            style={
+                                                              hasVal
+                                                                ? {
+                                                                    backgroundColor: vc.bg,
+                                                                    borderColor: vc.border,
+                                                                    color: vc.text,
+                                                                  }
+                                                                : undefined
+                                                            }
+                                                            className={`rounded-b-md border border-t-0 px-1.5 py-0.5 font-mono text-[8px] font-bold leading-none whitespace-nowrap transition-opacity ${
+                                                              hasVal
+                                                                ? 'opacity-100'
+                                                                : 'border-slate-200 bg-white text-slate-400 opacity-65 dark:border-slate-700 dark:bg-slate-900'
+                                                            }`}
+                                                          >
+                                                            {formatVariationCode(kind, lang)}{' '}
+                                                            {count}
+                                                          </button>
+                                                        );
+                                                      })}
                                                 </div>
-                                              )}
+
+                                                {/* RIGHT FLAP: WHITE background, BLACK FlaskConical icon, NO chevron arrow */}
+                                                <button
+                                                  type="button"
+                                                  onClick={() => toggleCardExpanded(nodeKey)}
+                                                  aria-expanded={isExpanded}
+                                                  title={
+                                                    isExpanded
+                                                      ? 'Ursachen, Tests & Befunde einklappen'
+                                                      : `${flapCount} verknüpfte Tests, Ursachen & Befunde aufklappen`
+                                                  }
+                                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[8.5px] font-extrabold leading-none text-slate-950 shadow-2xs transition-colors hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                                                >
+                                                  <FlaskConical className="h-2.5 w-2.5 shrink-0 text-slate-950 dark:text-slate-100" />
+                                                  <span className="tabular-nums">{flapCount}</span>
+                                                </button>
+                                              </div>
                                             </div>
 
                                             {/* Hover Gap Handle in Edit Mode: Quick Add Causal Arrow */}

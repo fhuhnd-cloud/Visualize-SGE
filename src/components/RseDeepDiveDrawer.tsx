@@ -166,7 +166,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
       .filter((c): c is NonNullable<typeof c> => Boolean(c));
 
     return (
-      <aside className="flex h-full w-full flex-col border-l border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900 lg:w-[460px] shrink-0">
+      <aside className="flex h-full w-[92vw] max-w-[460px] flex-col border-l border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-800 dark:bg-slate-950/60">
           <div>
             <div className="flex items-center gap-2">
@@ -355,7 +355,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   return (
     <aside
       aria-label={`RSE Deep-Dive: ${rse.rseId}`}
-      className="flex h-full w-full flex-col border-l border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900 lg:w-[540px] xl:w-[600px] shrink-0"
+      className="flex h-full w-[94vw] max-w-[560px] flex-col border-l border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
     >
       {/* Header */}
       <div className="border-b border-slate-200 bg-slate-50/90 px-5 py-4 dark:border-slate-800 dark:bg-slate-950/60">

@@ -112,6 +112,18 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   const [expandedLanes, setExpandedLanes] = useState<Set<string>>(new Set());
   const [showFutureSection, setShowFutureSection] = useState(false);
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
+  const [hoveredKombiIds, setHoveredKombiIds] = useState<string[]>([]);
+
+  const selectedRseKombiIds = useMemo(() => {
+    if (!selectedRseId) return [];
+    const r = dataset.rseList.find((item) => item.rseId === selectedRseId);
+    return r?.currentKombiIds ?? [];
+  }, [dataset.rseList, selectedRseId]);
+
+  const activeKombiSet = useMemo(() => {
+    const src = hoveredKombiIds.length > 0 ? hoveredKombiIds : selectedRseKombiIds;
+    return new Set(src);
+  }, [hoveredKombiIds, selectedRseKombiIds]);
 
   const dashboardBySpur = useMemo(
     () => new Map(dataset.dashboard.map((d) => [d.spurId, d])),
@@ -278,7 +290,14 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     const isFinal = activeEvent ? isEventFinalState(activeEvent, rseAllEvents) : !isRemoved;
     const borderVisual = getCardBorderStyle(isFinal, isRemoved);
 
+    const cardKombiIds =
+      kombiIdsAtVersion.length > 0 ? kombiIdsAtVersion : rse.currentKombiIds;
+    const isKombiHighlighted =
+      activeKombiSet.size > 0 && cardKombiIds.some((k) => activeKombiSet.has(k));
+    const isKombiDimmed = activeKombiSet.size > 0 && !isKombiHighlighted;
+
     const isMinimal = detailLevel === 0;
+    const isCompact = detailLevel === 1 && !isLaneExpanded;
     const showShortDesc = !isMinimal && (detailLevel >= 2 || isLaneExpanded);
     const showDeepDiveInline = detailLevel === 3;
     const linkedCauses = activeEvent ? getCausesForEvent(activeEvent, dataset) : [];
@@ -298,6 +317,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
           }
         }}
         onMouseEnter={(e) => {
+          if (cardKombiIds.length > 0) setHoveredKombiIds(cardKombiIds);
           const c0 = linkedCauses[0];
           setTooltip({
             x: e.clientX,
@@ -315,47 +335,113 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
         onMouseMove={(e) =>
           setTooltip((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev))
         }
-        onMouseLeave={() => setTooltip(null)}
+        onMouseLeave={() => {
+          setHoveredKombiIds([]);
+          setTooltip(null);
+        }}
         style={{
-          backgroundColor: isMinimal ? '#FFFFFF' : swatch.bg,
+          backgroundColor: isMinimal ? borderVisual.bgHex : swatch.bg,
           borderColor: borderVisual.borderColor,
           borderWidth: `${borderVisual.borderWidth}px`,
           borderStyle: borderVisual.borderStyle,
         }}
         className={`group relative flex flex-col justify-between rounded-lg text-left transition-all cursor-pointer ${
-          isMinimal ? 'px-2.5 py-1.5' : 'p-2.5'
+          isMinimal ? 'px-2 py-1.5' : isCompact ? 'p-2' : 'p-2.5'
         } ${
-          isSelected
-            ? 'ring-2 ring-slate-900 ring-offset-2 shadow-md dark:ring-white dark:ring-offset-slate-950'
-            : 'hover:shadow-sm hover:brightness-[0.98]'
-        } ${!isMatch ? 'opacity-20 saturate-50 hover:opacity-75' : 'opacity-100'}`}
+          isKombiHighlighted
+            ? 'ring-2 ring-teal-500 ring-offset-1 shadow-md dark:ring-teal-400 dark:ring-offset-slate-950'
+            : isSelected
+              ? 'ring-2 ring-slate-900 ring-offset-2 shadow-md dark:ring-white dark:ring-offset-slate-950'
+              : 'hover:shadow-sm hover:brightness-[0.98]'
+        } ${!isMatch ? 'opacity-20 saturate-50 hover:opacity-75' : isKombiDimmed ? 'opacity-35 hover:opacity-85' : 'opacity-100'}`}
       >
         {isMinimal ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
-              {perspMarker && (
-                <span
-                  style={{ backgroundColor: perspMarker.dot }}
-                  className="h-2.5 w-2.5 rounded-full shrink-0"
-                />
-              )}
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-slate-900 shadow-2xs">
               <SgeIndexSpan
                 code={selectedVersion.engineeringGenId || selectedVersion.generationId}
                 sup={rse.rseId}
               />
             </span>
-            <span className="truncate text-[10.5px] font-medium text-slate-600">{rse.name}</span>
+            <span className="truncate text-[10.5px] font-medium text-slate-700">{rse.name}</span>
           </div>
+        ) : isCompact ? (
+          <>
+            {/* 1 - KOMPAKT: Kennung far-left spanning vertically across both rows; title flush right beside it */}
+            <div className="flex items-stretch gap-2 min-w-0">
+              <span className="inline-flex shrink-0 items-center justify-center self-stretch rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-1 text-[10px] font-extrabold leading-none text-slate-900 shadow-2xs">
+                <SgeIndexSpan
+                  code={selectedVersion.engineeringGenId || selectedVersion.generationId}
+                  sup={rse.rseId}
+                />
+              </span>
+              <div className="min-w-0 flex-1 flex flex-col justify-center">
+                <h4
+                  style={{ color: swatch.text }}
+                  className="line-clamp-2 text-[11.5px] font-semibold leading-tight"
+                  title={rse.name}
+                >
+                  {makeCompactHeadline(rse.name)}
+                </h4>
+              </div>
+              <div className="flex flex-col items-end justify-between gap-1 shrink-0">
+                {effectiveCode && (
+                  <span
+                    style={{ borderColor: swatch.border, color: swatch.text }}
+                    className="rounded border bg-white/85 px-1 py-0.5 font-mono text-[9px] font-bold leading-none"
+                  >
+                    {colorMode === 'variation'
+                      ? getVariationShortLabel(effectiveCode, lang)
+                      : statusCodeToColorGroup(effectiveCode)}
+                  </span>
+                )}
+                {isEdit && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenModal({ kind: 'edit-rse', rse });
+                    }}
+                    title={`RSE ${rse.rseId} bearbeiten`}
+                    className="rounded bg-white/80 p-0.5 text-slate-700 hover:bg-white"
+                  >
+                    <Edit3 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+            {showPhotos && previewImg && (
+              <div className="mt-1.5 flex justify-center rounded border border-black/10 bg-white/85 p-1">
+                <img src={previewImg} alt={rse.name} className="max-h-20 w-full object-contain" />
+              </div>
+            )}
+            {kombiIdsAtVersion.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                {kombiIdsAtVersion.map((kId) => (
+                  <span
+                    key={kId}
+                    style={{
+                      backgroundColor: palette.KOMBI.bg,
+                      borderColor: palette.KOMBI.border,
+                      color: palette.KOMBI.text,
+                    }}
+                    title={`Funktionsintegration ${kId}`}
+                    className="inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9px] font-bold"
+                  >
+                    <Link2 className="h-2.5 w-2.5" />
+                    <span>{kId}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </>
         ) : (
         <>
         <div>
-          {/* Top Row: Short Symbol (G₁^R3.1) + Perspective Code (ISEM or Model of SGE) */}
-          <div className="flex items-center justify-between gap-1.5">
+          {/* Top Row (Standard & Deep Dive): Bordered Kennung top-left + Perspective Code */}
+          <div className="flex items-start justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span
-                style={{ color: swatch.text }}
-                className="text-xs font-bold tracking-tight"
-              >
+              <span className="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-slate-900 shadow-2xs">
                 <SgeIndexSpan
                   code={selectedVersion.engineeringGenId || selectedVersion.generationId}
                   sup={rse.rseId}

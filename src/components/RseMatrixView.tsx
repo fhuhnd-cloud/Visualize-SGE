@@ -97,11 +97,21 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
 }) => {
   const isEdit = appMode === 'edit';
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
+  const [hoveredKombiIds, setHoveredKombiIds] = useState<string[]>([]);
 
   const rseById = useMemo(
     () => new Map(dataset.rseList.map((r) => [r.rseId, r])),
     [dataset.rseList]
   );
+
+  const activeKombiSet = useMemo(() => {
+    if (hoveredKombiIds.length > 0) return new Set(hoveredKombiIds);
+    if (selectedRseId) {
+      const sel = rseById.get(selectedRseId);
+      if (sel && sel.currentKombiIds.length > 0) return new Set(sel.currentKombiIds);
+    }
+    return new Set<string>();
+  }, [hoveredKombiIds, selectedRseId, rseById]);
 
   const dashboardBySpur = useMemo(
     () => new Map(dataset.dashboard.map((d) => [d.spurId, d])),
@@ -476,16 +486,33 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                       row.statusByVersionKey[selectedVersion.versionKey] ?? '',
                       row.kombiIds
                     );
+                    const isRowKombiHighlighted =
+                      activeKombiSet.size > 0 &&
+                      row.kombiIds.some((k) => activeKombiSet.has(k));
+                    const isRowKombiDimmed =
+                      activeKombiSet.size > 0 && !isRowKombiHighlighted;
 
                     return (
                       <tr
                         key={row.rseId}
                         onClick={() => onSelectRse(row.rseId)}
-                        className={`cursor-pointer transition-colors ${
-                          isSelected
-                            ? 'bg-blue-50/70 dark:bg-blue-950/35'
-                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                        } ${!rowMatches ? 'opacity-35 hover:opacity-85' : ''}`}
+                        onMouseEnter={() => {
+                          if (row.kombiIds.length > 0) setHoveredKombiIds(row.kombiIds);
+                        }}
+                        onMouseLeave={() => setHoveredKombiIds([])}
+                        className={`cursor-pointer transition-all ${
+                          isRowKombiHighlighted
+                            ? 'bg-teal-50/85 ring-1 ring-inset ring-teal-500/80 dark:bg-teal-950/45 dark:ring-teal-400/70'
+                            : isSelected
+                              ? 'bg-blue-50/70 dark:bg-blue-950/35'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        } ${
+                          !rowMatches
+                            ? 'opacity-35 hover:opacity-85'
+                            : isRowKombiDimmed
+                              ? 'opacity-35 hover:opacity-85'
+                              : ''
+                        }`}
                       >
                         <td className="sticky left-0 z-10 bg-inherit px-3 py-2 font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                           {row.rseId}
@@ -641,10 +668,17 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
         <div className="mt-3 grid grid-cols-1 gap-3.5 lg:grid-cols-2 2xl:grid-cols-3">
           {dataset.kombis.map((kombi) => {
             const refKey = kombi.mediaRef || `kombi:${kombi.kombiId}`;
+            const isKombiCardActive = activeKombiSet.has(kombi.kombiId);
             return (
               <div
                 key={kombi.kombiId}
-                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-950/40"
+                onMouseEnter={() => setHoveredKombiIds([kombi.kombiId])}
+                onMouseLeave={() => setHoveredKombiIds([])}
+                className={`flex flex-col justify-between rounded-xl border p-3.5 transition-all ${
+                  isKombiCardActive
+                    ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/80 dark:border-teal-400 dark:bg-teal-950/35'
+                    : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40'
+                }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">

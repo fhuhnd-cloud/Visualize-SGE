@@ -1,6 +1,8 @@
 import {
   CardLifecycleStatus,
   CauseFinding,
+  ColorMode,
+  CustomPalette,
   DevelopmentStep,
   KombiIntegration,
   MethodikLearning,
@@ -17,6 +19,7 @@ import {
   StatusColorGroup,
 } from '../types/sge';
 import {
+  VARIATION_MARKER_COLORS,
   derivePlanningCategoryFromStatus,
   deriveVariationTypeFromStatus,
   isPlannedStatusCode,
@@ -480,6 +483,107 @@ export function deriveEventLifecycleStatus(
     return hasLaterChange ? 'UEBERARBEITET' : 'REFERENZ';
   }
   return hasLaterChange ? 'UEBERARBEITET' : 'FINAL';
+}
+
+export interface PerspectiveShareSegment {
+  key: string;
+  label: string;
+  count: number;
+  pct: number;
+  color: string;
+  bg: string;
+  border: string;
+  text: string;
+  dashed?: boolean;
+}
+
+/**
+ * Computes percentage breakdown strictly for the active classification:
+ * - ISEM ('planning'): BASE, CV, EC, UD, NEW, REM
+ * - Model of SGE ('variation'): G₁ (BASE), CV, AV, PV, REM
+ */
+export function computePerspectiveShares(
+  statuses: (StatusCode | '')[],
+  colorMode: ColorMode,
+  palette: CustomPalette
+): { segments: PerspectiveShareSegment[]; total: number } {
+  const valid = statuses.filter((s): s is StatusCode => Boolean(s));
+  const total = valid.length;
+  const denom = Math.max(1, total);
+
+  if (colorMode === 'planning') {
+    const order: { key: Exclude<StatusColorGroup, 'KOMBI'>; label: string }[] = [
+      { key: 'BASE', label: 'BASE' },
+      { key: 'CV', label: 'CV' },
+      { key: 'EC', label: 'EC' },
+      { key: 'UD', label: 'UD' },
+      { key: 'NEW', label: 'NEW' },
+      { key: 'REM', label: 'REM' },
+    ];
+    const counts: Record<Exclude<StatusColorGroup, 'KOMBI'>, number> = {
+      BASE: 0,
+      CV: 0,
+      EC: 0,
+      UD: 0,
+      NEW: 0,
+      REM: 0,
+    };
+    for (const s of valid) {
+      const grp = statusCodeToColorGroup(s);
+      if (grp !== 'KOMBI') counts[grp]++;
+    }
+    const segments: PerspectiveShareSegment[] = order.map(({ key, label }) => {
+      const sw = palette[key];
+      const count = counts[key];
+      return {
+        key,
+        label,
+        count,
+        pct: total > 0 ? Math.round((count / denom) * 100) : 0,
+        color: sw.border,
+        bg: sw.bg,
+        border: sw.border,
+        text: sw.text,
+        dashed: sw.dashed,
+      };
+    });
+    return { segments, total };
+  }
+
+  // Model of SGE ('variation')
+  const order: { key: SgeVariationFilterGroup; label: string }[] = [
+    { key: 'BASE', label: 'G₁' },
+    { key: 'CV', label: 'CV' },
+    { key: 'AV', label: 'AV' },
+    { key: 'PV', label: 'PV' },
+    { key: 'REM', label: 'REM' },
+  ];
+  const counts: Record<SgeVariationFilterGroup, number> = {
+    BASE: 0,
+    CV: 0,
+    AV: 0,
+    PV: 0,
+    REM: 0,
+  };
+  for (const s of valid) {
+    counts[statusCodeToSgeFilterGroup(s)]++;
+  }
+  const segments: PerspectiveShareSegment[] = order.map(({ key, label }) => {
+    const vc = VARIATION_MARKER_COLORS[key];
+    const count = counts[key];
+    return {
+      key,
+      label,
+      count,
+      pct: total > 0 ? Math.round((count / denom) * 100) : 0,
+      color: vc.dot,
+      bg: vc.bg,
+      border: vc.border,
+      text: vc.text,
+      dashed: key === 'REM',
+    };
+  });
+  return { segments, total };
 }
 
 /** Computes left RSE-register-tab summary counts: total involved RSE, added (+), removed (×) */

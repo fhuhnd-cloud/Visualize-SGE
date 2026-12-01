@@ -743,70 +743,83 @@ export default function App() {
               </div>
             )}
 
-            {/* Split-Drawer Deep-Dive (RSE oder Kausalpfeil) */}
+            {/* Floating Overlay Detail Drawer (RSE oder Kausalpfeil) — never shrinks the workspace! */}
             {(selectedRseId || selectedArrowId) && (
-              <RseDeepDiveDrawer
-                rseId={selectedRseId}
-                arrowId={selectedArrowId}
-                dataset={dataset}
-                selectedVersion={selectedVersion}
-                appMode={appMode}
-                lang={lang}
-                colorMode={colorMode}
-                palette={palette}
-                mediaMap={mediaMap}
-                onClose={() => {
+              <div
+                onClick={() => {
                   setSelectedRseId(null);
                   setSelectedArrowId(null);
                 }}
-                onSelectRse={(id) => {
-                  setSelectedArrowId(null);
-                  setSelectedRseId(id);
-                }}
-                onSelectVersionIndex={setSelectedVersionIndex}
-                onQuickStatusChange={handleQuickStatusChange}
-                onAddEventReference={(eventId, ref) =>
-                  mutateDataset(
-                    (prev) => addEventReference(prev, eventId, ref),
-                    'Referenz hinzugefügt'
-                  )
-                }
-                onUpdateEventReference={(eventId, refId, patch) =>
-                  mutateDataset(
-                    (prev) => updateEventReference(prev, eventId, refId, patch),
-                    'Referenz aktualisiert'
-                  )
-                }
-                onDeleteEventReference={(eventId, refId) =>
-                  mutateDataset(
-                    (prev) => deleteEventReference(prev, eventId, refId),
-                    'Referenz entfernt'
-                  )
-                }
-                onAddMicroIteration={(input) =>
-                  mutateDataset(
-                    (prev) => addMicroIteration(prev, input),
-                    `Mikro-Iteration für ${input.rseId} hinzugefügt`
-                  )
-                }
-                onEditMicroIteration={(microId, patch) =>
-                  mutateDataset(
-                    (prev) => updateMicroIteration(prev, microId, patch),
-                    `Mikro-Iteration ${microId} aktualisiert`
-                  )
-                }
-                onDeleteMicroIteration={(microId) =>
-                  mutateDataset(
-                    (prev) => deleteMicroIteration(prev, microId),
-                    `Mikro-Iteration ${microId} gelöscht`
-                  )
-                }
-                onOpenModal={setModal}
-                onUploadMedia={handleUploadMedia}
-                onUpdateMediaCaption={handleUpdateMediaCaption}
-                onDeleteMedia={handleDeleteMedia}
-                onOpenLightbox={setLightboxItem}
-              />
+                className="fixed inset-0 z-40 flex justify-end bg-slate-950/15 backdrop-blur-[0.5px]"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="h-full max-w-[95vw] shadow-2xl"
+                >
+                  <RseDeepDiveDrawer
+                    rseId={selectedRseId}
+                    arrowId={selectedArrowId}
+                    dataset={dataset}
+                    selectedVersion={selectedVersion}
+                    appMode={appMode}
+                    lang={lang}
+                    colorMode={colorMode}
+                    palette={palette}
+                    mediaMap={mediaMap}
+                    onClose={() => {
+                      setSelectedRseId(null);
+                      setSelectedArrowId(null);
+                    }}
+                    onSelectRse={(id) => {
+                      setSelectedArrowId(null);
+                      setSelectedRseId(id);
+                    }}
+                    onSelectVersionIndex={setSelectedVersionIndex}
+                    onQuickStatusChange={handleQuickStatusChange}
+                    onAddEventReference={(eventId, ref) =>
+                      mutateDataset(
+                        (prev) => addEventReference(prev, eventId, ref),
+                        'Referenz hinzugefügt'
+                      )
+                    }
+                    onUpdateEventReference={(eventId, refId, patch) =>
+                      mutateDataset(
+                        (prev) => updateEventReference(prev, eventId, refId, patch),
+                        'Referenz aktualisiert'
+                      )
+                    }
+                    onDeleteEventReference={(eventId, refId) =>
+                      mutateDataset(
+                        (prev) => deleteEventReference(prev, eventId, refId),
+                        'Referenz entfernt'
+                      )
+                    }
+                    onAddMicroIteration={(input) =>
+                      mutateDataset(
+                        (prev) => addMicroIteration(prev, input),
+                        `Mikro-Iteration für ${input.rseId} hinzugefügt`
+                      )
+                    }
+                    onEditMicroIteration={(microId, patch) =>
+                      mutateDataset(
+                        (prev) => updateMicroIteration(prev, microId, patch),
+                        `Mikro-Iteration ${microId} aktualisiert`
+                      )
+                    }
+                    onDeleteMicroIteration={(microId) =>
+                      mutateDataset(
+                        (prev) => deleteMicroIteration(prev, microId),
+                        `Mikro-Iteration ${microId} gelöscht`
+                      )
+                    }
+                    onOpenModal={setModal}
+                    onUploadMedia={handleUploadMedia}
+                    onUpdateMediaCaption={handleUpdateMediaCaption}
+                    onDeleteMedia={handleDeleteMedia}
+                    onOpenLightbox={setLightboxItem}
+                  />
+                </div>
+              </div>
             )}
           </>
         )}
