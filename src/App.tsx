@@ -89,7 +89,8 @@ import {
   savePersistedDatasetToIndexedDb,
 } from './utils/storage';
 
-const DEFAULT_XLSX_URL = '/Duckomat_Entwicklungsdatenbank_v14.xlsx';
+const DEFAULT_XLSX_URL = '/Duckomat_Entwicklungsdatenbank_SGE_v15.xlsx';
+const FALLBACK_XLSX_URL = '/Duckomat_Entwicklungsdatenbank_v14.xlsx';
 
 export default function App() {
   const [dataset, setDataset] = useState<SgeDataset | null>(null);
@@ -299,6 +300,24 @@ export default function App() {
     else root.classList.remove('dark');
   }, [darkMode]);
 
+  const fetchWorkbookBuffer = async (
+    url: string
+  ): Promise<{ buffer: ArrayBuffer; fileName: string } | null> => {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const buffer = await res.arrayBuffer();
+      if (buffer.byteLength < 4) return null;
+      // Verify XLSX (ZIP) magic bytes "PK" so Vite SPA HTML fallbacks are never parsed as XLSX
+      const sig = new Uint8Array(buffer, 0, 2);
+      if (sig[0] !== 0x50 || sig[1] !== 0x4b) return null;
+      const fileName = url.replace(/^\//, '');
+      return { buffer, fileName };
+    } catch {
+      return null;
+    }
+  };
+
   const loadBundledDefault = useCallback(async (ignoreSaved = false) => {
     setLoading(true);
     setImportError(null);
@@ -314,7 +333,16 @@ export default function App() {
           !hasLegacyGen &&
           Boolean(persisted?.dataset?.rseList?.[0]?.systemDomain) &&
           Array.isArray(persisted?.dataset?.events?.[0]?.references);
-        if (persisted?.dataset && persisted.dataset.rseList.length > 0 && hasNewSchema) {
+        const shouldUpgradeUneditedV14 =
+          persisted?.dataset?.isBundledDefault &&
+          (persisted.changeCount ?? 0) === 0 &&
+          !persisted.dataset.sourceName.includes('v15');
+        if (
+          persisted?.dataset &&
+          persisted.dataset.rseList.length > 0 &&
+          hasNewSchema &&
+          !shouldUpgradeUneditedV14
+        ) {
           // Auto-migrate any legacy EdgeCategory strings in persisted IndexedDB arrows
           const validEdgeCats = new Set<EdgeCategory>([
             'revised',
@@ -336,14 +364,15 @@ export default function App() {
         }
       }
 
-      const res = await fetch(DEFAULT_XLSX_URL);
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status} beim Laden von ${DEFAULT_XLSX_URL}`);
+      const loaded =
+        (await fetchWorkbookBuffer(DEFAULT_XLSX_URL)) ??
+        (await fetchWorkbookBuffer(FALLBACK_XLSX_URL));
+      if (!loaded) {
+        throw new Error(`Weder ${DEFAULT_XLSX_URL} noch ${FALLBACK_XLSX_URL} gefunden`);
       }
-      const buffer = await res.arrayBuffer();
       const { dataset: parsed, report: nextReport } = parseExcelBuffer(
-        buffer,
-        'Duckomat_Entwicklungsdatenbank_v14.xlsx',
+        loaded.buffer,
+        loaded.fileName,
         true
       );
       setDataset(parsed);
@@ -498,7 +527,7 @@ export default function App() {
   const handleResetLocalChanges = useCallback(async () => {
     await clearPersistedDatasetInIndexedDb();
     await loadBundledDefault(true);
-    showToast('Original-Excel v14 wiederhergestellt');
+    showToast('Original-Excel wiederhergestellt');
   }, [loadBundledDefault, showToast]);
 
   const handleChangePalette = useCallback((next: CustomPalette) => {

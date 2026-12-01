@@ -155,7 +155,9 @@ export const Header: React.FC<HeaderProps> = ({
   const excelInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+  const exportBtnRef = useRef<HTMLButtonElement>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportMenuPos, setExportMenuPos] = useState<{ top: number; right: number } | null>(null);
   const [headerWidth, setHeaderWidth] = useState<number>(
     typeof window !== 'undefined' ? window.innerWidth : 1440
   );
@@ -174,13 +176,33 @@ export const Header: React.FC<HeaderProps> = ({
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(target) &&
+        exportBtnRef.current &&
+        !exportBtnRef.current.contains(target)
+      ) {
         setExportOpen(false);
       }
     };
     document.addEventListener('mousedown', onOutside);
     return () => document.removeEventListener('mousedown', onOutside);
   }, []);
+
+  const toggleExportMenu = () => {
+    setExportOpen((prev) => {
+      const next = !prev;
+      if (next && exportBtnRef.current) {
+        const rect = exportBtnRef.current.getBoundingClientRect();
+        setExportMenuPos({
+          top: rect.bottom + 6,
+          right: Math.max(8, window.innerWidth - rect.right),
+        });
+      }
+      return next;
+    });
+  };
 
   const isEditMode = appMode === 'edit';
   const isSwimlane = activeView === 'swimlane2d';
@@ -225,14 +247,16 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Priority-based responsive text reduction (measured via ResizeObserver on available width, NEVER wraps):
   // In collapsed single-row mode, labels collapse strictly in order:
-  //   (Extras/Right first) -> Step 1: Group 3 (Views) -> Step 2: Group 2 (Arrow Mode) -> Step 3: Group 1 (Detail Levels, LAST!)
-  const showCollapsedExtraText = headerWidth >= 2520;
-  const showPrimaryText = collapsed ? headerWidth >= 1960 : headerWidth >= 1240;
-  const showBrandText = collapsed ? headerWidth >= 1820 : headerWidth >= 1100;
-  const showGroup3ViewsText = collapsed ? headerWidth >= 1660 : headerWidth >= 1220;
-  const showGroup2ArrowsText = collapsed ? headerWidth >= 1420 : headerWidth >= 1140;
-  const showGroup1DetailText = collapsed ? headerWidth >= 1200 : headerWidth >= 1460;
-  const showPhotoText = collapsed ? headerWidth >= 1880 : headerWidth >= 1520;
+  //   (Extras/Right first) -> Step 1: Group 3 (Views) -> Step 2: Group 2 (Arrow Mode)
+  //   -> Step 3: Group 1 (Detail Levels, LAST text!) -> Step 4: Compact Zoom (remove slider + "Fit" word)
+  const showCollapsedExtraText = headerWidth >= 2620;
+  const showPrimaryText = collapsed ? headerWidth >= 2120 : headerWidth >= 1240;
+  const showPhotoText = collapsed ? headerWidth >= 1900 : headerWidth >= 1520;
+  const showBrandText = collapsed ? headerWidth >= 1840 : headerWidth >= 1100;
+  const showGroup3ViewsText = collapsed ? headerWidth >= 1780 : headerWidth >= 1220;
+  const showGroup2ArrowsText = collapsed ? headerWidth >= 1560 : headerWidth >= 1140;
+  const showGroup1DetailText = collapsed ? headerWidth >= 1460 : headerWidth >= 1460;
+  const isCompactZoom = collapsed && !showGroup1DetailText && headerWidth < 1300;
 
   const isAllArrowsActive = arrowMode === 'all' || arrowMode === 'causal' || arrowMode === 'flow';
 
@@ -291,8 +315,8 @@ export const Header: React.FC<HeaderProps> = ({
     </div>
   );
 
-  /** Full unshortened Zoom widget (-, slider, %, +, Fit) — IDENTICAL width & sizing in both expanded & collapsed menu bars! */
-  const renderZoomControl = () => (
+  /** Zoom widget: full (-, slider, %, +, Fit) or compact (-, %, +, icon-only Fit) once all menu texts are already collapsed */
+  const renderZoomControl = (compactZoom = false) => (
     <div className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1 dark:border-slate-700 dark:bg-slate-800">
       <button
         type="button"
@@ -303,16 +327,18 @@ export const Header: React.FC<HeaderProps> = ({
       >
         <ZoomOut className="h-3.5 w-3.5" />
       </button>
-      <input
-        type="range"
-        min={35}
-        max={160}
-        step={5}
-        value={Math.round(zoom * 100)}
-        onChange={(e) => onChangeZoom(Number(e.target.value) / 100)}
-        aria-label="Zoomfaktor"
-        className="h-1 w-20 shrink-0 cursor-pointer accent-blue-600"
-      />
+      {!compactZoom && (
+        <input
+          type="range"
+          min={35}
+          max={160}
+          step={5}
+          value={Math.round(zoom * 100)}
+          onChange={(e) => onChangeZoom(Number(e.target.value) / 100)}
+          aria-label="Zoomfaktor"
+          className="h-1 w-20 shrink-0 cursor-pointer accent-blue-600"
+        />
+      )}
       <span className="w-8 shrink-0 text-center font-mono text-[10px] font-bold tabular-nums text-slate-700 dark:text-slate-200">
         {Math.round(zoom * 100)}%
       </span>
@@ -329,14 +355,17 @@ export const Header: React.FC<HeaderProps> = ({
         type="button"
         onClick={onRequestFitZoom}
         title="An Bildschirmbreite anpassen (Fit-to-Screen)"
-        className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+        aria-label="An Bildschirmbreite anpassen (Fit)"
+        className={`inline-flex shrink-0 items-center gap-0.5 rounded py-0.5 text-[10px] font-semibold transition-colors ${
+          compactZoom ? 'px-1' : 'px-1.5'
+        } ${
           isFitMode
             ? 'bg-blue-600 text-white'
             : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700'
         }`}
       >
         <Scan className="h-3 w-3 shrink-0" />
-        <span>Fit</span>
+        {!compactZoom && <span>Fit</span>}
       </button>
     </div>
   );
@@ -365,14 +394,20 @@ export const Header: React.FC<HeaderProps> = ({
           : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
       }`}
     >
-      {/* ROW 1: Strictly Single-Line Top Menu Bar (NEVER wraps; when collapsed, carries ALL controls with responsive labels + full Zoom!) */}
+      {/* ROW 1: Strictly Single-Line Top Menu Bar (NEVER wraps; when collapsed, left & right live in ONE unified row so Zoom & right controls behave identically to left!) */}
       <div
-        className={`flex w-full flex-nowrap items-center justify-between gap-1.5 whitespace-nowrap px-2.5 ${
-          collapsed ? 'py-1' : 'py-1.5'
+        className={`flex w-full flex-nowrap items-center whitespace-nowrap px-2.5 ${
+          collapsed
+            ? 'gap-1 overflow-x-auto py-1'
+            : 'justify-between gap-1.5 py-1.5'
         }`}
       >
         {/* Left Zone: Brand + View Tabs + Perspective + Detail + Fotos + Arrow Mode [+ ALL Row 2 controls when collapsed] */}
-        <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto">
+        <div
+          className={`flex flex-nowrap items-center gap-1 ${
+            collapsed ? 'shrink-0' : 'min-w-0 flex-1 overflow-x-auto'
+          }`}
+        >
           <button
             type="button"
             onClick={() => onChangeView('swimlane2d')}
@@ -745,13 +780,17 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* Right Zone (ALWAYS shrink-0 so Full Zoom + Mode + Import + Collapse are NEVER clipped!) */}
-        <div className="flex shrink-0 flex-nowrap items-center gap-1">
-          {/* When collapsed: Deep Dives einklappen directly left of IDENTICAL full-width Zoom (-, slider, %, +, Fit) */}
+        {/* Right Zone (treated identically to left zone in collapsed unified row with ml-auto!) */}
+        <div
+          className={`flex shrink-0 flex-nowrap items-center gap-1 ${
+            collapsed ? 'ml-auto pl-1' : ''
+          }`}
+        >
+          {/* When collapsed: Deep Dives einklappen directly left of Zoom (compact once all texts are collapsed!) */}
           {collapsed && isSwimlane && (
             <>
               {renderCollapseDeepDivesButton(true)}
-              {renderZoomControl()}
+              {renderZoomControl(isCompactZoom)}
               <div className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
             </>
           )}
@@ -802,10 +841,11 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Export / Import Dropdown */}
-          <div ref={exportMenuRef} className="relative shrink-0">
+          <div className="relative shrink-0">
             <button
+              ref={exportBtnRef}
               type="button"
-              onClick={() => setExportOpen((p) => !p)}
+              onClick={toggleExportMenu}
               title="Export & Projektpaket"
               aria-label="Export"
               className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-300 bg-white px-1.5 text-[11px] font-medium text-slate-900 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 whitespace-nowrap"
@@ -816,7 +856,15 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
 
             {exportOpen && (
-              <div className="absolute right-0 top-9 z-50 w-76 rounded-xl border border-slate-200 bg-white p-1.5 text-left whitespace-normal shadow-xl dark:border-slate-700 dark:bg-slate-900">
+              <div
+                ref={exportMenuRef}
+                style={
+                  exportMenuPos
+                    ? { top: `${exportMenuPos.top}px`, right: `${exportMenuPos.right}px` }
+                    : undefined
+                }
+                className="fixed z-50 w-76 rounded-xl border border-slate-200 bg-white p-1.5 text-left whitespace-normal shadow-xl dark:border-slate-700 dark:bg-slate-900"
+              >
                 <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   Speichern & Exportieren
                 </div>

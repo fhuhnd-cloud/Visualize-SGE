@@ -102,9 +102,43 @@ export function formatSgeCodeUnicode(raw: string): string {
   return `${prefix}${uniSub}${suffix}`;
 }
 
-/** Strips legacy version prefixes like "v0.0 ", "v1.1 ", "v2.2 " from phase names */
+/** Normalizes SGE generation codes like "E_{2,1}", "E_2,1", "E₂,₁", "G_1", "G₁" for reliable matching */
+export function normalizeSgeCodeKey(raw: string): string {
+  const unicodeToAscii: Record<string, string> = {
+    '₀': '0',
+    '₁': '1',
+    '₂': '2',
+    '₃': '3',
+    '₄': '4',
+    '₅': '5',
+    '₆': '6',
+    '₇': '7',
+    '₈': '8',
+    '₉': '9',
+    '₋': '-',
+    '₊': '+',
+  };
+  const ascii = raw
+    .trim()
+    .split('')
+    .map((ch) => unicodeToAscii[ch] ?? ch)
+    .join('')
+    .replace(/[{}]/g, '')
+    .replace(/\s+/g, '');
+  // Normalize E2,1 -> e_2,1 and G1 -> g_1
+  const match = ascii.match(/^([GE])_?(\d+(?:,\d+)?)$/i);
+  if (match) {
+    return `${match[1].toLowerCase()}_${match[2]}`;
+  }
+  return ascii.toLowerCase();
+}
+
+/** Strips legacy version prefixes like "v0.0 ", "v1.1 ", "v2.2 " or leading SGE codes ("G_1 ", "E_2,1 ", "E_{2,1} ") from phase names */
 export function stripVersionPrefix(phaseName: string): string {
-  return phaseName.replace(/^v\d+\.\d+\s*[-–:]?\s*/i, '').trim() || phaseName.trim();
+  const stripped = phaseName
+    .replace(/^(?:v\d+\.\d+|[GE]_?\{?\d+(?:,\d+)?\}?)\s*[-–:]?\s*/i, '')
+    .trim();
+  return stripped || phaseName.trim();
 }
 
 /** Strips leading "R" from RSE identifiers for clean Kennungen (e.g. "R3.1" -> "3.1", "R3.7" -> "3.7") */

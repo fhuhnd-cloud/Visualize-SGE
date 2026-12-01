@@ -134,6 +134,7 @@ export function applyEditsToDataset(
       isPlanned: isPlannedStatusCode(statusCode),
       planningCategoryFig2: derivePlanningCategoryFromStatus(statusCode),
       variationType: deriveVariationTypeFromStatus(statusCode, 'en'),
+      shortTitle: patch.shortTitle ?? ev.shortTitle,
       stateDescription: patch.stateDescription ?? ev.stateDescription,
       rationale: patch.rationale ?? ev.rationale,
       mediaRef: patch.mediaRef ?? ev.mediaRef,

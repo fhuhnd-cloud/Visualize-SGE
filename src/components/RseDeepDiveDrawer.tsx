@@ -1042,6 +1042,12 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                         </p>
                       ) : (
                         <>
+                          {ev.shortTitle && ev.shortTitle.trim() && (
+                            <div className="text-[13px] font-bold leading-snug text-slate-950 dark:text-white">
+                              {ev.shortTitle}
+                            </div>
+                          )}
+
                           <div>
                             <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                               Zustand

@@ -646,6 +646,7 @@ export function upsertRseEvent(
     rseId: string;
     versionKey: string;
     statusCode: StatusCode;
+    shortTitle?: string;
     stateDescription?: string;
     rationale?: string;
     causeIdRaw?: string;
@@ -681,6 +682,7 @@ export function upsertRseEvent(
         isPlanned: isPlannedStatusCode(input.statusCode),
         planningCategoryFig2: derivePlanningCategoryFromStatus(input.statusCode),
         variationType: deriveVariationTypeFromStatus(input.statusCode, 'en'),
+        shortTitle: input.shortTitle !== undefined ? input.shortTitle : e.shortTitle,
         stateDescription: input.stateDescription !== undefined ? input.stateDescription : e.stateDescription,
         rationale: input.rationale !== undefined ? input.rationale : e.rationale,
         causeIdRaw: causeRaw,
@@ -720,6 +722,7 @@ export function upsertRseEvent(
     variationType: deriveVariationTypeFromStatus(input.statusCode, 'en'),
     kombiPartIdRaw: kombiRaw,
     kombiPartIds: parseIdList(kombiRaw),
+    shortTitle: input.shortTitle?.trim() || rse.name,
     stateDescription: input.stateDescription ?? `${rse.name} (${input.statusCode})`,
     rationale: input.rationale ?? '',
     causeIdRaw: causeRaw,

@@ -152,6 +152,7 @@ export interface RsePhaseEvent extends PlanActualMetric {
   variationType: string;
   kombiPartIdRaw: string;
   kombiPartIds: string[];
+  shortTitle?: string;
   stateDescription: string;
   rationale: string;
   causeIdRaw: string;
@@ -390,6 +391,7 @@ export interface MediaAttachment {
 
 export interface EventEditPatch {
   statusCode?: StatusCode;
+  shortTitle?: string;
   stateDescription?: string;
   rationale?: string;
   mediaRef?: string;

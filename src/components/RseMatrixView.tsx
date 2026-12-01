@@ -501,13 +501,14 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                 <React.Fragment key={spurId}>
                   <tr className="bg-slate-100/85 dark:bg-slate-800/70">
                     <td
+                      data-sge-tile="true"
                       colSpan={3 + dataset.versions.length}
                       className="px-3 py-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100"
                     >
-                      <span className="mr-2 rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-white dark:bg-slate-700">
+                      <span className="mr-2 rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] text-white dark:bg-slate-700">
                         {code}
                       </span>
-                      <span>{laneLabel}</span>
+                      <span className="text-[11px]">{laneLabel}</span>
                       <span className="ml-2 font-mono text-[10px] font-normal text-slate-500 dark:text-slate-400">
                         ({rows.length} RSE)
                       </span>
@@ -532,11 +533,17 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                             : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                         } ${!rowMatches ? 'opacity-35 hover:opacity-85' : ''}`}
                       >
-                        <td className="sticky left-0 z-10 bg-inherit px-3 py-2 font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                          {row.rseId}
+                        <td
+                          data-sge-tile="true"
+                          className="sticky left-0 z-10 bg-inherit px-3 py-2 font-mono text-[11px] font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap"
+                        >
+                          <span className="text-[11px]">{row.rseId}</span>
                         </td>
-                        <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-200">
-                          <div className="line-clamp-1" title={row.name}>
+                        <td
+                          data-sge-tile="true"
+                          className="px-3 py-2 font-medium text-slate-800 dark:text-slate-200"
+                        >
+                          <div className="line-clamp-1 text-[11px]" title={row.name}>
                             {row.name}
                           </div>
                           {detailLevel >= 2 && master?.functionSummary && (

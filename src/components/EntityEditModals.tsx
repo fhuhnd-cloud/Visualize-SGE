@@ -73,6 +73,7 @@ interface EntityEditModalsProps {
     rseId: string;
     versionKey: string;
     statusCode: StatusCode;
+    shortTitle?: string;
     stateDescription?: string;
     rationale?: string;
     causeIdRaw?: string;
@@ -271,7 +272,7 @@ const AddRseForm: React.FC<
   const [name, setName] = useState('');
   const [origin, setOrigin] = useState('Neu / Extern');
   const [firstVersionKey, setFirstVersionKey] = useState(
-    modal.defaultVersionKey || dataset.versions[dataset.versions.length - 1]?.versionKey || 'v2.2'
+    modal.defaultVersionKey || dataset.versions[dataset.versions.length - 1]?.versionKey || 'E_2,6'
   );
   const [initialStatus, setInitialStatus] = useState<StatusCode>('NEW');
   const [functionSummary, setFunctionSummary] = useState('');
@@ -535,6 +536,7 @@ const UpsertEventForm: React.FC<
   const existing = modal.existing;
   const [versionKey, setVersionKey] = useState(modal.versionKey);
   const [statusCode, setStatusCode] = useState<StatusCode>(existing?.statusCode ?? 'EC-AV');
+  const [shortTitle, setShortTitle] = useState(existing?.shortTitle ?? '');
   const [stateDescription, setStateDescription] = useState(existing?.stateDescription ?? '');
   const [rationale, setRationale] = useState(existing?.rationale ?? '');
   const [causeIdRaw, setCauseIdRaw] = useState(existing?.causeIdRaw ?? '');
@@ -553,6 +555,7 @@ const UpsertEventForm: React.FC<
           rseId: modal.rseId,
           versionKey,
           statusCode,
+          shortTitle,
           stateDescription,
           rationale,
           causeIdRaw,
@@ -572,7 +575,7 @@ const UpsertEventForm: React.FC<
             ? `Versions-Event ${existing.eventId} bearbeiten`
             : `Neues Versions-Event für ${modal.rseId}`
         }
-        subtitle={`RSE ${modal.rseId} · ISEM-Farbcode, Begründung & Soll-/Ist-Kennwerte`}
+        subtitle={`RSE ${modal.rseId} · ISEM-Farbcode, Kurztitel, Begründung & Soll-/Ist-Kennwerte`}
         onClose={onClose}
       />
       <div className="space-y-3 overflow-y-auto p-5 text-xs">
@@ -597,6 +600,19 @@ const UpsertEventForm: React.FC<
             ISEM-Farbcode (Status_Code)
           </label>
           <IsemStatusPicker value={statusCode} palette={palette} onChange={setStatusCode} />
+        </div>
+
+        <div>
+          <label className="font-semibold text-slate-600 dark:text-slate-300">
+            Kurz_Titel (Kachel-Überschrift)
+          </label>
+          <input
+            type="text"
+            value={shortTitle}
+            onChange={(e) => setShortTitle(e.target.value)}
+            placeholder="Kurze Kachel-Überschrift (z. B. 3-Gurt-Umbau)"
+            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800"
+          />
         </div>
 
         <div>
@@ -754,7 +770,7 @@ const UpsertArrowForm: React.FC<
       (exFromStep?.versionNr ? verByNr.get(exFromStep.versionNr) : undefined) ||
       modal.defaultFromVer ||
       dataset.versions[0]?.versionKey ||
-      'v0.0'
+      'G_1'
   );
   const [toRseId, setToRseId] = useState(
     ex?.toRseId || exToStep?.rseIds[0] || dataset.rseList[0]?.rseId || ''
@@ -763,7 +779,7 @@ const UpsertArrowForm: React.FC<
     ex?.toVersionKey ||
       (exToStep?.versionNr ? verByNr.get(exToStep.versionNr) : undefined) ||
       dataset.versions[Math.min(1, dataset.versions.length - 1)]?.versionKey ||
-      'v1.0'
+      'E_2,1'
   );
   const [arrowType, setArrowType] = useState(
     ex?.arrowType && ARROW_TYPES.includes(ex.arrowType)

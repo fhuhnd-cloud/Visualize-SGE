@@ -397,7 +397,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                   style={{ color: swatch.text }}
                   className="line-clamp-2 text-[11.5px] font-semibold leading-tight"
                 >
-                  {makeCompactHeadline(rse.name)}
+                  {activeEvent?.shortTitle?.trim() || makeCompactHeadline(rse.name)}
                 </h4>
                 <div className="flex flex-col items-end justify-between gap-1 shrink-0">
                   {effectiveCode && (
@@ -521,19 +521,20 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
           </div>
 
           <div className="px-2.5 pb-1">
-          {/* RSE Name (concise headline in Levels 1 & 2, full in Level 3) */}
+          {/* Short Title (bold headline from Kurz_Titel, fallback to RSE name) */}
           <h4
             style={{ color: swatch.text }}
-            className="mt-1.5 text-[12px] font-semibold leading-snug line-clamp-2"
+            className="mt-1.5 text-[12px] font-bold leading-snug line-clamp-2"
           >
-            {detailLevel <= 2 ? makeCompactHeadline(rse.name) : rse.name}
+            {activeEvent?.shortTitle?.trim() ||
+              (detailLevel <= 2 ? makeCompactHeadline(rse.name) : rse.name)}
           </h4>
 
-          {/* Stufe 2 & 3: Short state description (NO Begründung in Level 2!) */}
+          {/* Stufe 2 & 3: Concise state description directly below shortTitle (NO Begründung in Level 2!) */}
           {showShortDesc && activeDescription && (
             <p
               style={{ color: swatch.text }}
-              className="mt-1.5 border-t border-black/10 pt-1.5 text-[11px] leading-relaxed opacity-90 line-clamp-2"
+              className="mt-1 border-t border-black/10 pt-1 text-[11px] leading-snug opacity-90 line-clamp-2"
             >
               {activeDescription}
             </p>
@@ -845,6 +846,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-950/50">
                 <button
                   type="button"
+                  data-sge-tile="true"
                   onClick={() => toggleLaneDeepDive(spurId)}
                   aria-expanded={isExpanded}
                   className="flex flex-1 items-center gap-2.5 min-w-0 text-left"
@@ -857,7 +859,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                   <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white dark:bg-slate-700 shrink-0">
                     {code || spurId}
                   </span>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  <h3 className="text-[11.5px] font-bold text-slate-900 dark:text-slate-100 truncate">
                     {laneTitle}
                   </h3>
                   {detailLevel >= 2 && dash?.role && (

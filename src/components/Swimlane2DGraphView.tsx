@@ -71,12 +71,14 @@ import {
   getLaneDisplayName,
   getPerspectiveMarker,
   makeCompactHeadline,
+  normalizeSgeCodeKey,
   resolveLaneSystemDomain,
   statusCodeToColorGroup,
   statusCodeToSgeFilterGroup,
   stripRsePrefix,
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
+import { CompactBarLegend } from './CompactBarLegend';
 import { ModalState } from './EntityEditModals';
 import { EventMediaCarousel } from './EventMediaCarousel';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
@@ -583,24 +585,59 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       return collapsedLanes.has(rse.spur) || collapsedDomains.has(dom);
     };
 
-    // 1. Explicit arrows from Verbindungen_Pfeile
+    // Helper: resolve any version key / engineeringGenId / phaseName string (e.g. "G_1", "E_2,1", "E_{2,1}") to canonical versionKey + colId
+    const resolveVersionKeyToCol = (rawKey?: string): { verKey: string; colId: string } | null => {
+      if (!rawKey) return null;
+      const directCol = colIdByVersionKey.get(rawKey);
+      if (directCol) return { verKey: rawKey, colId: directCol };
+      const targetNorm = normalizeSgeCodeKey(rawKey);
+      const prefixMatch = rawKey.trim().match(/^([GE]_?\{?\d+(?:,\d+)?\}?)(?:\s|[-–:]|$)/i);
+      const prefixNorm = prefixMatch ? normalizeSgeCodeKey(prefixMatch[1]) : '';
+      for (const v of dataset.versions) {
+        const vkNorm = normalizeSgeCodeKey(v.versionKey);
+        const engNorm = normalizeSgeCodeKey(v.engineeringGenId);
+        if (
+          v.versionKey === rawKey ||
+          v.engineeringGenId === rawKey ||
+          v.phaseName === rawKey ||
+          vkNorm === targetNorm ||
+          engNorm === targetNorm ||
+          (prefixNorm && (vkNorm === prefixNorm || engNorm === prefixNorm))
+        ) {
+          const cid = colIdByVersionKey.get(v.versionKey);
+          if (cid) return { verKey: v.versionKey, colId: cid };
+        }
+      }
+      return null;
+    };
+
+    // 1. Explicit arrows from Verbindungen_Pfeile (direct Von_RSE_ID/Von_Version -> Nach_RSE_ID/Nach_Version first, fallback to steps)
     for (const arrow of dataset.arrows) {
       if (!enabledArrowTypes.includes(arrow.category)) continue;
-      const sFrom = stepMap.get(arrow.from);
-      const sTo = stepMap.get(arrow.to);
+      const sFrom = arrow.from ? stepMap.get(arrow.from) : undefined;
+      const sTo = arrow.to ? stepMap.get(arrow.to) : undefined;
 
-      const fromRseId = arrow.fromRseId || sFrom?.rseIds[0] || '';
-      const toRseId = arrow.toRseId || sTo?.rseIds[0] || '';
-      const fromVerKey =
-        arrow.fromVersionKey || (sFrom?.versionNr ? versionKeyByNr.get(sFrom.versionNr) : '') || '';
-      const toVerKey =
-        arrow.toVersionKey || (sTo?.versionNr ? versionKeyByNr.get(sTo.versionNr) : '') || '';
+      const fromRseId = arrow.fromRseId?.trim() || sFrom?.rseIds[0] || '';
+      const toRseId = arrow.toRseId?.trim() || sTo?.rseIds[0] || '';
+      const rawFromVer =
+        arrow.fromVersionKey?.trim() ||
+        (sFrom?.versionNr ? versionKeyByNr.get(sFrom.versionNr) : '') ||
+        '';
+      const rawToVer =
+        arrow.toVersionKey?.trim() ||
+        (sTo?.versionNr ? versionKeyByNr.get(sTo.versionNr) : '') ||
+        '';
 
-      if (!fromRseId || !toRseId || !fromVerKey || !toVerKey) continue;
+      if (!fromRseId || !toRseId || !rawFromVer || !rawToVer) continue;
 
-      const fromCol = colIdByVersionKey.get(fromVerKey);
-      const toCol = colIdByVersionKey.get(toVerKey);
-      if (!fromCol || !toCol) continue;
+      const resolvedFrom = resolveVersionKeyToCol(rawFromVer);
+      const resolvedTo = resolveVersionKeyToCol(rawToVer);
+      if (!resolvedFrom || !resolvedTo) continue;
+
+      const fromVerKey = resolvedFrom.verKey;
+      const toVerKey = resolvedTo.verKey;
+      const fromCol = resolvedFrom.colId;
+      const toCol = resolvedTo.colId;
 
       if (isRseCollapsed(fromRseId) || isRseCollapsed(toRseId)) continue;
 
@@ -1891,23 +1928,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                           />
                         ))}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 font-mono text-[8px] tabular-nums">
-                        {nonZeroSegs.map((seg) => (
-                          <span
-                            key={seg.key}
-                            style={{ color: seg.text }}
-                            className="inline-flex items-center gap-0.5 whitespace-nowrap font-semibold"
-                          >
-                            <span
-                              style={{
-                                backgroundColor: seg.bg,
-                              }}
-                              className="h-2 w-2 rounded-[2px]"
-                            />
-                            {seg.label} {seg.pct}%
-                          </span>
-                        ))}
-                      </div>
+                      <CompactBarLegend segments={nonZeroSegs} />
                     </div>
                   )}
                 </div>
@@ -2214,6 +2235,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                               }`}
                             >
                               <div
+                                data-sge-tile="true"
                                 className={`flex flex-col justify-center gap-0.5 border-r border-slate-200 px-2 dark:border-slate-700 ${
                                   showLaneSummary
                                     ? 'py-1.5'
@@ -2235,10 +2257,14 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                     ) : (
                                       <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                                     )}
-                                    <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-slate-700 shrink-0">
+                                    <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white dark:bg-slate-700 shrink-0">
                                       {code}
                                     </span>
-                                    <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                                    <span
+                                      className={`truncate font-bold text-slate-900 dark:text-white ${
+                                        isLaneTight ? 'text-[11px]' : 'text-[11.5px]'
+                                      }`}
+                                    >
                                       {laneName}
                                     </span>
                                   </button>
@@ -2456,23 +2482,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 />
                                               ))}
                                             </div>
-                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 font-mono text-[8px] tabular-nums">
-                                              {nonZero.map((seg) => (
-                                                <span
-                                                  key={seg.key}
-                                                  style={{ color: seg.text }}
-                                                  className="inline-flex items-center gap-0.5 font-semibold whitespace-nowrap"
-                                                >
-                                                  <span
-                                                    style={{
-                                                      backgroundColor: seg.bg,
-                                                    }}
-                                                    className="h-2 w-2 rounded-[2px]"
-                                                  />
-                                                  {seg.label} {seg.pct}%
-                                                </span>
-                                              ))}
-                                            </div>
+                                            <CompactBarLegend segments={nonZero} />
                                           </div>
                                         )}
                                       </div>
@@ -2626,8 +2636,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/25'
                                       }`}
                                     >
-                                      {/* RSE Row Label (no row-wide KOMBI highlight — KOMBI highlights ONLY directly participating tiles) */}
+                                      {/* RSE Row Label (no row-wide KOMBI highlight — KOMBI highlights ONLY directly participating tiles; shares tile font size & scaling!) */}
                                       <div
+                                        data-sge-tile="true"
                                         className={`flex items-center justify-between gap-1 border-r border-slate-200 dark:border-slate-800 ${
                                           isRowMinimal
                                             ? 'px-2 py-0.5'
@@ -2657,7 +2668,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           ) : (
                                             <>
                                               <div className="flex items-center gap-1.5">
-                                                <span className="font-mono text-[11px] font-bold text-slate-900 dark:text-white">
+                                                <span
+                                                  className={`font-mono font-bold text-slate-900 dark:text-white ${
+                                                    isRowCompact ? 'text-[11px]' : 'text-[11.5px]'
+                                                  }`}
+                                                >
                                                   {rse.rseId}
                                                 </span>
                                                 {rse.currentKombiIds.map((kId) => (
@@ -2676,7 +2691,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 ))}
                                               </div>
                                               <div
-                                                className="mt-0.5 line-clamp-2 text-[11px] font-medium leading-tight text-slate-700 dark:text-slate-300"
+                                                className={`mt-0.5 line-clamp-2 font-medium leading-tight text-slate-700 dark:text-slate-300 ${
+                                                  isRowCompact ? 'text-[11px]' : 'text-[11.5px]'
+                                                }`}
                                                 title={rse.name}
                                               >
                                                 {rse.name}
@@ -2927,14 +2944,20 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           (expandedCards.has(nodeKey) || rowDetailLevel === 3);
                                         const activeSubTab = cardActiveTab[nodeKey] ?? 'causes';
 
+                                        const explicitShortTitle = activeEv.shortTitle?.trim() || '';
                                         const fullCardTitle =
+                                          explicitShortTitle ||
                                           primaryStep?.title ||
                                           activeEv.stateDescription ||
                                           rse.name;
-                                        const compactCardTitle = makeCompactHeadline(
-                                          fullCardTitle,
-                                          rse.name
-                                        );
+                                        const compactCardTitle =
+                                          explicitShortTitle ||
+                                          makeCompactHeadline(
+                                            primaryStep?.title ||
+                                              activeEv.stateDescription ||
+                                              rse.name,
+                                            rse.name
+                                          );
                                         const sublineLeft =
                                           primaryStep?.stepType ||
                                           (incomingArrow
@@ -3487,7 +3510,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       </div>
                                                     </div>
 
-                                                    {/* FULL-WIDTH TITLE AREA (padded cleanly below top-left mini-tile; no native title attribute) */}
+                                                    {/* FULL-WIDTH TITLE + DIRECT DESCRIPTION AREA (shortTitle bold headline, stateDescription directly below) */}
                                                     <div className="mt-1.5 w-full px-2.5">
                                                       <h4 className="w-full line-clamp-2 text-[11.5px] font-bold leading-snug text-slate-900 dark:text-white">
                                                         {rowDetailLevel === 2
@@ -3495,7 +3518,30 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                           : fullCardTitle}
                                                       </h4>
 
-                                                      {/* LEVEL 3 (DEEP DIVE): Dedicated written-out lines directly below bold headline (ONLY if present / > 0) */}
+                                                      {(() => {
+                                                        const shownHeadline =
+                                                          rowDetailLevel === 2
+                                                            ? compactCardTitle
+                                                            : fullCardTitle;
+                                                        const descText =
+                                                          activeEv.stateDescription &&
+                                                          activeEv.stateDescription.trim() !==
+                                                            shownHeadline.trim()
+                                                            ? activeEv.stateDescription
+                                                            : rse.functionSummary &&
+                                                                rse.functionSummary.trim() !==
+                                                                  shownHeadline.trim()
+                                                              ? rse.functionSummary
+                                                              : '';
+                                                        if (!descText) return null;
+                                                        return (
+                                                          <p className="mt-1 w-full line-clamp-2 text-[10.5px] leading-snug text-slate-600 dark:text-slate-300">
+                                                            {descText}
+                                                          </p>
+                                                        );
+                                                      })()}
+
+                                                      {/* LEVEL 3 (DEEP DIVE): Dedicated written-out lines directly below description (ONLY if present / > 0) */}
                                                       {rowDetailLevel === 3 &&
                                                         (uniqueMicroBoxLabels.length > 0 ||
                                                           linkedLearnings.length > 0 ||
@@ -3597,7 +3643,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                           </div>
                                                         )}
 
-                                                      <div className="mt-0.5 w-full truncate text-[10px] text-slate-500 dark:text-slate-400">
+                                                      <div className="mt-1 w-full truncate pb-1.5 text-[10px] text-slate-500 dark:text-slate-400">
                                                         {sublineLeft} ·{' '}
                                                         <span className="font-mono font-semibold text-slate-600 dark:text-slate-300">
                                                           {seqLabel}
@@ -3605,45 +3651,32 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       </div>
                                                     </div>
 
-                                                    {/* FULL-WIDTH DESCRIPTION AREA */}
-                                                    <div className="mt-1.5 w-full space-y-1 border-t border-slate-100 px-2.5 pb-2 pt-1.5 dark:border-slate-800">
-                                                      {(() => {
-                                                        const descText =
-                                                          activeEv.stateDescription &&
-                                                          activeEv.stateDescription !==
-                                                            (rowDetailLevel === 2
-                                                              ? compactCardTitle
-                                                              : fullCardTitle)
-                                                            ? activeEv.stateDescription
-                                                            : rse.functionSummary;
-                                                        if (!descText) return null;
-                                                        return (
-                                                          <p className="w-full line-clamp-2 text-[10.5px] leading-snug text-slate-600 dark:text-slate-300">
-                                                            {descText}
+                                                    {/* OPTIONAL DEEP DIVE RATIONALE / METRICS AREA */}
+                                                    {((rowDetailLevel === 3 && activeEv.rationale) ||
+                                                      activeEv.plannedValue ||
+                                                      activeEv.actualValue) && (
+                                                      <div className="w-full space-y-1 border-t border-slate-100 px-2.5 pb-2 pt-1.5 dark:border-slate-800">
+                                                        {rowDetailLevel === 3 && activeEv.rationale && (
+                                                          <p className="w-full line-clamp-2 text-[10px] italic text-slate-500 dark:text-slate-400">
+                                                            Begründung: {activeEv.rationale}
                                                           </p>
-                                                        );
-                                                      })()}
+                                                        )}
 
-                                                      {rowDetailLevel === 3 && activeEv.rationale && (
-                                                        <p className="w-full line-clamp-2 text-[10px] italic text-slate-500 dark:text-slate-400">
-                                                          Begründung: {activeEv.rationale}
-                                                        </p>
-                                                      )}
-
-                                                      {(activeEv.plannedValue ||
-                                                        activeEv.actualValue) && (
-                                                        <div className="flex w-full items-center justify-between gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-[9.5px] text-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
-                                                          <span className="truncate font-sans font-medium text-slate-500">
-                                                            {activeEv.metricLabel || 'Kennwert'}
-                                                          </span>
-                                                          <span className="shrink-0 font-bold">
-                                                            Soll {activeEv.plannedValue || '—'} →
-                                                            Ist {activeEv.actualValue || '—'}{' '}
-                                                            {activeEv.metricUnit || ''}
-                                                          </span>
-                                                        </div>
-                                                      )}
-                                                    </div>
+                                                        {(activeEv.plannedValue ||
+                                                          activeEv.actualValue) && (
+                                                          <div className="flex w-full items-center justify-between gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-[9.5px] text-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+                                                            <span className="truncate font-sans font-medium text-slate-500">
+                                                              {activeEv.metricLabel || 'Kennwert'}
+                                                            </span>
+                                                            <span className="shrink-0 font-bold">
+                                                              Soll {activeEv.plannedValue || '—'} →
+                                                              Ist {activeEv.actualValue || '—'}{' '}
+                                                              {activeEv.metricUnit || ''}
+                                                            </span>
+                                                          </div>
+                                                        )}
+                                                      </div>
+                                                    )}
                                                   </>
                                                 )}
 
