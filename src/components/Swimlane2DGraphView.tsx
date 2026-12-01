@@ -1858,22 +1858,39 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                   {showVariationBars && detailLevel !== 0 && colShare.total > 0 && (
                     <div className="mt-1">
                       <div
-                        className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+                        className="flex h-2 w-full overflow-hidden rounded-full border border-slate-300/80 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
                         title={shareTitle}
                       >
-                        {nonZeroSegs.map((seg) => (
+                        {nonZeroSegs.map((seg, idx) => (
                           <div
                             key={seg.key}
                             style={{
                               width: `${(seg.count / Math.max(1, colShare.total)) * 100}%`,
-                              backgroundColor: seg.color,
+                              backgroundColor: seg.bg,
+                              borderRight:
+                                idx < nonZeroSegs.length - 1
+                                  ? `1px solid ${seg.border}`
+                                  : undefined,
+                              boxShadow: `inset 0 -1.5px 0 ${seg.border}`,
                             }}
                           />
                         ))}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 font-mono text-[8px] tabular-nums text-slate-500 dark:text-slate-400">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 font-mono text-[8px] tabular-nums">
                         {nonZeroSegs.map((seg) => (
-                          <span key={seg.key} style={{ color: seg.color }} className="whitespace-nowrap font-semibold">
+                          <span
+                            key={seg.key}
+                            style={{ color: seg.text }}
+                            className="inline-flex items-center gap-0.5 whitespace-nowrap font-semibold"
+                          >
+                            <span
+                              style={{
+                                backgroundColor: seg.bg,
+                                borderColor: seg.border,
+                                borderStyle: seg.dashed ? 'dashed' : 'solid',
+                              }}
+                              className="h-1.5 w-1.5 rounded-[2px] border"
+                            />
                             {seg.label} {seg.pct}%
                           </span>
                         ))}
@@ -2378,26 +2395,39 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         {laneShare.total > 0 && (
                                           <div className="mt-1">
                                             <div
-                                              className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+                                              className="flex h-2 w-full overflow-hidden rounded-full border border-slate-300/80 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
                                               title={shareTitle}
                                             >
-                                              {nonZero.map((seg) => (
+                                              {nonZero.map((seg, idx) => (
                                                 <div
                                                   key={seg.key}
                                                   style={{
                                                     width: `${(seg.count / Math.max(1, laneShare.total)) * 100}%`,
-                                                    backgroundColor: seg.color,
+                                                    backgroundColor: seg.bg,
+                                                    borderRight:
+                                                      idx < nonZero.length - 1
+                                                        ? `1px solid ${seg.border}`
+                                                        : undefined,
+                                                    boxShadow: `inset 0 -1.5px 0 ${seg.border}`,
                                                   }}
                                                 />
                                               ))}
                                             </div>
-                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 font-mono text-[8px] tabular-nums text-slate-500 dark:text-slate-400">
+                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 font-mono text-[8px] tabular-nums">
                                               {nonZero.map((seg) => (
                                                 <span
                                                   key={seg.key}
-                                                  style={{ color: seg.color }}
-                                                  className="font-semibold whitespace-nowrap"
+                                                  style={{ color: seg.text }}
+                                                  className="inline-flex items-center gap-0.5 font-semibold whitespace-nowrap"
                                                 >
+                                                  <span
+                                                    style={{
+                                                      backgroundColor: seg.bg,
+                                                      borderColor: seg.border,
+                                                      borderStyle: seg.dashed ? 'dashed' : 'solid',
+                                                    }}
+                                                    className="h-1.5 w-1.5 rounded-[2px] border"
+                                                  />
                                                   {seg.label} {seg.pct}%
                                                 </span>
                                               ))}
