@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { BarChart3, Edit3, Flag, Link2, Plus, RefreshCw } from 'lucide-react';
+import { BarChart3, Edit3, Link2, Plus, RefreshCw } from 'lucide-react';
 import {
   AppMode,
   ColorMode,
@@ -45,6 +45,7 @@ interface RseMatrixViewProps {
   detailLevel: DetailLevel;
   lang: NomenclatureLang;
   labelMode?: LabelDisplayMode;
+  tileNumberByNodeKey?: Map<string, number>;
   selectedVersionIndex: number;
   selectedVersion: PhaseVersionConfig;
   activeColorFilters: StatusColorGroup[];
@@ -84,6 +85,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   detailLevel,
   lang,
   labelMode = 'kennung',
+  tileNumberByNodeKey,
   selectedVersionIndex,
   selectedVersion,
   activeColorFilters,
@@ -460,12 +462,6 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                     <div className="truncate text-[10px] font-medium text-slate-500 dark:text-slate-400">
                       {stripVersionPrefix(ver.phaseName)}
                     </div>
-                    {ver.isMilestone && (
-                      <div className="mt-1 inline-flex items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950/70 dark:text-amber-200">
-                        <Flag className="h-2.5 w-2.5" />
-                        <span>{ver.milestoneLabel || ver.milestoneBadge.split(':')[0]}</span>
-                      </div>
-                    )}
                   </th>
                 );
               })}
@@ -571,7 +567,9 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                           const isCellKombiDimmed =
                             activeKombiSet.size > 0 && !isCellKombiHighlighted;
                           const isCellHighlighted = cellMatchesFilter(codeVal, cellKombis);
-                          const stepLaufnr = ev?.stepIds[0] || ev?.eventId;
+                          const tileSeqNum = tileNumberByNodeKey?.get(
+                            `${row.rseId}::${ver.versionKey}`
+                          );
 
                           return (
                             <td
@@ -599,7 +597,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                   badge: codeVal,
                                   badgeSwatch: sw,
                                   title: `${row.rseId} · ${row.name}`,
-                                  subtitle: `${formatSgeCodeUnicode(ver.engineeringGenId)} · ${stripVersionPrefix(ver.phaseName)}${stepLaufnr ? ` (${stepLaufnr})` : ''}`,
+                                  subtitle: `${formatSgeCodeUnicode(ver.engineeringGenId)} · ${stripVersionPrefix(ver.phaseName)}${tileSeqNum !== undefined ? ` (#${tileSeqNum})` : ''}`,
                                   description: ev?.stateDescription || master?.functionSummary,
                                   rationale: ev?.rationale || undefined,
                                 });
@@ -637,8 +635,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                         : 'opacity-100'
                                   }`}
                                 >
-                                  {labelMode === 'laufnummer' && stepLaufnr
-                                    ? stepLaufnr
+                                  {labelMode === 'laufnummer' && tileSeqNum !== undefined
+                                    ? tileSeqNum
                                     : colorMode === 'variation'
                                       ? getVariationShortLabel(codeVal, lang)
                                       : formatStatusCodeDisplay(codeVal, lang)}

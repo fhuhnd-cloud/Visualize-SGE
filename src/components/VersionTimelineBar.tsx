@@ -3,9 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Edit3,
-  Flag,
   Info,
-  Layers,
   Palette,
   RotateCcw,
   Search,
@@ -252,7 +250,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
           )}
         </div>
 
-        {/* Version Stepper Pills + Clickable Milestone Badges (M1, M2, M3) */}
+        {/* Version Stepper Pills */}
         <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
           {versions.map((ver, idx) => {
             const isSelected = idx === selectedVersionIndex;
@@ -277,49 +275,20 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                     {stripVersionPrefix(ver.phaseName)}
                   </span>
                 </button>
-
-                {ver.milestoneBadge && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectVersionIndex(idx);
-                      setInfoVersionKey((prev) =>
-                        prev === ver.versionKey ? null : ver.versionKey
-                      );
-                    }}
-                    title={`Meilenstein-Details zu ${formatSgeCodeUnicode(ver.engineeringGenId)} anzeigen`}
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors whitespace-nowrap ${
-                      ver.isMilestone
-                        ? infoVersionKey === ver.versionKey
-                          ? 'border-amber-600 bg-amber-500 text-white'
-                          : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/70 dark:text-amber-200'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    {ver.isMilestone && <Flag className="h-2.5 w-2.5 shrink-0" />}
-                    <span>{ver.milestoneBadge}</span>
-                  </button>
-                )}
               </div>
             );
           })}
         </div>
 
-        {/* Expandable Milestone / Version System State Info Card */}
+        {/* Expandable Version System State Info Card */}
         {inspectedVersion && (
-          <div className="mt-2 flex items-start justify-between gap-4 rounded-lg border border-amber-200/90 bg-amber-50/70 px-3.5 py-2 text-xs dark:border-amber-800/70 dark:bg-amber-950/35">
+          <div className="mt-2 flex items-start justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-900">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-slate-900 dark:text-white">
                   <SgeIndexSpan code={inspectedVersion.engineeringGenId} /> ·{' '}
                   {stripVersionPrefix(inspectedVersion.phaseName)}
                 </span>
-                {inspectedVersion.milestoneBadge && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-900/60 dark:text-amber-200">
-                    {inspectedVersion.isMilestone && <Flag className="h-2.5 w-2.5" />}
-                    {inspectedVersion.milestoneBadge}
-                  </span>
-                )}
               </div>
               <p className="mt-1 leading-relaxed text-slate-700 dark:text-slate-200">
                 {inspectedVersion.systemStateSummary || 'Keine Systemstand-Einordnung hinterlegt.'}
@@ -329,7 +298,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
               type="button"
               onClick={() => setInfoVersionKey(null)}
               aria-label="Systemstand schließen"
-              className="rounded p-1 text-slate-500 hover:bg-amber-200/50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-amber-900/60 shrink-0"
+              className="rounded p-1 text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 shrink-0"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -612,61 +581,6 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
           )}
         </div>
       </div>
-
-      {/* Mode legend note for ISEM or Model of SGE mode */}
-      {colorMode === 'planning' && (
-        <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 bg-slate-50/70 px-4 py-1 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
-          <span className="inline-flex items-center gap-1 font-semibold">
-            <Layers className="h-3 w-3" />
-            ISEM (Entwicklungs- & Planungskategorien):
-          </span>
-          {ISEM_LEGEND_ITEMS.map((item) => {
-            const sw = palette[item.group];
-            return (
-              <span key={item.group} className="inline-flex items-center gap-1">
-                <span
-                  style={{
-                    backgroundColor: sw.bg,
-                    borderColor: sw.border,
-                    borderStyle: sw.dashed ? 'dashed' : 'solid',
-                  }}
-                  className="h-2.5 w-2.5 rounded-xs border"
-                />
-                <span>
-                  <strong className="font-mono text-[10px]">{item.codeLabel}</strong> ({item.title})
-                </span>
-              </span>
-            );
-          })}
-        </div>
-      )}
-
-      {colorMode === 'variation' && (
-        <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 bg-slate-50/70 px-4 py-1 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
-          <span className="inline-flex items-center gap-1 font-semibold">
-            <Layers className="h-3 w-3" />
-            Model of SGE (Variationsarten):
-          </span>
-          {MODEL_SGE_LEGEND_ITEMS.map((item) => {
-            const vc = VARIATION_MARKER_COLORS[item.group];
-            return (
-              <span key={item.group} className="inline-flex items-center gap-1">
-                <span
-                  style={{
-                    backgroundColor: vc.bg,
-                    borderColor: vc.border,
-                    borderStyle: item.dashed ? 'dashed' : 'solid',
-                  }}
-                  className="h-2.5 w-2.5 rounded-xs border"
-                />
-                <span>
-                  <strong className="font-mono text-[10px]">{item.codeLabel}</strong> ({item.title})
-                </span>
-              </span>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 };

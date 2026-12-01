@@ -107,6 +107,11 @@ export function stripVersionPrefix(phaseName: string): string {
   return phaseName.replace(/^v\d+\.\d+\s*[-–:]?\s*/i, '').trim() || phaseName.trim();
 }
 
+/** Strips leading "R" from RSE identifiers for clean Kennungen (e.g. "R3.1" -> "3.1", "R3.7" -> "3.7") */
+export function stripRsePrefix(rseId: string): string {
+  return rseId.trim().replace(/^R(?=\d)/i, '');
+}
+
 export const CARD_LIFECYCLE_STYLES: Record<
   CardLifecycleStatus,
   {

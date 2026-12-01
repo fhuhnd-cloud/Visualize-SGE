@@ -20,6 +20,8 @@ interface EventMediaCarouselProps {
   mediaMap: Record<string, MediaAttachment>;
   appMode: AppMode;
   compact?: boolean;
+  /** When true (e.g. near-fullscreen detail pop-up), multiple photos render side-by-side in a responsive grid */
+  galleryGrid?: boolean;
   onUploadFile: (refKey: string, file: File) => void;
   onUpdateCaption: (refKey: string, caption: string) => void;
   onDelete: (refKey: string) => void;
@@ -33,6 +35,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
   mediaMap,
   appMode,
   compact = false,
+  galleryGrid = false,
   onUploadFile,
   onUpdateCaption,
   onDelete,
@@ -90,6 +93,108 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
         )}
 
         {current ? (
+          galleryGrid && items.length > 1 ? (
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
+                {items.map((item, idx) => (
+                  <div
+                    key={item.refKey}
+                    className="flex flex-col rounded-md border border-slate-200 bg-slate-50/70 p-1.5 dark:border-slate-700 dark:bg-slate-950/60"
+                  >
+                    <div className="group relative flex items-center justify-center overflow-hidden rounded bg-slate-100/80 dark:bg-slate-900">
+                      <img
+                        src={item.dataUrl}
+                        alt={item.caption || `${title} (${idx + 1}/${items.length})`}
+                        onClick={() =>
+                          onOpenLightbox({
+                            src: item.dataUrl,
+                            title: `${title} (${idx + 1}/${items.length})`,
+                            caption: item.caption || undefined,
+                            refPath: item.fileName,
+                          })
+                        }
+                        className="max-h-52 w-full cursor-zoom-in object-contain"
+                      />
+                      <span className="absolute bottom-1 left-1 rounded-full bg-slate-900/75 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white tabular-nums">
+                        {idx + 1}/{items.length}
+                      </span>
+                      <div className="absolute right-1 top-1 flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenLightbox({
+                              src: item.dataUrl,
+                              title: `${title} (${idx + 1}/${items.length})`,
+                              caption: item.caption || undefined,
+                              refPath: item.fileName,
+                            })
+                          }
+                          title="Vergrößern"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded bg-slate-900/75 text-white hover:bg-slate-900"
+                        >
+                          <ZoomIn className="h-3 w-3" />
+                        </button>
+                        {isEdit && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => triggerUploadForKey(item.refKey)}
+                              title="Foto ersetzen (zuschneiden/drehen)"
+                              className="inline-flex h-6 w-6 items-center justify-center rounded bg-slate-900/75 text-white hover:bg-slate-900"
+                            >
+                              <Camera className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDelete(item.refKey)}
+                              title="Foto löschen"
+                              className="inline-flex h-6 w-6 items-center justify-center rounded bg-red-600/90 text-white hover:bg-red-700"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {isEdit ? (
+                      <input
+                        type="text"
+                        defaultValue={item.caption ?? ''}
+                        onBlur={(e) => {
+                          if (e.target.value !== (item.caption ?? '')) {
+                            onUpdateCaption(item.refKey, e.target.value);
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                        }}
+                        placeholder="Bildunterschrift..."
+                        className="mt-1.5 w-full rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      />
+                    ) : (
+                      item.caption && (
+                        <div className="mt-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                          {item.caption}
+                        </div>
+                      )
+                    )}
+                  </div>
+                ))}
+              </div>
+              {isEdit && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerUploadForKey(getNextEventMediaRefKey(eventId, mediaMap))
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/60 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>Weiteres Foto hinzufügen</span>
+                </button>
+              )}
+            </div>
+          ) : (
           <div>
             {/* Single photo frame with < > arrows */}
             <div className="group relative flex items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-slate-100/80 dark:border-slate-700 dark:bg-slate-950/70">
@@ -216,6 +321,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
               </div>
             )}
           </div>
+          )
         ) : (
           <button
             type="button"

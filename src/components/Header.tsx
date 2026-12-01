@@ -1,30 +1,43 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Archive,
+  BarChart2,
   BarChart3,
   Camera,
   ChevronDown,
   ChevronUp,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Crosshair,
   Download,
   Eye,
+  EyeOff,
   FileJson,
   FileSpreadsheet,
+  Filter,
   FolderUp,
   GitBranch,
   Hash,
+  Layers,
   LayoutGrid,
+  ListChecks,
   Maximize2,
   Moon,
+  Network,
   PanelRight,
   Pencil,
   RotateCcw,
+  Scan,
   Sun,
   Table2,
   Tag,
   Upload,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   AppMode,
+  ArrowDisplayMode,
   ColorMode,
   DetailLevel,
   DrawerDisplayMode,
@@ -47,6 +60,24 @@ interface HeaderProps {
   onChangeDefaultDrawerMode: (mode: DrawerDisplayMode) => void;
   showPhotos: boolean;
   onToggleShowPhotos: () => void;
+  // Swimlane toolbar controls (Row 1 Arrow Mode + Row 2 + Collapsed Icon Bar)
+  arrowMode: ArrowDisplayMode;
+  onChangeArrowMode: (mode: ArrowDisplayMode) => void;
+  filtersOpen: boolean;
+  activeFilterCount: number;
+  onToggleFiltersOpen: () => void;
+  showCvCards: boolean;
+  onToggleShowCvCards: () => void;
+  showLaneSummary: boolean;
+  onToggleShowLaneSummary: () => void;
+  showVariationBars: boolean;
+  onToggleShowVariationBars: () => void;
+  allLanesCollapsed: boolean;
+  onToggleAllLanes: () => void;
+  zoom: number;
+  isFitMode: boolean;
+  onChangeZoom: (nextZoom: number) => void;
+  onRequestFitZoom: () => void;
   collapsed: boolean;
   onToggleCollapsed: () => void;
   mediaCount: number;
@@ -78,6 +109,23 @@ export const Header: React.FC<HeaderProps> = ({
   onChangeDefaultDrawerMode,
   showPhotos,
   onToggleShowPhotos,
+  arrowMode,
+  onChangeArrowMode,
+  filtersOpen,
+  activeFilterCount,
+  onToggleFiltersOpen,
+  showCvCards,
+  onToggleShowCvCards,
+  showLaneSummary,
+  onToggleShowLaneSummary,
+  showVariationBars,
+  onToggleShowVariationBars,
+  allLanesCollapsed,
+  onToggleAllLanes,
+  zoom,
+  isFitMode,
+  onChangeZoom,
+  onRequestFitZoom,
   collapsed,
   onToggleCollapsed,
   mediaCount,
@@ -109,6 +157,7 @@ export const Header: React.FC<HeaderProps> = ({
   }, []);
 
   const isEditMode = appMode === 'edit';
+  const isSwimlane = activeView === 'swimlane2d';
 
   const viewItems: { key: WorkspaceView; label: string; shortLabel: string; icon: React.ReactNode }[] = [
     {
@@ -148,9 +197,11 @@ export const Header: React.FC<HeaderProps> = ({
   const showPhotoToggle =
     (activeView === 'swimlane2d' || activeView === 'board') && detailLevel >= 1;
 
-  // Responsive text visibility helper: completely hidden when collapsed, hides on narrower viewports so bar NEVER wraps
+  // Responsive text visibility helper: completely hidden when collapsed so Row 1 stays a tight icon bar
   const labelVis = collapsed ? 'hidden' : 'hidden xl:inline';
   const wideLabelVis = collapsed ? 'hidden' : 'hidden 2xl:inline';
+
+  const isAllArrowsActive = arrowMode === 'all' || arrowMode === 'causal' || arrowMode === 'flow';
 
   return (
     <header
@@ -160,13 +211,13 @@ export const Header: React.FC<HeaderProps> = ({
           : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
       }`}
     >
-      {/* Strictly Single-Line Top Menu Bar (NEVER wraps; collapses smoothly to compact icon bar!) */}
+      {/* ROW 1: Strictly Single-Line Top Menu Bar (NEVER wraps; when collapsed, pulls Filter, CV, Summary & Zoom icons in) */}
       <div
         className={`flex w-full flex-nowrap items-center justify-between gap-1.5 whitespace-nowrap px-2.5 ${
           collapsed ? 'py-1' : 'py-1.5'
         }`}
       >
-        {/* Left Zone: Brand + View Tabs + Perspective (ISEM | SGE) + Detail (0–3) + Kennung/Laufnr. + Detail-Mode + Photos */}
+        {/* Left Zone: Brand + View Tabs + Perspective (ISEM | SGE) + Detail (0–3) + Fotos + Arrow Mode (Alles | Fokus | Aus) [+ Collapsed Icons] */}
         <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden">
           <button
             type="button"
@@ -287,81 +338,7 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           )}
 
-          {/* D) Global Label Mode Toggle: Kennung (E_{2,1}^{R3.1}) <-> Laufnummer (E03) */}
-          <div
-            role="group"
-            aria-label="Anzeigeformat Kennung oder Laufnummer"
-            title="Global zwischen SGE-Kennung (z. B. E₂,₁^R3.1) und Entwicklungsschritt-Laufnummer (z. B. E03) umschalten"
-            className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeLabelMode('kennung')}
-              aria-pressed={labelMode === 'kennung'}
-              title="SGE-Kennung anzeigen (z. B. E₂,₁^R3.1)"
-              className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
-                labelMode === 'kennung'
-                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-              }`}
-            >
-              <Tag className="h-3 w-3 shrink-0" />
-              <span className={wideLabelVis}>Kennung</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeLabelMode('laufnummer')}
-              aria-pressed={labelMode === 'laufnummer'}
-              title="Schritt-Laufnummer anzeigen (z. B. E03)"
-              className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-mono font-semibold transition-colors whitespace-nowrap ${
-                labelMode === 'laufnummer'
-                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-              }`}
-            >
-              <Hash className="h-3 w-3 shrink-0" />
-              <span className={wideLabelVis}>E03</span>
-            </button>
-          </div>
-
-          {/* E) Default Detail Drawer Open Mode: Right Sidebar vs Near-Fullscreen Pop-up */}
-          <div
-            role="group"
-            aria-label="Standard-Öffnungsmodus für Detailinfos"
-            title="Festlegen, ob Detailinfos standardmäßig am rechten Rand oder als Fast-Vollbild-Pop-up öffnen"
-            className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeDefaultDrawerMode('sidebar')}
-              aria-pressed={defaultDrawerMode === 'sidebar'}
-              title="Standard: Details am rechten Rand öffnen"
-              className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
-                defaultDrawerMode === 'sidebar'
-                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-              }`}
-            >
-              <PanelRight className="h-3 w-3 shrink-0" />
-              <span className={wideLabelVis}>Rand</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeDefaultDrawerMode('popup')}
-              aria-pressed={defaultDrawerMode === 'popup'}
-              title="Standard: Details als Fast-Vollbild-Pop-up öffnen"
-              className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
-                defaultDrawerMode === 'popup'
-                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-              }`}
-            >
-              <Maximize2 className="h-3 w-3 shrink-0" />
-              <span className={wideLabelVis}>Pop-up</span>
-            </button>
-          </div>
-
-          {/* F) Photos Toggle */}
+          {/* D) Photos Toggle */}
           {showPhotoToggle && (
             <button
               type="button"
@@ -377,6 +354,147 @@ export const Header: React.FC<HeaderProps> = ({
               <Camera className="h-3.5 w-3.5 shrink-0" />
               <span className={wideLabelVis}>Fotos</span>
             </button>
+          )}
+
+          {/* E) Arrow Mode Switcher directly right of Fotos: Alles | Fokus | Aus */}
+          {isSwimlane && (
+            <div
+              role="group"
+              aria-label="Pfeilmodus"
+              title="Pfeildarstellung umschalten: Alles, Fokus (Hover/Auswahl) oder Aus"
+              className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
+            >
+              <button
+                type="button"
+                onClick={() => onChangeArrowMode('all')}
+                aria-pressed={isAllArrowsActive}
+                title="Alle Pfeile anzeigen (Entwicklungsfluss + Wirkbeziehungen)"
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
+                  isAllArrowsActive
+                    ? 'bg-slate-900 text-white shadow-2xs dark:bg-blue-600'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                <Network className="h-3 w-3 shrink-0" />
+                <span className={labelVis}>Alles</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeArrowMode('focus')}
+                aria-pressed={arrowMode === 'focus'}
+                title="Fokus: Pfeile nur bei Hover oder Klick auf eine Kachel anzeigen"
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
+                  arrowMode === 'focus'
+                    ? 'bg-slate-900 text-white shadow-2xs dark:bg-blue-600'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                <Crosshair className="h-3 w-3 shrink-0" />
+                <span className={labelVis}>Fokus</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeArrowMode('off')}
+                aria-pressed={arrowMode === 'off'}
+                title="Alle Pfeile ausblenden"
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
+                  arrowMode === 'off'
+                    ? 'bg-slate-900 text-white shadow-2xs dark:bg-blue-600'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                <EyeOff className="h-3 w-3 shrink-0" />
+                <span className={labelVis}>Aus</span>
+              </button>
+            </div>
+          )}
+
+          {/* F) Collapsed Icon Bar Extras: Filter, CV-Kacheln, Spurzusammenfassung, Zoom */}
+          {collapsed && isSwimlane && (
+            <>
+              <div className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
+              <button
+                type="button"
+                onClick={onToggleFiltersOpen}
+                aria-pressed={filtersOpen}
+                title="Filterzeilen ein-/ausblenden (Pfeile & ISEM/SGE)"
+                className={`relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                  filtersOpen || activeFilterCount > 0
+                    ? 'border-blue-400 bg-blue-50 text-blue-700 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                <Filter className="h-3.5 w-3.5" />
+                {activeFilterCount > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-blue-600 px-0.5 font-mono text-[8px] font-bold text-white">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleShowCvCards}
+                aria-pressed={showCvCards}
+                title={showCvCards ? 'CV-Kacheln ausblenden' : 'CV-Kacheln anzeigen'}
+                className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                  showCvCards
+                    ? 'border-blue-400 bg-blue-50 text-blue-700 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleShowLaneSummary}
+                aria-pressed={showLaneSummary}
+                title={
+                  showLaneSummary
+                    ? 'Spur-Zusammenfassung ausblenden'
+                    : 'Spur-Zusammenfassung anzeigen'
+                }
+                className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                  showLaneSummary
+                    ? 'border-slate-400 bg-slate-100 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                <ListChecks className="h-3.5 w-3.5" />
+              </button>
+
+              <div className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 px-1 dark:border-slate-700 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => onChangeZoom(Math.max(0.35, +(zoom - 0.1).toFixed(2)))}
+                  title="Verkleinern"
+                  className="rounded p-0.5 text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700"
+                >
+                  <ZoomOut className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onRequestFitZoom}
+                  title="An Bildschirmbreite anpassen (Fit)"
+                  className={`rounded px-1 font-mono text-[10px] font-bold ${
+                    isFitMode
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-700 hover:bg-slate-200 dark:text-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeZoom(Math.min(1.6, +(zoom + 0.1).toFixed(2)))}
+                  title="Vergrößern"
+                  className="rounded p-0.5 text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700"
+                >
+                  <ZoomIn className="h-3 w-3" />
+                </button>
+              </div>
+            </>
           )}
         </div>
 
@@ -630,6 +748,225 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         </div>
       </div>
+
+      {/* ROW 2 (Expanded Menu Bar): 1) Kennung/Laufnr., 2) Rand/Pop-up, 3) Filter, 4) CV-Kacheln, 5) Spur-Zusammenfassung, 6) Balkendiagramm, 7) Alle Spuren ein-/ausklappen | Right: Zoom */}
+      {!collapsed && (
+        <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-200/80 bg-slate-50/70 px-2.5 py-1 text-[10.5px] whitespace-nowrap dark:border-slate-800 dark:bg-slate-900/80">
+          {/* 1) Kennung / Laufnummer (1, 2, 3...) */}
+          <div
+            role="group"
+            aria-label="Anzeigeformat Kennung oder Laufnummer"
+            title="Zwischen SGE-Kennung (z. B. E₂,₁^3.1) und spaltenweiser Laufnummer (1, 2, 3...) umschalten"
+            className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeLabelMode('kennung')}
+              aria-pressed={labelMode === 'kennung'}
+              title="SGE-Kennung anzeigen (z. B. E₂,₁^3.1)"
+              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
+                labelMode === 'kennung'
+                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+              }`}
+            >
+              <Tag className="h-3 w-3 shrink-0" />
+              <span>Kennung</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeLabelMode('laufnummer')}
+              aria-pressed={labelMode === 'laufnummer'}
+              title="Spaltenweise Laufnummer anzeigen (1, 2, 3...)"
+              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
+                labelMode === 'laufnummer'
+                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+              }`}
+            >
+              <Hash className="h-3 w-3 shrink-0" />
+              <span>Laufnummer</span>
+            </button>
+          </div>
+
+          {/* 2) Rand / Pop-up */}
+          <div
+            role="group"
+            aria-label="Standard-Öffnungsmodus für Detailinfos"
+            title="Festlegen, ob Detailinfos standardmäßig am rechten Rand oder als Fast-Vollbild-Pop-up öffnen"
+            className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeDefaultDrawerMode('sidebar')}
+              aria-pressed={defaultDrawerMode === 'sidebar'}
+              title="Details am rechten Rand öffnen"
+              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
+                defaultDrawerMode === 'sidebar'
+                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+              }`}
+            >
+              <PanelRight className="h-3 w-3 shrink-0" />
+              <span>Rand</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeDefaultDrawerMode('popup')}
+              aria-pressed={defaultDrawerMode === 'popup'}
+              title="Details als Fast-Vollbild-Pop-up öffnen"
+              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
+                defaultDrawerMode === 'popup'
+                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+              }`}
+            >
+              <Maximize2 className="h-3 w-3 shrink-0" />
+              <span>Pop-up</span>
+            </button>
+          </div>
+
+          {isSwimlane && (
+            <>
+              <div className="h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
+
+              {/* 3) Filter (toggles the two collapsible filter rows) */}
+              <button
+                type="button"
+                onClick={onToggleFiltersOpen}
+                aria-pressed={filtersOpen}
+                title="Filterzeilen (Pfeilfilter & ISEM/SGE-Kategorien) ein- oder ausblenden"
+                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
+                  filtersOpen || activeFilterCount > 0
+                    ? 'border-blue-400 bg-blue-50 text-blue-800 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Filter className="h-3 w-3 shrink-0" />
+                <span>Filter</span>
+                {activeFilterCount > 0 && (
+                  <span className="rounded-full bg-blue-600 px-1.5 font-mono text-[9px] font-bold text-white">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+
+              {/* 4) CV-Kacheln */}
+              <button
+                type="button"
+                onClick={onToggleShowCvCards}
+                aria-pressed={showCvCards}
+                title="Unveränderte Carryover-Kacheln (CV) ein- oder ausblenden"
+                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
+                  showCvCards
+                    ? 'border-blue-400 bg-blue-50 text-blue-800 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Layers className="h-3 w-3 shrink-0" />
+                <span>CV-Kacheln</span>
+              </button>
+
+              {/* 5) Spur-Zusammenfassung */}
+              <button
+                type="button"
+                onClick={onToggleShowLaneSummary}
+                aria-pressed={showLaneSummary}
+                title="Spur-Zusammenfassungen ein- oder ausblenden"
+                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
+                  showLaneSummary
+                    ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <ListChecks className="h-3 w-3 shrink-0" />
+                <span>Spur-Zusammenfassung</span>
+              </button>
+
+              {/* 6) Balkendiagramm */}
+              <button
+                type="button"
+                onClick={onToggleShowVariationBars}
+                aria-pressed={showVariationBars}
+                title="Gestapelte Variations-Balkendiagramme ein- oder ausblenden"
+                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
+                  showVariationBars
+                    ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <BarChart2 className="h-3 w-3 shrink-0" />
+                <span>Balkendiagramm</span>
+              </button>
+
+              {/* 7) Alle Spuren ein-/ausklappen */}
+              <button
+                type="button"
+                onClick={onToggleAllLanes}
+                title={
+                  allLanesCollapsed
+                    ? 'Alle Systemspuren ausklappen'
+                    : 'Alle Systemspuren einklappen'
+                }
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+              >
+                {allLanesCollapsed ? (
+                  <ChevronsUpDown className="h-3 w-3 shrink-0" />
+                ) : (
+                  <ChevronsDownUp className="h-3 w-3 shrink-0" />
+                )}
+                <span>{allLanesCollapsed ? 'Alle Spuren ausklappen' : 'Alle Spuren einklappen'}</span>
+              </button>
+
+              {/* Right-aligned Zoom Controls */}
+              <div className="ml-auto flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 dark:border-slate-700 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => onChangeZoom(Math.max(0.35, +(zoom - 0.1).toFixed(2)))}
+                  title="Verkleinern"
+                  className="rounded p-0.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" />
+                </button>
+                <input
+                  type="range"
+                  min={35}
+                  max={160}
+                  step={5}
+                  value={Math.round(zoom * 100)}
+                  onChange={(e) => onChangeZoom(Number(e.target.value) / 100)}
+                  aria-label="Zoomfaktor"
+                  className="h-1 w-20 cursor-pointer accent-blue-600"
+                />
+                <span className="w-8 text-center font-mono text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChangeZoom(Math.min(1.6, +(zoom + 0.1).toFixed(2)))}
+                  title="Vergrößern"
+                  className="rounded p-0.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onRequestFitZoom}
+                  title="An Bildschirmbreite anpassen (Fit-to-Screen)"
+                  className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold transition-colors ${
+                    isFitMode
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <Scan className="h-3 w-3" />
+                  <span>Fit</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Subtle Edit Mode Banner Strip (hidden when menu bar is collapsed to icon bar) */}
       {isEditMode && !collapsed && (

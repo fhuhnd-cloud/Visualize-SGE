@@ -52,6 +52,7 @@ import {
   resolveLaneSystemDomain,
   statusCodeToColorGroup,
   statusCodeToSgeFilterGroup,
+  stripRsePrefix,
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
@@ -67,6 +68,7 @@ interface SwimlaneBoardProps {
   appMode: AppMode;
   detailLevel: DetailLevel;
   labelMode?: LabelDisplayMode;
+  tileNumberByNodeKey?: Map<string, number>;
   showPhotos?: boolean;
   lang: NomenclatureLang;
   activeColorFilters: StatusColorGroup[];
@@ -95,6 +97,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   appMode,
   detailLevel,
   labelMode = 'kennung',
+  tileNumberByNodeKey,
   showPhotos = true,
   lang,
   activeColorFilters,
@@ -299,14 +302,16 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     const isKombiHighlighted =
       activeKombiSet.size > 0 && cardKombiIds.some((k) => activeKombiSet.has(k));
     const isKombiDimmed = activeKombiSet.size > 0 && !isKombiHighlighted;
-    const stepLaufnr = activeEvent?.stepIds[0] || activeEvent?.eventId || rse.rseId;
+    const tileSeqNum = tileNumberByNodeKey?.get(`${rse.rseId}::${selectedVersion.versionKey}`);
     const renderBoardLabel = () =>
       labelMode === 'laufnummer' ? (
-        <span className="font-mono font-extrabold leading-none">{stepLaufnr}</span>
+        <span className="font-mono font-extrabold leading-none tabular-nums">
+          {tileSeqNum ?? '—'}
+        </span>
       ) : (
         <SgeIndexSpan
           code={selectedVersion.engineeringGenId || selectedVersion.generationId}
-          sup={rse.rseId}
+          sup={stripRsePrefix(rse.rseId)}
         />
       );
 
@@ -387,7 +392,6 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                 <h4
                   style={{ color: swatch.text }}
                   className="line-clamp-2 text-[11.5px] font-semibold leading-tight"
-                  title={rse.name}
                 >
                   {makeCompactHeadline(rse.name)}
                 </h4>
@@ -516,7 +520,6 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
           <h4
             style={{ color: swatch.text }}
             className="mt-1.5 text-[12px] font-semibold leading-snug line-clamp-2"
-            title={rse.name}
           >
             {detailLevel <= 2 ? makeCompactHeadline(rse.name) : rse.name}
           </h4>

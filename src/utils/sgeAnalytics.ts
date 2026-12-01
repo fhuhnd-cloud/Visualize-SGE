@@ -19,10 +19,13 @@ import {
   StatusColorGroup,
 } from '../types/sge';
 import {
+  CANONICAL_SGE_LANES,
+  SYSTEM_DOMAINS,
   VARIATION_MARKER_COLORS,
   derivePlanningCategoryFromStatus,
   deriveVariationTypeFromStatus,
   isPlannedStatusCode,
+  resolveLaneSystemDomain,
   statusCodeToColorGroup,
   statusCodeToSgeFilterGroup,
   statusCodeToVariationKind,
@@ -667,7 +670,8 @@ export function computeColumnPerspectiveShares(
   rseStates: Map<string, RseStateAtVersion> | undefined,
   colorMode: ColorMode,
   palette: CustomPalette,
-  filterRseIds?: Set<string>
+  filterRseIds?: Set<string>,
+  isFirstColumn = true
 ): { segments: PerspectiveShareSegment[]; total: number; activeCount: number; removedHereCount: number } {
   if (!rseStates) {
     return { ...computePerspectiveShares([], colorMode, palette), activeCount: 0, removedHereCount: 0 };
@@ -681,7 +685,10 @@ export function computeColumnPerspectiveShares(
     for (const [rseId, st] of rseStates.entries()) {
       if (filterRseIds && !filterRseIds.has(rseId)) continue;
       if (st.presence === 'active' && st.statusCode) {
-        statuses.push(st.statusCode);
+        // Special rule: BASE may ONLY appear in column 1 (G_1), never in subsequent columns
+        const effectiveStatus: StatusCode =
+          !isFirstColumn && st.statusCode === 'BASE' ? 'CV' : st.statusCode;
+        statuses.push(effectiveStatus);
         activeCount++;
       } else if (st.presence === 'removed_here') {
         statuses.push('REM');
@@ -800,4 +807,71 @@ export function getMicroIterationsForRse(rseId: string, dataset: SgeDataset): Mi
   return dataset.microIterations
     .filter((m) => m.rseId === rseId)
     .sort((a, b) => (a.versionNr ?? 99) - (b.versionNr ?? 99) || a.rowIndex - b.rowIndex);
+}
+
+/**
+ * Assigns a deterministic column-wise sequential number (1, 2, 3...) to every rendered tile
+ * in the Swimlane grid: counts top-to-bottom within Column 1, then continues at the top
+ * of Column 2, and so on.
+ * Keyed by `${rseId}::${versionKey}`.
+ */
+export function computeTileSequenceNumbers(
+  dataset: SgeDataset,
+  showCvCards = false
+): Map<string, number> {
+  const orderedLanes: string[] = [];
+  const seenLanes = new Set<string>();
+  const dashboardByLane = new Map(dataset.dashboard.map((l) => [l.spurId, l]));
+
+  for (const laneId of CANONICAL_SGE_LANES) {
+    if (dataset.rseList.some((r) => r.spur === laneId)) {
+      orderedLanes.push(laneId);
+      seenLanes.add(laneId);
+    }
+  }
+  for (const rse of dataset.rseList) {
+    if (!seenLanes.has(rse.spur)) {
+      seenLanes.add(rse.spur);
+      orderedLanes.push(rse.spur);
+    }
+  }
+
+  const rseByLane = new Map<string, RseMaster[]>();
+  for (const rse of dataset.rseList) {
+    const list = rseByLane.get(rse.spur) ?? [];
+    list.push(rse);
+    rseByLane.set(rse.spur, list);
+  }
+
+  const orderedRses: RseMaster[] = [];
+  for (const domain of SYSTEM_DOMAINS) {
+    for (const laneId of orderedLanes) {
+      const dash = dashboardByLane.get(laneId);
+      const rses = rseByLane.get(laneId) ?? [];
+      const explicitDomain = dash?.systemDomain || rses[0]?.systemDomain;
+      if (resolveLaneSystemDomain(laneId, explicitDomain) === domain.id) {
+        orderedRses.push(...rses);
+      }
+    }
+  }
+
+  const eventsByKey = new Map<string, RsePhaseEvent>();
+  for (const ev of dataset.events) {
+    eventsByKey.set(`${ev.rseId}::${ev.versionNr}`, ev);
+  }
+
+  const map = new Map<string, number>();
+  let counter = 1;
+  const sortedVersions = [...dataset.versions].sort((a, b) => a.sortOrder - b.sortOrder);
+
+  for (const ver of sortedVersions) {
+    for (const rse of orderedRses) {
+      const ev = eventsByKey.get(`${rse.rseId}::${ver.sortOrder}`);
+      if (!ev) continue;
+      if (ev.statusCode === 'CV' && !showCvCards) continue;
+      map.set(`${rse.rseId}::${ver.versionKey}`, counter++);
+    }
+  }
+
+  return map;
 }

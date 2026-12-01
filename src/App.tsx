@@ -13,6 +13,7 @@ import { SwimlaneBoard } from './components/SwimlaneBoard';
 import { VersionTimelineBar } from './components/VersionTimelineBar';
 import {
   AppMode,
+  ArrowDisplayMode,
   ColorMode,
   CustomPalette,
   DetailLevel,
@@ -39,6 +40,7 @@ import {
 } from './utils/excelParser';
 import {
   computeRseStatesAtVersion,
+  computeTileSequenceNumbers,
   computeVersionKpis,
 } from './utils/sgeAnalytics';
 import {
@@ -119,6 +121,60 @@ export default function App() {
   const [showPhotos, setShowPhotos] = useState<boolean>(true);
   const [palette, setPalette] = useState<CustomPalette>(() => loadPaletteFromLocalStorage());
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Shared 2D-Swimlane toolbar controls lifted to Header Row 1 + Row 2 + Collapsed Bar
+  // Default arrow mode: 'focus' for detailLevel >= 1, automatically 'all' for detailLevel === 0
+  const [arrowMode, setArrowMode] = useState<ArrowDisplayMode>('focus');
+  const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
+  const [filtersOpenNonce, setFiltersOpenNonce] = useState<number>(0);
+  const [activeArrowFilterCount, setActiveArrowFilterCount] = useState<number>(0);
+  const [showCvCards, setShowCvCards] = useState<boolean>(false);
+  const [showLaneSummary, setShowLaneSummary] = useState<boolean>(true);
+  const [showVariationBars, setShowVariationBars] = useState<boolean>(true);
+  const [allLanesCollapsed, setAllLanesCollapsed] = useState<boolean>(false);
+  const [toggleAllLanesSignal, setToggleAllLanesSignal] = useState<{
+    action: 'collapse' | 'expand';
+    nonce: number;
+  } | null>(null);
+  const [zoom, setZoom] = useState<number>(1);
+  const [isFitMode, setIsFitMode] = useState<boolean>(true);
+  const [fitZoomRequestNonce, setFitZoomRequestNonce] = useState<number>(0);
+
+  const handleChangeDetailLevel = useCallback((level: DetailLevel) => {
+    setDetailLevel(level);
+    // Detail level 0 (Minimal) defaults to 'all' (Alles), all other views (1-3) default to 'focus' (Fokus)
+    setArrowMode(level === 0 ? 'all' : 'focus');
+  }, []);
+
+  const handleToggleFiltersOpen = useCallback(() => {
+    setFiltersOpen((prev) => {
+      const next = !prev;
+      if (next) setFiltersOpenNonce((n) => n + 1);
+      return next;
+    });
+  }, []);
+
+  const handleChangeZoom = useCallback((nextZoom: number) => {
+    setIsFitMode(false);
+    setZoom(Math.min(1.6, Math.max(0.35, nextZoom)));
+  }, []);
+
+  const handleRequestFitZoom = useCallback(() => {
+    setIsFitMode(true);
+    setFitZoomRequestNonce((n) => n + 1);
+  }, []);
+
+  const handleToggleAllLanes = useCallback(() => {
+    setToggleAllLanesSignal({
+      action: allLanesCollapsed ? 'expand' : 'collapse',
+      nonce: Date.now(),
+    });
+  }, [allLanesCollapsed]);
+
+  const tileNumberByNodeKey = useMemo(() => {
+    if (!dataset) return new Map<string, number>();
+    return computeTileSequenceNumbers(dataset, showCvCards);
+  }, [dataset, showCvCards]);
 
   // Right / Pop-up Detail Drawer (RSE or Arrow), Edit Modal, and Lightbox
   const [selectedRseId, setSelectedRseId] = useState<string | null>(null);
@@ -523,7 +579,7 @@ export default function App() {
           appMode={appMode}
           onChangeAppMode={setAppMode}
           detailLevel={detailLevel}
-          onChangeDetailLevel={setDetailLevel}
+          onChangeDetailLevel={handleChangeDetailLevel}
           colorMode={colorMode}
           onChangeColorMode={setColorMode}
           labelMode={labelMode}
@@ -535,6 +591,26 @@ export default function App() {
           }}
           showPhotos={showPhotos}
           onToggleShowPhotos={() => setShowPhotos((p) => !p)}
+          arrowMode={arrowMode}
+          onChangeArrowMode={setArrowMode}
+          filtersOpen={filtersOpen}
+          activeFilterCount={
+            activeArrowFilterCount +
+            (colorMode === 'planning' ? activeColorFilters.length : activeVariationFilters.length)
+          }
+          onToggleFiltersOpen={handleToggleFiltersOpen}
+          showCvCards={showCvCards}
+          onToggleShowCvCards={() => setShowCvCards((p) => !p)}
+          showLaneSummary={showLaneSummary}
+          onToggleShowLaneSummary={() => setShowLaneSummary((p) => !p)}
+          showVariationBars={showVariationBars}
+          onToggleShowVariationBars={() => setShowVariationBars((p) => !p)}
+          allLanesCollapsed={allLanesCollapsed}
+          onToggleAllLanes={handleToggleAllLanes}
+          zoom={zoom}
+          isFitMode={isFitMode}
+          onChangeZoom={handleChangeZoom}
+          onRequestFitZoom={handleRequestFitZoom}
           collapsed={topMenuCollapsed}
           onToggleCollapsed={() => setTopMenuCollapsed((p) => !p)}
           mediaCount={mediaCount}
@@ -651,8 +727,25 @@ export default function App() {
                 colorMode={colorMode}
                 onChangeColorMode={setColorMode}
                 labelMode={labelMode}
+                tileNumberByNodeKey={tileNumberByNodeKey}
                 showPhotos={showPhotos}
                 onToggleShowPhotos={() => setShowPhotos((p) => !p)}
+                arrowMode={arrowMode}
+                onChangeArrowMode={setArrowMode}
+                filtersOpen={filtersOpen}
+                filtersOpenNonce={filtersOpenNonce}
+                onCloseAllFilters={() => setFiltersOpen(false)}
+                onActiveArrowFilterCountChange={setActiveArrowFilterCount}
+                showCvCards={showCvCards}
+                showLaneSummary={showLaneSummary}
+                showVariationBars={showVariationBars}
+                toggleAllLanesSignal={toggleAllLanesSignal}
+                onAllLanesCollapsedChange={setAllLanesCollapsed}
+                zoom={zoom}
+                isFitMode={isFitMode}
+                fitZoomRequestNonce={fitZoomRequestNonce}
+                onZoomSync={setZoom}
+                onFitModeChange={setIsFitMode}
                 lang={lang}
                 palette={palette}
                 activeColorFilters={activeColorFilters}
@@ -669,7 +762,7 @@ export default function App() {
                 topMenuCollapsed={topMenuCollapsed}
                 onToggleTopMenu={() => setTopMenuCollapsed((p) => !p)}
                 onCollapseGlobalDeepDive={() => {
-                  if (detailLevel === 3) setDetailLevel(1);
+                  if (detailLevel === 3) handleChangeDetailLevel(1);
                 }}
                 onReorderVersion={(versionKey, dir) =>
                   mutateDataset(
@@ -733,6 +826,7 @@ export default function App() {
                 appMode={appMode}
                 detailLevel={detailLevel}
                 labelMode={labelMode}
+                tileNumberByNodeKey={tileNumberByNodeKey}
                 showPhotos={showPhotos}
                 lang={lang}
                 activeColorFilters={activeColorFilters}
@@ -780,6 +874,7 @@ export default function App() {
                 detailLevel={detailLevel}
                 lang={lang}
                 labelMode={labelMode}
+                tileNumberByNodeKey={tileNumberByNodeKey}
                 selectedVersionIndex={selectedVersionIndex}
                 selectedVersion={selectedVersion}
                 activeColorFilters={activeColorFilters}
@@ -854,6 +949,7 @@ export default function App() {
                     lang={lang}
                     colorMode={colorMode}
                     labelMode={labelMode}
+                    tileNumberByNodeKey={tileNumberByNodeKey}
                     displayMode={drawerDisplayMode}
                     onChangeDisplayMode={setDrawerDisplayMode}
                     focusRequest={drawerFocusRequest}

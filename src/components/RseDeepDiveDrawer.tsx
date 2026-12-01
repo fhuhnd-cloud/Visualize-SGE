@@ -72,6 +72,7 @@ interface RseDeepDiveDrawerProps {
   lang: NomenclatureLang;
   colorMode: ColorMode;
   labelMode: LabelDisplayMode;
+  tileNumberByNodeKey?: Map<string, number>;
   displayMode: DrawerDisplayMode;
   onChangeDisplayMode: (mode: DrawerDisplayMode) => void;
   focusRequest?: DrawerFocusRequest | null;
@@ -118,6 +119,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   lang,
   colorMode,
   labelMode,
+  tileNumberByNodeKey,
   displayMode,
   onChangeDisplayMode,
   focusRequest,
@@ -581,7 +583,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             const isCurrent = ver.versionKey === activeOverviewVerKey;
             const existingEv = rseEvents.find((e) => e.versionNr === ver.sortOrder);
             const hasSection = timelineVersions.some((tv) => tv.versionKey === ver.versionKey);
-            const stepLaufnr = existingEv?.stepIds[0] || existingEv?.eventId;
+            const tileSeqNum = tileNumberByNodeKey?.get(`${rse.rseId}::${ver.versionKey}`);
             return (
               <button
                 key={ver.versionKey}
@@ -630,8 +632,8 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                 }`}
               >
                 <span className="text-[10px] font-semibold">
-                  {labelMode === 'laufnummer' && stepLaufnr ? (
-                    <span className="font-mono font-bold">{stepLaufnr}</span>
+                  {labelMode === 'laufnummer' && tileSeqNum !== undefined ? (
+                    <span className="font-mono font-bold tabular-nums">{tileSeqNum}</span>
                   ) : (
                     <SgeIndexSpan code={ver.engineeringGenId} />
                   )}
@@ -1275,14 +1277,15 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                             onSelectRse={onSelectRse}
                           />
 
-                          {/* Event Photos Carousel (multi-photo per step, hidden when empty in Presentation Mode) */}
+                          {/* Event Photos Carousel (multi-photo per step; side-by-side grid in near-fullscreen Pop-up) */}
                           <EventMediaCarousel
                             eventId={ev.eventId}
                             mediaRef={ev.mediaRef}
                             title={`${rse.rseId} (${ver.versionKey}) – ${ev.eventId}`}
                             mediaMap={mediaMap}
                             appMode={appMode}
-                            compact
+                            compact={!isPopup}
+                            galleryGrid={isPopup}
                             onUploadFile={onUploadMedia}
                             onUpdateCaption={onUpdateMediaCaption}
                             onDelete={onDeleteMedia}
