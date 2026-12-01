@@ -29,7 +29,6 @@ html[data-font-scale="xl"] {
 @layer base {
   html {
     font-family: var(--font-sans);
-    font-size: calc(16px * var(--sge-font-scale, 1));
   }
 
   .dark body {
@@ -37,42 +36,46 @@ html[data-font-scale="xl"] {
   }
 }
 
-/* Scale arbitrary pixel text utilities cleanly across all workspace content, timeline & detail drawers */
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[8px\] {
-  font-size: calc(8px * var(--sge-font-scale, 1));
-}
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[8\.5px\] {
-  font-size: calc(8.5px * var(--sge-font-scale, 1));
-}
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[9px\] {
-  font-size: calc(9px * var(--sge-font-scale, 1));
-}
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[9\.5px\] {
-  font-size: calc(9.5px * var(--sge-font-scale, 1));
-}
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[10px\] {
-  font-size: calc(10px * var(--sge-font-scale, 1));
-}
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[10\.5px\] {
+/* Scale typography EXCLUSIVELY inside tiles ([data-sge-tile="true"]); all other UI keeps default sizes */
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"].text-\[10\.5px\],
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[10\.5px\] {
   font-size: calc(10.5px * var(--sge-font-scale, 1));
 }
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[11px\] {
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[8px\] {
+  font-size: calc(8px * var(--sge-font-scale, 1));
+}
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[8\.5px\] {
+  font-size: calc(8.5px * var(--sge-font-scale, 1));
+}
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[9px\] {
+  font-size: calc(9px * var(--sge-font-scale, 1));
+}
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[9\.5px\] {
+  font-size: calc(9.5px * var(--sge-font-scale, 1));
+}
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[10px\] {
+  font-size: calc(10px * var(--sge-font-scale, 1));
+}
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[11px\] {
   font-size: calc(11px * var(--sge-font-scale, 1));
 }
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[11\.5px\] {
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[11\.5px\] {
   font-size: calc(11.5px * var(--sge-font-scale, 1));
 }
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[12px\] {
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[12px\] {
   font-size: calc(12px * var(--sge-font-scale, 1));
 }
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[13px\] {
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[13px\] {
   font-size: calc(13px * var(--sge-font-scale, 1));
 }
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[13\.5px\] {
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[13\.5px\] {
   font-size: calc(13.5px * var(--sge-font-scale, 1));
 }
-html[data-font-scale]:not([data-font-scale="md"]) :is(main, [data-drawer-root], [data-timeline-bar]) .text-\[14px\] {
-  font-size: calc(14px * var(--sge-font-scale, 1));
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-xs {
+  font-size: calc(0.75rem * var(--sge-font-scale, 1));
+}
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-sm {
+  font-size: calc(0.875rem * var(--sge-font-scale, 1));
 }
 
 .engineering-grid-bg {

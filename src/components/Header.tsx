@@ -245,12 +245,12 @@ export const Header: React.FC<HeaderProps> = ({
   const fontIdx = Math.max(0, FONT_STEPS.findIndex((f) => f.id === fontScale));
   const currentFontLabel = FONT_STEPS[fontIdx]?.label ?? 'Normal (100 %)';
 
-  /** Compact global font-size switcher (A- / A / A+, persisted in localStorage) */
+  /** Compact tile font-size switcher (A- / A / A+, persisted in localStorage) */
   const renderFontSizeControl = () => (
     <div
       role="group"
-      aria-label="Globale Schriftgröße"
-      title={`Schriftgröße: ${currentFontLabel}`}
+      aria-label="Kachel-Schriftgröße"
+      title={`Kachel-Schriftgröße: ${currentFontLabel}`}
       className="inline-flex h-7 shrink-0 items-center rounded-lg border border-slate-300 bg-white p-0.5 text-[10.5px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
     >
       <button

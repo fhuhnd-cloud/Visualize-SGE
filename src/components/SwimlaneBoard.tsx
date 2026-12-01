@@ -329,6 +329,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     return (
       <article
         key={rse.rseId}
+        data-sge-tile="true"
         role="button"
         tabIndex={0}
         onClick={() => onSelectRse(rse.rseId)}

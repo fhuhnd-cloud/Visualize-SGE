@@ -3038,6 +3038,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 type="button"
                                                 data-node-key={nodeKey}
                                                 data-interactive-node="true"
+                                                data-sge-tile="true"
                                                 onClick={() => {
                                                   setSelectedKombiIds(scopedKombiKeys);
                                                   onSelectRse(rse.rseId, verIdx, 'overview');
@@ -3124,6 +3125,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                             }`}
                                           >
                                             <div
+                                              data-sge-tile="true"
                                               className={`relative transition-opacity ${
                                                 !matchesFilter
                                                   ? 'opacity-20 hover:opacity-85'
