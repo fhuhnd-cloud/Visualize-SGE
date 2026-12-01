@@ -166,12 +166,11 @@ interface EntityEditModalsProps {
 }
 
 const ARROW_TYPES = [
-  'Weiterentwicklung (Optimierung)',
-  'Problembehebung (Fehler-Reaktion)',
-  'Konzeptwechsel (Paradigmenbruch)',
-  'Konzept-Transfer (Bewährte Lösung übernehmen)',
-  'Spurübergreifende Wirkbeziehung (Löst Problem in anderer Spur)',
-  'Meilenstein-Erprobung (Praxistest)',
+  'Problem für / erfordert',
+  'ermöglicht / begünstigt',
+  'kombiniert mit',
+  'überarbeitet',
+  'übernommen',
 ];
 
 /** Visual ISEM Color Code Picker Grid */
@@ -766,7 +765,19 @@ const UpsertArrowForm: React.FC<
       dataset.versions[Math.min(1, dataset.versions.length - 1)]?.versionKey ||
       'v1.0'
   );
-  const [arrowType, setArrowType] = useState(ex?.arrowType || ARROW_TYPES[0]);
+  const [arrowType, setArrowType] = useState(
+    ex?.arrowType && ARROW_TYPES.includes(ex.arrowType)
+      ? ex.arrowType
+      : ex?.category === 'enables'
+        ? 'ermöglicht / begünstigt'
+        : ex?.category === 'combinedWith'
+          ? 'kombiniert mit'
+          : ex?.category === 'revised'
+            ? 'überarbeitet'
+            : ex?.category === 'carriedOver'
+              ? 'übernommen'
+              : ARROW_TYPES[0]
+  );
   const [causeIdRaw, setCauseIdRaw] = useState(ex?.causeIdRaw || '');
   const [rationale, setRationale] = useState(ex?.rationale || '');
 

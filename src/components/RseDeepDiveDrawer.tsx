@@ -9,6 +9,8 @@ import {
   Layers,
   Lightbulb,
   Link2,
+  Maximize2,
+  Minimize2,
   Plus,
   RefreshCw,
   Trash2,
@@ -18,6 +20,9 @@ import {
   AppMode,
   ColorMode,
   CustomPalette,
+  DrawerDisplayMode,
+  DrawerFocusSection,
+  LabelDisplayMode,
   MediaAttachment,
   NomenclatureLang,
   PhaseVersionConfig,
@@ -52,6 +57,12 @@ import { ReferenceBarAndTable } from './ReferenceBarAndTable';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
+export interface DrawerFocusRequest {
+  versionKey?: string;
+  section?: DrawerFocusSection;
+  nonce: number;
+}
+
 interface RseDeepDiveDrawerProps {
   rseId: string | null;
   arrowId: string | null;
@@ -60,6 +71,10 @@ interface RseDeepDiveDrawerProps {
   appMode: AppMode;
   lang: NomenclatureLang;
   colorMode: ColorMode;
+  labelMode: LabelDisplayMode;
+  displayMode: DrawerDisplayMode;
+  onChangeDisplayMode: (mode: DrawerDisplayMode) => void;
+  focusRequest?: DrawerFocusRequest | null;
   palette: CustomPalette;
   mediaMap: Record<string, MediaAttachment>;
   onClose: () => void;
@@ -102,6 +117,10 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   appMode,
   lang,
   colorMode,
+  labelMode,
+  displayMode,
+  onChangeDisplayMode,
+  focusRequest,
   palette,
   mediaMap,
   onClose,
@@ -121,6 +140,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   onOpenLightbox,
 }) => {
   const isEdit = appMode === 'edit';
+  const isPopup = displayMode === 'popup';
   const [expandedLearningId, setExpandedLearningId] = useState<string | null>(null);
   const [editingMicroId, setEditingMicroId] = useState<string | null>(null);
   const [microDraft, setMicroDraft] = useState<{
@@ -138,14 +158,20 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   });
   const [activeJumpVerKey, setActiveJumpVerKey] = useState<string | null>(null);
   const [highlightedVerKey, setHighlightedVerKey] = useState<string | null>(null);
+  const [highlightedTargetKey, setHighlightedTargetKey] = useState<string | null>(null);
   const arrowBodyRef = useRef<HTMLDivElement | null>(null);
   const drawerBodyRef = useRef<HTMLDivElement | null>(null);
+  const kombiSectionRef = useRef<HTMLElement | null>(null);
   const versionSectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const causesSectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const learningsSectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const microsSectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const highlightTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setActiveJumpVerKey(null);
     setHighlightedVerKey(null);
+    setHighlightedTargetKey(null);
     if (highlightTimerRef.current !== null) {
       window.clearTimeout(highlightTimerRef.current);
       highlightTimerRef.current = null;
@@ -160,20 +186,61 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
     };
   }, []);
 
+  const triggerHighlight = (verKey: string | null, targetKey: string | null) => {
+    setHighlightedVerKey(verKey);
+    setHighlightedTargetKey(targetKey);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedVerKey(null);
+      setHighlightedTargetKey(null);
+      highlightTimerRef.current = null;
+    }, 1800);
+  };
+
   const jumpToGenerationSection = (versionKey: string) => {
     setActiveJumpVerKey(versionKey);
     const el = versionSectionRefs.current[versionKey];
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setHighlightedVerKey(versionKey);
-    if (highlightTimerRef.current !== null) {
-      window.clearTimeout(highlightTimerRef.current);
-    }
-    highlightTimerRef.current = window.setTimeout(() => {
-      setHighlightedVerKey((prev) => (prev === versionKey ? null : prev));
-      highlightTimerRef.current = null;
-    }, 1600);
+    triggerHighlight(versionKey, null);
   };
+
+  // Handle deep-link jumps triggered by clicking top count tags on Swimlane cards
+  useEffect(() => {
+    if (!focusRequest || !rseId) return;
+    const raf = window.requestAnimationFrame(() => {
+      const { versionKey, section } = focusRequest;
+      if (versionKey) setActiveJumpVerKey(versionKey);
+
+      if (section === 'kombi' && kombiSectionRef.current) {
+        kombiSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        triggerHighlight(null, 'kombi');
+        return;
+      }
+      if (versionKey && section === 'micros' && microsSectionRefs.current[versionKey]) {
+        microsSectionRefs.current[versionKey]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        triggerHighlight(versionKey, `micros:${versionKey}`);
+        return;
+      }
+      if (versionKey && section === 'causes' && causesSectionRefs.current[versionKey]) {
+        causesSectionRefs.current[versionKey]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        triggerHighlight(versionKey, `causes:${versionKey}`);
+        return;
+      }
+      if (versionKey && section === 'learnings' && learningsSectionRefs.current[versionKey]) {
+        learningsSectionRefs.current[versionKey]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        triggerHighlight(versionKey, `learnings:${versionKey}`);
+        return;
+      }
+      if (versionKey && versionSectionRefs.current[versionKey]) {
+        versionSectionRefs.current[versionKey]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        triggerHighlight(versionKey, null);
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [focusRequest, rseId]);
 
   const rseById = useMemo(
     () => new Map(dataset.rseList.map((r) => [r.rseId, r])),
@@ -205,7 +272,14 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
       .filter((c): c is NonNullable<typeof c> => Boolean(c));
 
     return (
-      <aside className="relative flex h-full w-[92vw] max-w-[460px] flex-col border-l border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+      <aside
+        data-drawer-root="true"
+        className={`relative flex flex-col bg-white shadow-2xl dark:bg-slate-900 ${
+          isPopup
+            ? 'h-[88vh] w-[90vw] max-w-[1160px] overflow-hidden rounded-2xl border border-slate-300 dark:border-slate-700'
+            : 'h-full w-[92vw] max-w-[460px] border-l border-slate-300 dark:border-slate-700'
+        }`}
+      >
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-800 dark:bg-slate-950/60">
           <div>
             <div className="flex items-center gap-2">
@@ -234,7 +308,21 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             )}
             <button
               type="button"
+              onClick={() => onChangeDisplayMode(isPopup ? 'sidebar' : 'popup')}
+              title={
+                isPopup
+                  ? 'An den rechten Rand minimieren'
+                  : 'Als Fast-Vollbild-Pop-up vergrößern'
+              }
+              aria-label={isPopup ? 'Minimieren' : 'Vergrößern'}
+              className="rounded-md p-1.5 text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
+            >
+              {isPopup ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
               onClick={onClose}
+              title="Schließen"
               className="rounded-md p-1.5 text-slate-500 hover:bg-slate-200/70"
             >
               <X className="h-4 w-4" />
@@ -396,8 +484,13 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
 
   return (
     <aside
+      data-drawer-root="true"
       aria-label={`RSE Deep-Dive: ${rse.rseId}`}
-      className="relative flex h-full w-[94vw] max-w-[560px] flex-col border-l border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+      className={`relative flex flex-col bg-white shadow-2xl dark:bg-slate-900 ${
+        isPopup
+          ? 'h-[88vh] w-[90vw] max-w-[1280px] overflow-hidden rounded-2xl border border-slate-300 dark:border-slate-700'
+          : 'h-full w-[94vw] max-w-[560px] border-l border-slate-300 dark:border-slate-700'
+      }`}
     >
       {/* Header */}
       <div className="border-b border-slate-200 bg-slate-50/90 px-5 py-4 dark:border-slate-800 dark:bg-slate-950/60">
@@ -448,7 +541,25 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             )}
             <button
               type="button"
+              onClick={() => onChangeDisplayMode(isPopup ? 'sidebar' : 'popup')}
+              title={
+                isPopup
+                  ? 'An den rechten Rand minimieren'
+                  : 'Als Fast-Vollbild-Pop-up vergrößern'
+              }
+              aria-label={
+                isPopup
+                  ? 'An den rechten Rand minimieren'
+                  : 'Als Fast-Vollbild-Pop-up vergrößern'
+              }
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
+            >
+              {isPopup ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
               onClick={onClose}
+              title="Schließen"
               aria-label="Deep-Dive schließen"
               className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
             >
@@ -457,7 +568,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
           </div>
         </div>
 
-        {/* Mini Version Status Strip (adapts dynamically to added/removed columns) */}
+        {/* Mini Version Status Strip (adapts dynamically to added/removed columns & labelMode) */}
         <div
           style={{
             gridTemplateColumns: `repeat(${Math.max(1, dataset.versions.length)}, minmax(0, 1fr))`,
@@ -470,6 +581,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             const isCurrent = ver.versionKey === activeOverviewVerKey;
             const existingEv = rseEvents.find((e) => e.versionNr === ver.sortOrder);
             const hasSection = timelineVersions.some((tv) => tv.versionKey === ver.versionKey);
+            const stepLaufnr = existingEv?.stepIds[0] || existingEv?.eventId;
             return (
               <button
                 key={ver.versionKey}
@@ -518,7 +630,11 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                 }`}
               >
                 <span className="text-[10px] font-semibold">
-                  <SgeIndexSpan code={ver.engineeringGenId} />
+                  {labelMode === 'laufnummer' && stepLaufnr ? (
+                    <span className="font-mono font-bold">{stepLaufnr}</span>
+                  ) : (
+                    <SgeIndexSpan code={ver.engineeringGenId} />
+                  )}
                 </span>
                 <span className="font-mono text-[9px] font-bold">
                   {stCode
@@ -696,7 +812,14 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
 
         {/* KOMBI-xx Integrations */}
         {kombis.length > 0 && (
-          <section className="space-y-2.5">
+          <section
+            ref={kombiSectionRef}
+            className={`space-y-2.5 scroll-mt-4 rounded-xl transition-all duration-300 ${
+              highlightedTargetKey === 'kombi'
+                ? 'p-2 ring-2 ring-teal-500 ring-offset-2 dark:ring-offset-slate-900'
+                : ''
+            }`}
+          >
             <div className="flex items-center gap-1.5 text-xs font-bold text-teal-800 dark:text-teal-300">
               <Link2 className="h-4 w-4" />
               <span>Funktionsintegrationen ({kombis.length})</span>
@@ -960,7 +1083,16 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
 
                           {/* Linked Ursachen */}
                           {(linkedCauses.length > 0 || isEdit) && (
-                            <div className="space-y-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                            <div
+                              ref={(el) => {
+                                causesSectionRefs.current[ver.versionKey] = el;
+                              }}
+                              className={`space-y-2 border-t border-slate-100 pt-2.5 dark:border-slate-800 rounded-lg transition-all duration-300 ${
+                                highlightedTargetKey === `causes:${ver.versionKey}`
+                                  ? 'p-2 ring-2 ring-amber-500 bg-amber-50/40 dark:bg-amber-950/30'
+                                  : ''
+                              }`}
+                            >
                               <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                                   <FlaskConical className="h-3.5 w-3.5" />
@@ -1046,7 +1178,16 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
 
                           {/* Steps & Learnings */}
                           {(ev.stepIds.length > 0 || linkedLearnings.length > 0) && (
-                            <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800">
+                            <div
+                              ref={(el) => {
+                                learningsSectionRefs.current[ver.versionKey] = el;
+                              }}
+                              className={`flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800 rounded-lg transition-all duration-300 ${
+                                highlightedTargetKey === `learnings:${ver.versionKey}`
+                                  ? 'p-2 ring-2 ring-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/35'
+                                  : ''
+                              }`}
+                            >
                               {ev.stepIds.map((sId) => (
                                 <span
                                   key={sId}
@@ -1152,12 +1293,21 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
 
                       {/* Nested Vertical Sub-Timeline of Micro-Iterations */}
                       {(verMicros.length > 0 || isEdit) && (
-                        <div className="mt-2 rounded-lg border border-blue-200/80 bg-blue-50/35 p-2.5 dark:border-blue-900/60 dark:bg-blue-950/20">
+                        <div
+                          ref={(el) => {
+                            microsSectionRefs.current[ver.versionKey] = el;
+                          }}
+                          className={`mt-2 rounded-lg border p-2.5 transition-all duration-300 ${
+                            highlightedTargetKey === `micros:${ver.versionKey}`
+                              ? 'border-blue-500 bg-blue-50/80 ring-2 ring-blue-500 dark:bg-blue-950/50'
+                              : 'border-blue-200/80 bg-blue-50/35 dark:border-blue-900/60 dark:bg-blue-950/20'
+                          }`}
+                        >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1.5 text-[11px] font-bold text-blue-800 dark:text-blue-300">
                               <RefreshCw className="h-3.5 w-3.5" />
                               <span>
-                                Mikro-Iterationen in {ver.versionKey} ({verMicros.length})
+                                Mikro-Iterationen in {formatSgeCodeUnicode(ver.engineeringGenId)} ({verMicros.length})
                               </span>
                             </div>
                             {isEdit && (

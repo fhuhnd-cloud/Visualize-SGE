@@ -3,6 +3,7 @@ import {
   ColorMode,
   CustomPalette,
   EdgeCategory,
+  EdgeLayer,
   NomenclatureLang,
   PaletteSwatch,
   SgeVariationFilterGroup,
@@ -219,26 +220,26 @@ export const CANONICAL_SGE_LANES = [
   'S9_Benutzeroberflaeche',
 ] as const;
 
-/** Mandatory SGE & Figure 2 color palette */
+/** Mandatory SGE & Figure 2 color palette (vivid saturated fills; UD yellow intentionally preserved unchanged!) */
 export const DEFAULT_SGE_PALETTE: CustomPalette = {
   BASE: {
-    bg: '#E2E8F0',
-    border: '#64748B',
-    text: '#1E293B',
+    bg: '#CBD5E1',
+    border: '#475569',
+    text: '#0F172A',
   },
   CV: {
-    bg: '#DBEAFE',
-    border: '#2563EB',
+    bg: '#93C5FD',
+    border: '#1D4ED8',
     text: '#1E3A8A',
   },
   NEW: {
-    bg: '#F3E8FF',
-    border: '#7C3AED',
+    bg: '#D8B4FE',
+    border: '#6D28D9',
     text: '#4C1D95',
   },
   EC: {
-    bg: '#FFEDD5',
-    border: '#EA580C',
+    bg: '#FDBA74',
+    border: '#C2410C',
     text: '#7C2D12',
   },
   UD: {
@@ -247,52 +248,52 @@ export const DEFAULT_SGE_PALETTE: CustomPalette = {
     text: '#713F12',
   },
   REM: {
-    bg: '#FECACA',
-    border: '#DC2626',
+    bg: '#FCA5A5',
+    border: '#B91C1C',
     text: '#7F1D1D',
     dashed: true,
   },
   KOMBI: {
-    bg: '#CCFBF1',
+    bg: '#5EEAD4',
     border: '#0D9488',
-    text: '#134E4A',
+    text: '#115E59',
   },
 };
 
-/** Clean high-contrast variation marker colors (for dots, corners, stacked bars, reference badges) */
+/** Clean high-contrast saturated SGE variation marker colors (bars, tags, reference badges) */
 export const VARIATION_MARKER_COLORS: Record<
   SgeVariationKind | 'BASE',
   { dot: string; bg: string; border: string; text: string }
 > = {
   BASE: {
-    dot: '#64748B',
-    bg: '#F1F5F9',
-    border: '#64748B',
-    text: '#334155',
+    dot: '#475569',
+    bg: '#CBD5E1',
+    border: '#475569',
+    text: '#0F172A',
   },
   CV: {
-    dot: '#2563EB',
-    bg: '#DBEAFE',
-    border: '#2563EB',
+    dot: '#1D4ED8',
+    bg: '#93C5FD',
+    border: '#1D4ED8',
     text: '#1E3A8A',
   },
   AV: {
-    dot: '#EA580C',
-    bg: '#FFEDD5',
-    border: '#EA580C',
-    text: '#9A3412',
+    dot: '#C2410C',
+    bg: '#FDBA74',
+    border: '#C2410C',
+    text: '#7C2D12',
   },
   PV: {
-    dot: '#7C3AED',
-    bg: '#F3E8FF',
-    border: '#7C3AED',
-    text: '#5B21B6',
+    dot: '#6D28D9',
+    bg: '#D8B4FE',
+    border: '#6D28D9',
+    text: '#4C1D95',
   },
   REM: {
-    dot: '#DC2626',
-    bg: '#FEE2E2',
-    border: '#DC2626',
-    text: '#991B1B',
+    dot: '#B91C1C',
+    bg: '#FCA5A5',
+    border: '#B91C1C',
+    text: '#7F1D1D',
   },
 };
 
@@ -662,71 +663,98 @@ export function getLaneDisplayName(spurId: string, dashboardName?: string): stri
 }
 
 export interface EdgeStyleConfig {
+  layer: EdgeLayer;
+  layerLabel: string;
   label: string;
   shortLabel: string;
   strokeLight: string;
   strokeDark: string;
   strokeWidth: number;
+  defaultOpacity: number;
   dashArray?: string;
   badgeClass: string;
 }
 
+export const FLOW_EDGE_CATEGORIES: EdgeCategory[] = ['revised', 'carriedOver'];
+export const CAUSAL_EDGE_CATEGORIES: EdgeCategory[] = ['problemFor', 'enables', 'combinedWith'];
+export const ALL_EDGE_CATEGORIES: EdgeCategory[] = [
+  'problemFor',
+  'enables',
+  'combinedWith',
+  'revised',
+  'carriedOver',
+];
+
+/** Canonical two-layer arrow taxonomy (Schicht A: Entwicklungsfluss, Schicht B: Kausale Wirkbeziehungen) */
 export const EDGE_STYLES: Record<EdgeCategory, EdgeStyleConfig> = {
-  optimization: {
-    label: 'Weiterentwicklung (Optimierung)',
-    shortLabel: 'Optimierung',
-    strokeLight: '#2563EB',
-    strokeDark: '#60A5FA',
-    strokeWidth: 2.2,
-    badgeClass:
-      'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/80',
-  },
-  bugfix: {
-    label: 'Problembehebung (Fehler-Reaktion)',
-    shortLabel: 'Problembehebung',
-    strokeLight: '#DC2626',
-    strokeDark: '#F87171',
-    strokeWidth: 2.6,
-    badgeClass:
-      'bg-red-50 text-red-800 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800/80',
-  },
-  paradigmShift: {
-    label: 'Konzeptwechsel (Paradigmenbruch)',
-    shortLabel: 'Konzeptwechsel',
-    strokeLight: '#7C3AED',
-    strokeDark: '#A78BFA',
-    strokeWidth: 3.4,
-    badgeClass:
-      'bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800/80',
-  },
-  transfer: {
-    label: 'Konzept-Transfer (Bewährte Lösung übernehmen)',
-    shortLabel: 'Konzept-Transfer',
-    strokeLight: '#16A34A',
-    strokeDark: '#4ADE80',
-    strokeWidth: 2.4,
-    dashArray: '8 4',
-    badgeClass:
-      'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/80',
-  },
-  crossLane: {
-    label: 'Spurübergreifende Wirkbeziehung (Löst Problem in anderer Spur)',
-    shortLabel: 'Spurübergreifend',
-    strokeLight: '#D97706',
-    strokeDark: '#FBBF24',
-    strokeWidth: 2.6,
-    dashArray: '2.5 4.5',
-    badgeClass:
-      'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/80',
-  },
-  milestoneTest: {
-    label: 'Meilenstein-Erprobung (Praxistest)',
-    shortLabel: 'Erprobung',
-    strokeLight: '#64748B',
-    strokeDark: '#94A3B8',
-    strokeWidth: 2.0,
-    dashArray: '5 4',
+  revised: {
+    layer: 'flow',
+    layerLabel: 'Entwicklungsfluss',
+    label: 'überarbeitet (Entwicklungsfluss)',
+    shortLabel: 'überarbeitet',
+    strokeLight: '#94A3B8',
+    strokeDark: '#64748B',
+    strokeWidth: 1.5,
+    defaultOpacity: 0.55,
     badgeClass:
       'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
   },
+  carriedOver: {
+    layer: 'flow',
+    layerLabel: 'Entwicklungsfluss',
+    label: 'übernommen (Weiterführung / Konzept-Transfer)',
+    shortLabel: 'übernommen',
+    strokeLight: '#3B82F6',
+    strokeDark: '#60A5FA',
+    strokeWidth: 1.8,
+    defaultOpacity: 0.65,
+    dashArray: '6 3',
+    badgeClass:
+      'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/80',
+  },
+  problemFor: {
+    layer: 'causal',
+    layerLabel: 'Wirkbeziehung',
+    label: 'Problem für / erfordert',
+    shortLabel: 'Problem für / erfordert',
+    strokeLight: '#EA580C',
+    strokeDark: '#FB923C',
+    strokeWidth: 2.5,
+    defaultOpacity: 0.9,
+    badgeClass:
+      'bg-orange-50 text-orange-800 border-orange-300 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800/80',
+  },
+  enables: {
+    layer: 'causal',
+    layerLabel: 'Wirkbeziehung',
+    label: 'ermöglicht / begünstigt',
+    shortLabel: 'ermöglicht / begünstigt',
+    strokeLight: '#16A34A',
+    strokeDark: '#4ADE80',
+    strokeWidth: 2.5,
+    defaultOpacity: 0.9,
+    badgeClass:
+      'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/80',
+  },
+  combinedWith: {
+    layer: 'causal',
+    layerLabel: 'Wirkbeziehung',
+    label: 'kombiniert mit (KOMBI-Integration)',
+    shortLabel: 'kombiniert mit',
+    strokeLight: '#0D9488',
+    strokeDark: '#14B8A6',
+    strokeWidth: 2.6,
+    defaultOpacity: 0.92,
+    dashArray: '5 3',
+    badgeClass:
+      'bg-teal-50 text-teal-800 border-teal-300 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800/80',
+  },
 };
+
+export const ARROW_TYPE_OPTIONS: { category: EdgeCategory; label: string; layer: EdgeLayer }[] = [
+  { category: 'problemFor', label: 'Problem für / erfordert', layer: 'causal' },
+  { category: 'enables', label: 'ermöglicht / begünstigt', layer: 'causal' },
+  { category: 'combinedWith', label: 'kombiniert mit', layer: 'causal' },
+  { category: 'revised', label: 'überarbeitet', layer: 'flow' },
+  { category: 'carriedOver', label: 'übernommen', layer: 'flow' },
+];

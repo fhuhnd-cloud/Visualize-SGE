@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Upload } from 'lucide-react';
 import { DataTablesView } from './components/DataTablesView';
 import { EntityEditModals, ModalState } from './components/EntityEditModals';
@@ -6,7 +6,7 @@ import { Header } from './components/Header';
 import { IntegrationsAndMediaView } from './components/IntegrationsAndMediaView';
 import { IntegrityBanner } from './components/IntegrityBanner';
 import { LightboxModal, LightboxPayload } from './components/LightboxModal';
-import { RseDeepDiveDrawer } from './components/RseDeepDiveDrawer';
+import { DrawerFocusRequest, RseDeepDiveDrawer } from './components/RseDeepDiveDrawer';
 import { RseMatrixView } from './components/RseMatrixView';
 import { Swimlane2DGraphView } from './components/Swimlane2DGraphView';
 import { SwimlaneBoard } from './components/SwimlaneBoard';
@@ -16,6 +16,10 @@ import {
   ColorMode,
   CustomPalette,
   DetailLevel,
+  DrawerDisplayMode,
+  DrawerFocusSection,
+  EdgeCategory,
+  LabelDisplayMode,
   MediaAttachment,
   NomenclatureLang,
   SgeDataset,
@@ -25,6 +29,7 @@ import {
   WorkspaceView,
 } from './types/sge';
 import {
+  classifyArrowType,
   downloadEmptySgeTemplateXlsx,
   downloadSampleProjectXlsx,
   downloadUpdatedXlsx,
@@ -102,20 +107,95 @@ export default function App() {
   const [topMenuCollapsed, setTopMenuCollapsed] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
-  // Version Slider, Perspective Filters (ISEM vs Model of SGE), Color Mode (default: ISEM), Photos Toggle, Custom Palette, Search
+  // Version Slider, Perspective Filters (ISEM vs SGE), Color Mode (default: ISEM), Label Mode, Default Drawer Mode, Photos, Palette, Search
   const [selectedVersionIndex, setSelectedVersionIndex] = useState<number>(6);
   const [activeColorFilters, setActiveColorFilters] = useState<StatusColorGroup[]>([]);
   const [activeVariationFilters, setActiveVariationFilters] = useState<SgeVariationFilterGroup[]>([]);
   const [colorMode, setColorMode] = useState<ColorMode>('planning');
+  const [labelMode, setLabelMode] = useState<LabelDisplayMode>('kennung');
+  const [defaultDrawerMode, setDefaultDrawerMode] = useState<DrawerDisplayMode>('sidebar');
+  const [drawerDisplayMode, setDrawerDisplayMode] = useState<DrawerDisplayMode>('sidebar');
+  const [drawerFocusRequest, setDrawerFocusRequest] = useState<DrawerFocusRequest | null>(null);
   const [showPhotos, setShowPhotos] = useState<boolean>(true);
   const [palette, setPalette] = useState<CustomPalette>(() => loadPaletteFromLocalStorage());
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Right Deep-Dive Drawer (RSE or Arrow), Edit Modal, and Lightbox
+  // Right / Pop-up Detail Drawer (RSE or Arrow), Edit Modal, and Lightbox
   const [selectedRseId, setSelectedRseId] = useState<string | null>(null);
   const [selectedArrowId, setSelectedArrowId] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
   const [lightboxItem, setLightboxItem] = useState<LightboxPayload | null>(null);
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const openRseDetail = useCallback(
+    (rseId: string, verIdx?: number, focusSection?: DrawerFocusSection) => {
+      const wasClosed = !selectedRseId && !selectedArrowId;
+      if (wasClosed) {
+        setDrawerDisplayMode(defaultDrawerMode);
+      }
+      setSelectedArrowId(null);
+      setSelectedRseId(rseId);
+      if (verIdx !== undefined) {
+        setSelectedVersionIndex(verIdx);
+      }
+      const targetVerKey =
+        verIdx !== undefined && dataset?.versions[verIdx]
+          ? dataset.versions[verIdx].versionKey
+          : undefined;
+      if (focusSection || targetVerKey) {
+        setDrawerFocusRequest({
+          versionKey: targetVerKey,
+          section: focusSection,
+          nonce: Date.now(),
+        });
+      }
+    },
+    [selectedRseId, selectedArrowId, defaultDrawerMode, dataset]
+  );
+
+  const openArrowDetail = useCallback(
+    (arrowId: string) => {
+      const wasClosed = !selectedRseId && !selectedArrowId;
+      if (wasClosed) {
+        setDrawerDisplayMode(defaultDrawerMode);
+      }
+      setSelectedRseId(null);
+      setSelectedArrowId(arrowId);
+    },
+    [selectedRseId, selectedArrowId, defaultDrawerMode]
+  );
+
+  // Close Detail Drawer on click outside (in both Sidebar and Pop-up mode) WITHOUT blocking mousewheel scrolling on the main view!
+  useEffect(() => {
+    if (!selectedRseId && !selectedArrowId) return;
+    const onPointerDown = (e: PointerEvent) => {
+      pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
+    };
+    const onClick = (e: MouseEvent) => {
+      if (modal || lightboxItem) return;
+      const start = pointerDownPosRef.current;
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) {
+        return; // Ignore drag-pan gestures
+      }
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest(
+          '[data-drawer-root], [data-interactive-node], [role="dialog"], header, button, a, input, select, textarea'
+        )
+      ) {
+        return;
+      }
+      setSelectedRseId(null);
+      setSelectedArrowId(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [selectedRseId, selectedArrowId, modal, lightboxItem]);
 
   // Locally persisted media (IndexedDB)
   const [mediaMap, setMediaMap] = useState<Record<string, MediaAttachment>>({});
@@ -150,7 +230,20 @@ export default function App() {
           Boolean(persisted?.dataset?.rseList?.[0]?.systemDomain) &&
           Array.isArray(persisted?.dataset?.events?.[0]?.references);
         if (persisted?.dataset && persisted.dataset.rseList.length > 0 && hasNewSchema) {
-          setDataset(persisted.dataset);
+          // Auto-migrate any legacy EdgeCategory strings in persisted IndexedDB arrows
+          const validEdgeCats = new Set<EdgeCategory>([
+            'revised',
+            'carriedOver',
+            'problemFor',
+            'enables',
+            'combinedWith',
+          ]);
+          const migratedArrows = persisted.dataset.arrows.map((a) =>
+            validEdgeCats.has(a.category)
+              ? a
+              : { ...a, category: classifyArrowType(a.arrowType, a.rationale) }
+          );
+          setDataset({ ...persisted.dataset, arrows: migratedArrows });
           setChangeCount(persisted.changeCount ?? 0);
           setSelectedVersionIndex(Math.max(0, persisted.dataset.versions.length - 1));
           setLoading(false);
@@ -413,9 +506,8 @@ export default function App() {
   };
 
   const mediaCount = Object.keys(mediaMap).length;
-  const effectiveTopMenuCollapsed = topMenuCollapsed && activeView === 'swimlane2d';
   const showTimelineBar =
-    !effectiveTopMenuCollapsed && dataset && (activeView === 'board' || activeView === 'matrix');
+    !topMenuCollapsed && dataset && (activeView === 'board' || activeView === 'matrix');
 
   return (
     <div
@@ -424,7 +516,7 @@ export default function App() {
       onDrop={handleDrop}
       className="flex h-screen w-screen flex-col overflow-hidden bg-[#F8FAFC] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100"
     >
-      {report && dataset && !effectiveTopMenuCollapsed && (
+      {report && dataset && (
         <Header
           activeView={activeView}
           onChangeView={setActiveView}
@@ -434,8 +526,17 @@ export default function App() {
           onChangeDetailLevel={setDetailLevel}
           colorMode={colorMode}
           onChangeColorMode={setColorMode}
+          labelMode={labelMode}
+          onChangeLabelMode={setLabelMode}
+          defaultDrawerMode={defaultDrawerMode}
+          onChangeDefaultDrawerMode={(m) => {
+            setDefaultDrawerMode(m);
+            if (selectedRseId || selectedArrowId) setDrawerDisplayMode(m);
+          }}
           showPhotos={showPhotos}
           onToggleShowPhotos={() => setShowPhotos((p) => !p)}
+          collapsed={topMenuCollapsed}
+          onToggleCollapsed={() => setTopMenuCollapsed((p) => !p)}
           mediaCount={mediaCount}
           changeCount={changeCount}
           onExcelFileSelected={handleExcelFileSelected}
@@ -479,7 +580,7 @@ export default function App() {
         </div>
       )}
 
-      {report && dataset && !integrityDismissed && !effectiveTopMenuCollapsed && (
+      {report && dataset && !integrityDismissed && !topMenuCollapsed && (
         <IntegrityBanner
           sourceName={dataset.sourceName}
           isBundledDefault={dataset.isBundledDefault && changeCount === 0}
@@ -549,6 +650,7 @@ export default function App() {
                 detailLevel={detailLevel}
                 colorMode={colorMode}
                 onChangeColorMode={setColorMode}
+                labelMode={labelMode}
                 showPhotos={showPhotos}
                 onToggleShowPhotos={() => setShowPhotos((p) => !p)}
                 lang={lang}
@@ -564,7 +666,7 @@ export default function App() {
                 mediaMap={mediaMap}
                 selectedRseId={selectedRseId}
                 selectedArrowId={selectedArrowId}
-                topMenuCollapsed={effectiveTopMenuCollapsed}
+                topMenuCollapsed={topMenuCollapsed}
                 onToggleTopMenu={() => setTopMenuCollapsed((p) => !p)}
                 onCollapseGlobalDeepDive={() => {
                   if (detailLevel === 3) setDetailLevel(1);
@@ -593,15 +695,8 @@ export default function App() {
                     `Produktgeneration ${genId} gelöscht`
                   )
                 }
-                onSelectRse={(id, verIdx) => {
-                  setSelectedArrowId(null);
-                  setSelectedRseId(id);
-                  if (verIdx !== undefined) setSelectedVersionIndex(verIdx);
-                }}
-                onSelectArrow={(arrowId) => {
-                  setSelectedRseId(null);
-                  setSelectedArrowId(arrowId);
-                }}
+                onSelectRse={openRseDetail}
+                onSelectArrow={openArrowDetail}
                 onQuickStatusChange={handleQuickStatusChange}
                 onAddEventReference={(eventId, ref) =>
                   mutateDataset(
@@ -637,6 +732,7 @@ export default function App() {
                 rseStates={rseStates}
                 appMode={appMode}
                 detailLevel={detailLevel}
+                labelMode={labelMode}
                 showPhotos={showPhotos}
                 lang={lang}
                 activeColorFilters={activeColorFilters}
@@ -647,8 +743,11 @@ export default function App() {
                 selectedRseId={selectedRseId}
                 mediaMap={mediaMap}
                 onSelectRse={(id) => {
-                  setSelectedArrowId(null);
-                  setSelectedRseId((prev) => (prev === id ? null : id));
+                  if (selectedRseId === id) {
+                    setSelectedRseId(null);
+                  } else {
+                    openRseDetail(id);
+                  }
                 }}
                 onQuickStatusChange={handleQuickStatusChange}
                 onAddEventReference={(eventId, ref) =>
@@ -680,6 +779,7 @@ export default function App() {
                 appMode={appMode}
                 detailLevel={detailLevel}
                 lang={lang}
+                labelMode={labelMode}
                 selectedVersionIndex={selectedVersionIndex}
                 selectedVersion={selectedVersion}
                 activeColorFilters={activeColorFilters}
@@ -689,10 +789,7 @@ export default function App() {
                 searchQuery={searchQuery}
                 selectedRseId={selectedRseId}
                 mediaMap={mediaMap}
-                onSelectRse={(id) => {
-                  setSelectedArrowId(null);
-                  setSelectedRseId(id);
-                }}
+                onSelectRse={(id) => openRseDetail(id)}
                 onSelectVersionIndex={setSelectedVersionIndex}
                 onOpenModal={setModal}
                 onUploadMedia={handleUploadMedia}
@@ -709,10 +806,7 @@ export default function App() {
                 appMode={appMode}
                 palette={palette}
                 mediaMap={mediaMap}
-                onSelectRse={(id) => {
-                  setSelectedArrowId(null);
-                  setSelectedRseId(id);
-                }}
+                onSelectRse={(id) => openRseDetail(id)}
                 onEditMicroIteration={(microId, patch) =>
                   mutateDataset(
                     (prev) => updateMicroIteration(prev, microId, patch),
@@ -734,28 +828,23 @@ export default function App() {
                   dataset={dataset}
                   appMode={appMode}
                   palette={palette}
-                  onSelectRse={(id) => {
-                    setSelectedArrowId(null);
-                    setSelectedRseId(id);
-                  }}
+                  onSelectRse={(id) => openRseDetail(id)}
                   onOpenModal={setModal}
                 />
               </div>
             )}
 
-            {/* Floating Overlay Detail Drawer (RSE oder Kausalpfeil) — never shrinks the workspace! */}
+            {/* Non-Blocking Floating Detail Drawer (Right Sidebar OR Centered Near-Fullscreen Pop-up)
+                — Main view remains 100% scrollable while open; clicking outside closes automatically! */}
             {(selectedRseId || selectedArrowId) && (
               <div
-                onClick={() => {
-                  setSelectedRseId(null);
-                  setSelectedArrowId(null);
-                }}
-                className="fixed inset-0 z-40 flex justify-end bg-slate-950/15 backdrop-blur-[0.5px]"
+                className={
+                  drawerDisplayMode === 'popup'
+                    ? 'pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-slate-950/25 p-4'
+                    : 'pointer-events-none fixed inset-y-0 right-0 z-40 flex justify-end'
+                }
               >
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="h-full max-w-[95vw] shadow-2xl"
-                >
+                <div className="pointer-events-auto flex h-full max-w-[95vw] items-center">
                   <RseDeepDiveDrawer
                     rseId={selectedRseId}
                     arrowId={selectedArrowId}
@@ -764,6 +853,10 @@ export default function App() {
                     appMode={appMode}
                     lang={lang}
                     colorMode={colorMode}
+                    labelMode={labelMode}
+                    displayMode={drawerDisplayMode}
+                    onChangeDisplayMode={setDrawerDisplayMode}
+                    focusRequest={drawerFocusRequest}
                     palette={palette}
                     mediaMap={mediaMap}
                     onClose={() => {

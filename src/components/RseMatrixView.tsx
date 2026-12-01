@@ -5,6 +5,7 @@ import {
   ColorMode,
   CustomPalette,
   DetailLevel,
+  LabelDisplayMode,
   MediaAttachment,
   NomenclatureLang,
   PhaseVersionConfig,
@@ -13,7 +14,11 @@ import {
   StatusCode,
   StatusColorGroup,
 } from '../types/sge';
-import { computeVersionKpis } from '../utils/sgeAnalytics';
+import {
+  computeColumnPerspectiveShares,
+  computeRseStatesAtVersion,
+  computeVersionKpis,
+} from '../utils/sgeAnalytics';
 import {
   VARIATION_MARKER_COLORS,
   formatLaneCodeAndLabel,
@@ -39,6 +44,7 @@ interface RseMatrixViewProps {
   appMode: AppMode;
   detailLevel: DetailLevel;
   lang: NomenclatureLang;
+  labelMode?: LabelDisplayMode;
   selectedVersionIndex: number;
   selectedVersion: PhaseVersionConfig;
   activeColorFilters: StatusColorGroup[];
@@ -66,12 +72,10 @@ const ISEM_STACK_GROUPS: { group: Exclude<StatusColorGroup, 'KOMBI'>; label: str
   { group: 'REM', label: 'REM' },
 ];
 
-const SGE_STACK_GROUPS: { group: SgeVariationFilterGroup; label: string }[] = [
-  { group: 'BASE', label: 'G₁ Ref.' },
+const SGE_STACK_GROUPS: { group: 'CV' | 'AV' | 'PV'; label: string }[] = [
   { group: 'CV', label: 'CV' },
   { group: 'AV', label: 'AV' },
   { group: 'PV', label: 'PV' },
-  { group: 'REM', label: 'REM' },
 ];
 
 export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
@@ -79,6 +83,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   appMode,
   detailLevel,
   lang,
+  labelMode = 'kennung',
   selectedVersionIndex,
   selectedVersion,
   activeColorFilters,
@@ -106,14 +111,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
     [dataset.rseList]
   );
 
-  const activeKombiSet = useMemo(() => {
-    if (hoveredKombiIds.length > 0) return new Set(hoveredKombiIds);
-    if (selectedRseId) {
-      const sel = rseById.get(selectedRseId);
-      if (sel && sel.currentKombiIds.length > 0) return new Set(sel.currentKombiIds);
-    }
-    return new Set<string>();
-  }, [hoveredKombiIds, selectedRseId, rseById]);
+  // Only highlight KOMBI cells explicitly hovered (never whole RSE rows)
+  const activeKombiSet = useMemo(() => new Set(hoveredKombiIds), [hoveredKombiIds]);
 
   const dashboardBySpur = useMemo(
     () => new Map(dataset.dashboard.map((d) => [d.spurId, d])),
@@ -142,16 +141,30 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
     return map;
   }, [dataset]);
 
+  const sgeSharesByVersionKey = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof computeColumnPerspectiveShares>>();
+    for (const v of dataset.versions) {
+      const states = computeRseStatesAtVersion(dataset, v);
+      map.set(v.versionKey, computeColumnPerspectiveShares(states, 'variation', palette));
+    }
+    return map;
+  }, [dataset, palette]);
+
   const maxBarTotal = useMemo(() => {
     let m = 1;
     for (const v of dataset.versions) {
-      const k = kpisByVersionKey.get(v.versionKey);
-      if (!k) continue;
-      const tot = k.activeCount + k.removedHereCount;
-      if (tot > m) m = tot;
+      if (colorMode === 'variation') {
+        const sgeTot = sgeSharesByVersionKey.get(v.versionKey)?.total ?? 0;
+        if (sgeTot > m) m = sgeTot;
+      } else {
+        const k = kpisByVersionKey.get(v.versionKey);
+        if (!k) continue;
+        const tot = k.activeCount + k.removedHereCount;
+        if (tot > m) m = tot;
+      }
     }
     return m;
-  }, [dataset.versions, kpisByVersionKey]);
+  }, [dataset.versions, kpisByVersionKey, sgeSharesByVersionKey, colorMode]);
 
   const filteredMatrixRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -203,7 +216,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               {colorMode === 'planning'
                 ? 'Perspektive ISEM: Verteilung der Entwicklungs- & Planungskategorien (BASE, CV, EC, UD, NEW, REM).'
-                : 'Perspektive Model of SGE: Verteilung der Variationsarten (G₁ Referenz, CV, AV, PV, REM).'}
+                : 'Perspektive SGE: Verteilung der drei Variationsarten (CV, AV, PV – ohne REM).'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[10px]">
@@ -215,10 +228,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                       <span
                         style={{
                           backgroundColor: sw.bg,
-                          borderColor: sw.border,
-                          borderStyle: sw.dashed ? 'dashed' : 'solid',
                         }}
-                        className="h-2.5 w-2.5 rounded-xs border"
+                        className="h-2.5 w-2.5 rounded-xs"
                       />
                       {seg.label}
                     </span>
@@ -231,10 +242,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                       <span
                         style={{
                           backgroundColor: vc.bg,
-                          borderColor: vc.border,
-                          borderStyle: seg.group === 'REM' ? 'dashed' : 'solid',
                         }}
-                        className="h-2.5 w-2.5 rounded-xs border"
+                        className="h-2.5 w-2.5 rounded-xs"
                       />
                       {seg.label}
                     </span>
@@ -255,8 +264,12 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
               {dataset.versions.map((ver, idx) => {
                 const kpi = kpisByVersionKey.get(ver.versionKey);
                 if (!kpi) return null;
+                const sgeShare = sgeSharesByVersionKey.get(ver.versionKey);
                 const isSel = idx === selectedVersionIndex;
-                const barTotal = kpi.activeCount + kpi.removedHereCount;
+                const barTotal =
+                  colorMode === 'variation'
+                    ? sgeShare?.total ?? 0
+                    : kpi.activeCount + kpi.removedHereCount;
                 const barHeightPx = Math.max(16, Math.round((barTotal / maxBarTotal) * 148));
 
                 return (
@@ -271,18 +284,19 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                     }`}
                   >
                     <span className="mb-1 font-mono text-[10px] font-bold text-slate-700 tabular-nums dark:text-slate-200">
-                      {kpi.activeCount}
-                      {kpi.removedHereCount > 0 ? ` (+${kpi.removedHereCount})` : ''}
+                      {colorMode === 'variation'
+                        ? barTotal
+                        : `${kpi.activeCount}${kpi.removedHereCount > 0 ? ` (+${kpi.removedHereCount})` : ''}`}
                     </span>
 
-                    {/* Stacked vertical bar */}
+                    {/* Stacked vertical bar (uniformly solid-filled segments matching tags) */}
                     <div
                       style={{ height: 152 }}
                       className="flex w-full max-w-[54px] flex-col justify-end"
                     >
                       <div
                         style={{ height: barHeightPx }}
-                        className="flex w-full flex-col-reverse overflow-hidden rounded-t-md border border-slate-300/80 shadow-2xs dark:border-slate-700"
+                        className="flex w-full flex-col-reverse overflow-hidden rounded-t-md shadow-2xs"
                       >
                         {colorMode === 'planning'
                           ? ISEM_STACK_GROUPS.map((seg) => {
@@ -296,7 +310,6 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                   style={{
                                     height: `${pct}%`,
                                     backgroundColor: sw.bg,
-                                    borderTop: `1px solid ${sw.border}`,
                                     color: sw.text,
                                   }}
                                   title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} RSE`}
@@ -307,7 +320,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                               );
                             })
                           : SGE_STACK_GROUPS.map((seg) => {
-                              const val = kpi.countsBySgeFilter[seg.group];
+                              const found = sgeShare?.segments.find((s) => s.key === seg.group);
+                              const val = found?.count ?? 0;
                               if (!val) return null;
                               const pct = (val / Math.max(1, barTotal)) * 100;
                               const vc = VARIATION_MARKER_COLORS[seg.group];
@@ -317,10 +331,9 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                   style={{
                                     height: `${pct}%`,
                                     backgroundColor: vc.bg,
-                                    borderTop: `1px solid ${vc.border}`,
                                     color: vc.text,
                                   }}
-                                  title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} RSE`}
+                                  title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} (${found?.pct ?? 0}%)`}
                                   className="flex items-center justify-center overflow-hidden font-mono text-[9px] font-bold"
                                 >
                                   {val >= 4 ? val : ''}
@@ -489,33 +502,16 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                       row.statusByVersionKey[selectedVersion.versionKey] ?? '',
                       row.kombiIds
                     );
-                    const isRowKombiHighlighted =
-                      activeKombiSet.size > 0 &&
-                      row.kombiIds.some((k) => activeKombiSet.has(k));
-                    const isRowKombiDimmed =
-                      activeKombiSet.size > 0 && !isRowKombiHighlighted;
 
                     return (
                       <tr
                         key={row.rseId}
                         onClick={() => onSelectRse(row.rseId)}
-                        onMouseEnter={() => {
-                          if (row.kombiIds.length > 0) setHoveredKombiIds(row.kombiIds);
-                        }}
-                        onMouseLeave={() => setHoveredKombiIds([])}
-                        className={`cursor-pointer transition-all ${
-                          isRowKombiHighlighted
-                            ? 'bg-teal-50/85 ring-1 ring-inset ring-teal-500/80 dark:bg-teal-950/45 dark:ring-teal-400/70'
-                            : isSelected
-                              ? 'bg-blue-50/70 dark:bg-blue-950/35'
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                        } ${
-                          !rowMatches
-                            ? 'opacity-35 hover:opacity-85'
-                            : isRowKombiDimmed
-                              ? 'opacity-35 hover:opacity-85'
-                              : ''
-                        }`}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-blue-50/70 dark:bg-blue-950/35'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        } ${!rowMatches ? 'opacity-35 hover:opacity-85' : ''}`}
                       >
                         <td className="sticky left-0 z-10 bg-inherit px-3 py-2 font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                           {row.rseId}
@@ -535,11 +531,14 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                             {row.kombiIds.map((kId) => (
                               <span
                                 key={kId}
+                                onMouseEnter={() => setHoveredKombiIds([kId])}
+                                onMouseLeave={() => setHoveredKombiIds([])}
                                 style={{
                                   backgroundColor: palette.KOMBI.bg,
                                   borderColor: palette.KOMBI.border,
                                   color: palette.KOMBI.text,
                                 }}
+                                title={`${kId} – beteiligte Kacheln hervorheben`}
                                 className="inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9px] font-bold"
                               >
                                 <Link2 className="h-2.5 w-2.5" />
@@ -564,8 +563,15 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                             palette,
                             master?.currentLifecycle
                           );
-                          const isCellHighlighted = cellMatchesFilter(codeVal, row.kombiIds);
                           const ev = eventByCellKey.get(`${row.rseId}::${ver.versionKey}`);
+                          const cellKombis = ev?.kombiPartIds ?? [];
+                          const isCellKombiHighlighted =
+                            activeKombiSet.size > 0 &&
+                            cellKombis.some((k) => activeKombiSet.has(k));
+                          const isCellKombiDimmed =
+                            activeKombiSet.size > 0 && !isCellKombiHighlighted;
+                          const isCellHighlighted = cellMatchesFilter(codeVal, cellKombis);
+                          const stepLaufnr = ev?.stepIds[0] || ev?.eventId;
 
                           return (
                             <td
@@ -585,6 +591,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                 }
                               }}
                               onMouseEnter={(e) => {
+                                if (cellKombis.length > 0) setHoveredKombiIds(cellKombis);
                                 if (!codeVal) return;
                                 setTooltip({
                                   x: e.clientX,
@@ -592,7 +599,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                   badge: codeVal,
                                   badgeSwatch: sw,
                                   title: `${row.rseId} · ${row.name}`,
-                                  subtitle: `${formatSgeCodeUnicode(ver.engineeringGenId)} · ${stripVersionPrefix(ver.phaseName)}${ev ? ` (${ev.eventId})` : ''}`,
+                                  subtitle: `${formatSgeCodeUnicode(ver.engineeringGenId)} · ${stripVersionPrefix(ver.phaseName)}${stepLaufnr ? ` (${stepLaufnr})` : ''}`,
                                   description: ev?.stateDescription || master?.functionSummary,
                                   rationale: ev?.rationale || undefined,
                                 });
@@ -602,7 +609,10 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                   prev ? { ...prev, x: e.clientX, y: e.clientY } : prev
                                 )
                               }
-                              onMouseLeave={() => setTooltip(null)}
+                              onMouseLeave={() => {
+                                setHoveredKombiIds([]);
+                                setTooltip(null);
+                              }}
                               className={`border-l border-slate-100 px-1.5 py-1.5 text-center dark:border-slate-800/80 ${
                                 isColSelected ? 'bg-blue-50/50 dark:bg-blue-950/25' : ''
                               }`}
@@ -615,15 +625,23 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                     color: sw.text,
                                     borderStyle: sw.dashed ? 'dashed' : 'solid',
                                   }}
-                                  className={`inline-flex min-w-[58px] items-center justify-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold transition-opacity ${
+                                  className={`inline-flex min-w-[58px] items-center justify-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold transition-all ${
+                                    isCellKombiHighlighted
+                                      ? 'ring-2 ring-teal-500 ring-offset-1 shadow-sm'
+                                      : ''
+                                  } ${
                                     hasActiveMatrixFilters && !isCellHighlighted
                                       ? 'opacity-20'
-                                      : 'opacity-100'
+                                      : isCellKombiDimmed
+                                        ? 'opacity-30'
+                                        : 'opacity-100'
                                   }`}
                                 >
-                                  {colorMode === 'variation'
-                                    ? getVariationShortLabel(codeVal, lang)
-                                    : formatStatusCodeDisplay(codeVal, lang)}
+                                  {labelMode === 'laufnummer' && stepLaufnr
+                                    ? stepLaufnr
+                                    : colorMode === 'variation'
+                                      ? getVariationShortLabel(codeVal, lang)
+                                      : formatStatusCodeDisplay(codeVal, lang)}
                                 </span>
                               ) : (
                                 <span className="font-mono text-[10px] text-slate-300 dark:text-slate-700">

@@ -18,6 +18,7 @@ import {
   ColorMode,
   CustomPalette,
   DetailLevel,
+  LabelDisplayMode,
   MediaAttachment,
   NomenclatureLang,
   PhaseVersionConfig,
@@ -65,6 +66,7 @@ interface SwimlaneBoardProps {
   rseStates: Map<string, RseStateAtVersion>;
   appMode: AppMode;
   detailLevel: DetailLevel;
+  labelMode?: LabelDisplayMode;
   showPhotos?: boolean;
   lang: NomenclatureLang;
   activeColorFilters: StatusColorGroup[];
@@ -92,6 +94,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   rseStates,
   appMode,
   detailLevel,
+  labelMode = 'kennung',
   showPhotos = true,
   lang,
   activeColorFilters,
@@ -292,11 +295,20 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     const isFinal = activeEvent ? isEventFinalState(activeEvent, rseAllEvents) : !isRemoved;
     const borderVisual = getCardBorderStyle(isFinal, isRemoved);
 
-    const cardKombiIds =
-      kombiIdsAtVersion.length > 0 ? kombiIdsAtVersion : rse.currentKombiIds;
+    const cardKombiIds = kombiIdsAtVersion;
     const isKombiHighlighted =
       activeKombiSet.size > 0 && cardKombiIds.some((k) => activeKombiSet.has(k));
     const isKombiDimmed = activeKombiSet.size > 0 && !isKombiHighlighted;
+    const stepLaufnr = activeEvent?.stepIds[0] || activeEvent?.eventId || rse.rseId;
+    const renderBoardLabel = () =>
+      labelMode === 'laufnummer' ? (
+        <span className="font-mono font-extrabold leading-none">{stepLaufnr}</span>
+      ) : (
+        <SgeIndexSpan
+          code={selectedVersion.engineeringGenId || selectedVersion.generationId}
+          sup={rse.rseId}
+        />
+      );
 
     const isMinimal = detailLevel === 0;
     const isCompact = detailLevel === 1 && !isLaneExpanded;
@@ -360,22 +372,16 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
         {isMinimal ? (
           <div className="flex items-center gap-2 min-w-0">
             <span className="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-slate-900 shadow-2xs">
-              <SgeIndexSpan
-                code={selectedVersion.engineeringGenId || selectedVersion.generationId}
-                sup={rse.rseId}
-              />
+              {renderBoardLabel()}
             </span>
             <span className="truncate text-[10.5px] font-medium text-slate-700">{rse.name}</span>
           </div>
         ) : isCompact ? (
           <>
-            {/* 1 - KOMPAKT: Kennung far-left spanning vertically across both rows; title flush right beside it */}
+            {/* 1 - KOMPAKT: Kennung/Laufnr. far-left spanning vertically across both rows; title flush right beside it */}
             <div className="flex items-stretch gap-2 min-w-0">
               <span className="inline-flex shrink-0 items-center justify-center self-stretch rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-1 text-[10px] font-extrabold leading-none text-slate-900 shadow-2xs">
-                <SgeIndexSpan
-                  code={selectedVersion.engineeringGenId || selectedVersion.generationId}
-                  sup={rse.rseId}
-                />
+                {renderBoardLabel()}
               </span>
               <div className="min-w-0 flex-1 flex flex-col justify-center">
                 <h4
@@ -440,14 +446,11 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
         ) : (
         <>
         <div>
-          {/* Top Row (Standard & Deep Dive): Bordered Kennung top-left + Perspective Code */}
+          {/* Top Row (Standard & Deep Dive): Bordered Kennung/Laufnr. top-left + Perspective Code */}
           <div className="flex items-start justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-slate-900 shadow-2xs">
-                <SgeIndexSpan
-                  code={selectedVersion.engineeringGenId || selectedVersion.generationId}
-                  sup={rse.rseId}
-                />
+                {renderBoardLabel()}
               </span>
               {isEdit && effectiveCode ? (
                 <select

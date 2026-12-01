@@ -491,7 +491,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
             {(
               [
                 { id: 'planning', label: 'ISEM' },
-                { id: 'variation', label: 'Model of SGE' },
+                { id: 'variation', label: 'SGE' },
               ] as const
             ).map((m) => (
               <button

@@ -566,7 +566,7 @@ export function computePerspectiveShares(
         label,
         count,
         pct: pcts[idx],
-        color: sw.border,
+        color: sw.bg,
         bg: sw.bg,
         border: sw.border,
         text: sw.text,
@@ -576,26 +576,34 @@ export function computePerspectiveShares(
     return { segments, total };
   }
 
-  // Model of SGE ('variation')
-  const order: { key: SgeVariationFilterGroup; label: string }[] = [
-    { key: 'BASE', label: 'G₁' },
+  // SGE ('variation'): STRICTLY CV, AV, PV only (NO REM in SGE bar charts; BASE counts as CV)
+  const order: { key: 'CV' | 'AV' | 'PV'; label: string }[] = [
     { key: 'CV', label: 'CV' },
     { key: 'AV', label: 'AV' },
     { key: 'PV', label: 'PV' },
-    { key: 'REM', label: 'REM' },
   ];
-  const counts: Record<SgeVariationFilterGroup, number> = {
-    BASE: 0,
+  const counts: Record<'CV' | 'AV' | 'PV', number> = {
     CV: 0,
     AV: 0,
     PV: 0,
-    REM: 0,
   };
+  let sgeTotal = 0;
   for (const s of valid) {
-    counts[statusCodeToSgeFilterGroup(s)]++;
+    if (s === 'REM') continue;
+    const grp = statusCodeToSgeFilterGroup(s);
+    if (grp === 'BASE' || grp === 'CV') {
+      counts.CV++;
+      sgeTotal++;
+    } else if (grp === 'AV') {
+      counts.AV++;
+      sgeTotal++;
+    } else if (grp === 'PV') {
+      counts.PV++;
+      sgeTotal++;
+    }
   }
   const orderedCounts = order.map(({ key }) => counts[key]);
-  const pcts = roundPercentagesTo100(orderedCounts, total);
+  const pcts = roundPercentagesTo100(orderedCounts, sgeTotal);
   const segments: PerspectiveShareSegment[] = order.map(({ key, label }, idx) => {
     const vc = VARIATION_MARKER_COLORS[key];
     const count = orderedCounts[idx];
@@ -604,11 +612,44 @@ export function computePerspectiveShares(
       label,
       count,
       pct: pcts[idx],
-      color: vc.dot,
+      color: vc.bg,
       bg: vc.bg,
       border: vc.border,
       text: vc.text,
-      dashed: key === 'REM',
+      dashed: false,
+    };
+  });
+  return { segments, total: sgeTotal };
+}
+
+/**
+ * Computes SGE bar shares strictly for CV, AV, PV (NO REM) from direct counts.
+ */
+export function buildSgeSharesFromCounts(counts: {
+  CV: number;
+  AV: number;
+  PV: number;
+}): { segments: PerspectiveShareSegment[]; total: number } {
+  const order: { key: 'CV' | 'AV' | 'PV'; label: string }[] = [
+    { key: 'CV', label: 'CV' },
+    { key: 'AV', label: 'AV' },
+    { key: 'PV', label: 'PV' },
+  ];
+  const orderedCounts = [counts.CV, counts.AV, counts.PV];
+  const total = counts.CV + counts.AV + counts.PV;
+  const pcts = roundPercentagesTo100(orderedCounts, total);
+  const segments: PerspectiveShareSegment[] = order.map(({ key, label }, idx) => {
+    const vc = VARIATION_MARKER_COLORS[key];
+    return {
+      key,
+      label,
+      count: orderedCounts[idx],
+      pct: pcts[idx],
+      color: vc.bg,
+      bg: vc.bg,
+      border: vc.border,
+      text: vc.text,
+      dashed: false,
     };
   });
   return { segments, total };
@@ -616,8 +657,11 @@ export function computePerspectiveShares(
 
 /**
  * Single shared source of truth for BOTH column-header percentage bars (all RSEs)
- * and per-lane summary percentage bars (filtered to one lane's RSE IDs).
- * Includes all active RSEs (including CV carryovers) plus RSEs removed in this column ('REM').
+ * and per-lane summary percentage bars (filtered to one lane's RSE IDs) as well as Matrix Evaluation.
+ *
+ * - In ISEM ('planning'): BASE, CV, EC, UD, NEW, REM across active + removed_here RSEs.
+ * - In SGE ('variation'): STRICTLY CV, AV, PV (NO REM!), aggregating ALL variation contributions
+ *   from each RSE's events & references (fixing e.g. S2 E_{2,1} missing AV) plus unchanged CV carryovers.
  */
 export function computeColumnPerspectiveShares(
   rseStates: Map<string, RseStateAtVersion> | undefined,
@@ -628,20 +672,56 @@ export function computeColumnPerspectiveShares(
   if (!rseStates) {
     return { ...computePerspectiveShares([], colorMode, palette), activeCount: 0, removedHereCount: 0 };
   }
-  const statuses: StatusCode[] = [];
+
   let activeCount = 0;
   let removedHereCount = 0;
+
+  if (colorMode === 'planning') {
+    const statuses: StatusCode[] = [];
+    for (const [rseId, st] of rseStates.entries()) {
+      if (filterRseIds && !filterRseIds.has(rseId)) continue;
+      if (st.presence === 'active' && st.statusCode) {
+        statuses.push(st.statusCode);
+        activeCount++;
+      } else if (st.presence === 'removed_here') {
+        statuses.push('REM');
+        removedHereCount++;
+      }
+    }
+    const shares = computePerspectiveShares(statuses, colorMode, palette);
+    return { ...shares, activeCount, removedHereCount };
+  }
+
+  // SGE ('variation'): count ALL CV, AV, PV shares (NO REM!) across active RSEs & their event references
+  const sgeCounts = { CV: 0, AV: 0, PV: 0 };
   for (const [rseId, st] of rseStates.entries()) {
     if (filterRseIds && !filterRseIds.has(rseId)) continue;
-    if (st.presence === 'active' && st.statusCode) {
-      statuses.push(st.statusCode);
-      activeCount++;
-    } else if (st.presence === 'removed_here') {
-      statuses.push('REM');
+    if (st.presence === 'removed_here') {
       removedHereCount++;
+      continue;
     }
+    if (st.presence !== 'active' || !st.statusCode) continue;
+    activeCount++;
+
+    const ev = st.eventAtVersion;
+    if (ev && ev.statusCode !== 'REM' && ev.references.length > 0) {
+      const rc = countReferencesByVariation(ev.references);
+      const refSum = rc.CV + rc.AV + rc.PV;
+      if (refSum > 0) {
+        sgeCounts.CV += rc.CV;
+        sgeCounts.AV += rc.AV;
+        sgeCounts.PV += rc.PV;
+        continue;
+      }
+    }
+    // Fallback to status code (e.g. pure CV carryover without explicit event, or event without refs)
+    const grp = statusCodeToSgeFilterGroup(st.statusCode);
+    if (grp === 'BASE' || grp === 'CV') sgeCounts.CV++;
+    else if (grp === 'AV') sgeCounts.AV++;
+    else if (grp === 'PV') sgeCounts.PV++;
   }
-  const shares = computePerspectiveShares(statuses, colorMode, palette);
+
+  const shares = buildSgeSharesFromCounts(sgeCounts);
   return { ...shares, activeCount, removedHereCount };
 }
 

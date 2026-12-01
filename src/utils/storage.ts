@@ -13,7 +13,7 @@ const MEDIA_STORE = 'media_attachments';
 const STATE_STORE = 'dataset_state';
 const ACTIVE_DATASET_KEY = 'active_working_dataset';
 
-const PALETTE_STORAGE_KEY = 'duckomat_sge_v14_palette';
+const PALETTE_STORAGE_KEY = 'duckomat_sge_v15_palette';
 
 export function createEmptyEdits(): ProjectEditsOverlay {
   return {

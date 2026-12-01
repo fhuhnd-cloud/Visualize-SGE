@@ -108,33 +108,51 @@ export function parseVariationKind(raw: string): SgeVariationKind {
   return 'PV';
 }
 
-export function classifyArrowType(rawType: string): EdgeCategory {
+/**
+ * Backward-compatible two-layer arrow classification:
+ * Layer A (Development Flow): 'revised' (überarbeitet), 'carriedOver' (übernommen)
+ * Layer B (Causal Relations): 'problemFor' (Problem für / erfordert), 'enables' (ermöglicht / begünstigt), 'combinedWith' (kombiniert mit)
+ */
+export function classifyArrowType(rawType: string, rationale = ''): EdgeCategory {
   const t = normalizeKey(rawType);
+  const r = normalizeKey(rationale);
+
+  // Explicit or legacy KOMBI / combinedWith
   if (
+    t.includes('kombiniert') ||
+    t.includes('kombi') ||
+    t.includes('verschm') ||
+    t.includes('integral') ||
+    t.includes('integration')
+  ) {
+    return 'combinedWith';
+  }
+
+  // Explicit enables / begünstigt
+  if (
+    t.includes('ermoeglicht') ||
+    t.includes('beguenstigt') ||
+    t.includes('voraussetzung') ||
+    t.includes('bauraum')
+  ) {
+    return 'enables';
+  }
+
+  // Explicit or legacy Problembehebung / Problem für / erfordert
+  if (
+    t.includes('problemfuer') ||
+    t.includes('erfordert') ||
     t.includes('problembehebung') ||
     t.includes('fehlerreaktion') ||
     t.includes('fehler') ||
     t.includes('bugfix') ||
-    t.includes('reaktion')
+    t.includes('reaktion') ||
+    t.includes('engpass')
   ) {
-    return 'bugfix';
+    return 'problemFor';
   }
-  if (
-    t.includes('konzeptwechsel') ||
-    t.includes('paradigmenbruch') ||
-    t.includes('paradigma') ||
-    t.includes('umbruch')
-  ) {
-    return 'paradigmShift';
-  }
-  if (
-    t.includes('konzepttransfer') ||
-    t.includes('transfer') ||
-    t.includes('uebernehmen') ||
-    t.includes('bewaehrte')
-  ) {
-    return 'transfer';
-  }
+
+  // Legacy Spurübergreifende Wirkbeziehung -> Problem für / erfordert OR ermöglicht / begünstigt based on rationale
   if (
     t.includes('spuruebergreifend') ||
     t.includes('wirkbeziehung') ||
@@ -142,17 +160,34 @@ export function classifyArrowType(rawType: string): EdgeCategory {
     t.includes('schnittstelle') ||
     t.includes('querwirkung')
   ) {
-    return 'crossLane';
+    if (
+      r.includes('ermoeglicht') ||
+      r.includes('beguenstigt') ||
+      r.includes('bauraum') ||
+      r.includes('schafft') ||
+      r.includes('voraussetzung') ||
+      r.includes('platz') ||
+      r.includes('entlastet')
+    ) {
+      return 'enables';
+    }
+    return 'problemFor';
   }
+
+  // Explicit or legacy Konzept-Transfer / übernommen
   if (
-    t.includes('meilenstein') ||
-    t.includes('erprobung') ||
-    t.includes('praxistest') ||
-    t.includes('test')
+    t.includes('uebernommen') ||
+    t.includes('konzepttransfer') ||
+    t.includes('transfer') ||
+    t.includes('uebernehmen') ||
+    t.includes('bewaehrte') ||
+    t.includes('weiterfuehrung')
   ) {
-    return 'milestoneTest';
+    return 'carriedOver';
   }
-  return 'optimization';
+
+  // Explicit überarbeitet + legacy Konzeptwechsel / Optimierung / Weiterentwicklung / Erprobung
+  return 'revised';
 }
 
 export function resolveCanonicalLane(rawSpur: string): string {
@@ -509,9 +544,9 @@ function populateEventReferences(
         const srcRse = rseById.get(srcRseId);
         const srcVer = fromStep?.versionNr ? verBySort.get(fromStep.versionNr) : undefined;
         const vType: SgeVariationKind =
-          a.category === 'transfer'
+          a.category === 'carriedOver'
             ? 'CV'
-            : a.category === 'paradigmShift'
+            : a.category === 'combinedWith'
               ? 'PV'
               : 'AV';
         pushRef({
@@ -1311,19 +1346,20 @@ export function parseExcelBuffer(
       if (!id && !from && !to) continue;
       const arrowType = acc.get(['Pfeil_Typ (Visuelle Darstellung)', 'Pfeil_Typ']);
       const causeIdRaw = acc.get(['Begruendung_Ursache_ID']);
+      const rationale = acc.get([
+        'Begründung des Entwicklungsschritts (Anzeige am Pfeil)',
+        'Begruendung des Entwicklungsschritts',
+      ]);
       arrows.push({
         id: id || `P_${row.rowIndex}`,
         from,
         to,
         arrowType,
-        category: classifyArrowType(arrowType),
+        category: classifyArrowType(arrowType, rationale),
         causeIdRaw,
         causeIds: parseIdList(causeIdRaw),
         laneRef: acc.get(['Spur_Bezug']),
-        rationale: acc.get([
-          'Begründung des Entwicklungsschritts (Anzeige am Pfeil)',
-          'Begruendung des Entwicklungsschritts',
-        ]),
+        rationale,
         layoutDirection: acc.get(['Wirkrichtung_Layout']),
         rowIndex: row.rowIndex,
       });

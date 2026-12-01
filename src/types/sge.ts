@@ -34,8 +34,20 @@ export type WorkspaceView = 'swimlane2d' | 'board' | 'matrix' | 'media' | 'table
 /** Two-level system hierarchy under overall system "Wasch- und Sortieranlage" */
 export type SystemDomainId = 'waschanlage' | 'sortiermodul';
 
-/** Flexible causal arrow visibility in 2D Swimlane */
-export type ArrowDisplayMode = 'focus' | 'all' | 'off';
+/** Flexible two-layer arrow visibility presets in 2D Swimlane */
+export type ArrowDisplayMode = 'causal' | 'all' | 'flow' | 'focus' | 'off';
+
+/** Global toggle between SGE Kennung (E_{2,1}^{R3.1}) and step sequence ID (E03) */
+export type LabelDisplayMode = 'kennung' | 'laufnummer';
+
+/** Detail Drawer display layout: right sidebar vs near-fullscreen centered pop-up */
+export type DrawerDisplayMode = 'sidebar' | 'popup';
+
+/** Target section inside Detail Drawer when jumping from a card's top count tags */
+export type DrawerFocusSection = 'overview' | 'micros' | 'kombi' | 'causes' | 'learnings' | 'refs';
+
+/** Two-layer arrow taxonomy layer */
+export type EdgeLayer = 'flow' | 'causal';
 
 /** Lifecycle badge for compact Swimlane cards */
 export type CardLifecycleStatus = 'FINAL' | 'UEBERARBEITET' | 'ENTFALL' | 'REFERENZ';
@@ -226,14 +238,16 @@ export interface CauseFinding extends PlanActualMetric {
   rowIndex: number;
 }
 
-/** 10. Verbindungen_Pfeile */
+/** 10. Verbindungen_Pfeile — Two-Layer Taxonomy:
+ *  Layer A (Development Flow): 'revised' (überarbeitet), 'carriedOver' (übernommen)
+ *  Layer B (Causal Relations): 'problemFor' (Problem für / erfordert), 'enables' (ermöglicht / begünstigt), 'combinedWith' (kombiniert mit)
+ */
 export type EdgeCategory =
-  | 'optimization'
-  | 'bugfix'
-  | 'paradigmShift'
-  | 'transfer'
-  | 'crossLane'
-  | 'milestoneTest';
+  | 'revised'
+  | 'carriedOver'
+  | 'problemFor'
+  | 'enables'
+  | 'combinedWith';
 
 export interface ConnectionArrow {
   id: string;

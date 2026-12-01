@@ -38,7 +38,7 @@ import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
 import { ScrollToTopButton } from './ScrollToTopButton';
 
-/** Renders SGE codes like G_2, E_{2,2}, ME G_1 with crisp typographic subscript */
+/** Renders SGE codes like G_1, E_{2,1}^{R3.1}, ME G_1 with crisp, line-height-safe typographic indices */
 export const SgeIndexSpan: React.FC<{
   code: string;
   sup?: string;
@@ -48,23 +48,27 @@ export const SgeIndexSpan: React.FC<{
   const { prefix, sub, suffix } = splitSgeSubscript(code);
   const fullSub = sub && subExtra ? `${sub},${subExtra}` : sub || subExtra || '';
   return (
-    <span className={`inline-flex items-baseline font-mono leading-none ${className}`}>
-      <span>{prefix}</span>
-      {(fullSub || sup) && (
-        <span className="inline-flex flex-col leading-none ml-[1px]">
-          {sup && (
-            <sup className="text-[0.68em] font-bold leading-none -mb-[0.15em] opacity-85">
-              {sup}
-            </sup>
-          )}
-          {fullSub && (
-            <sub className="text-[0.72em] font-bold leading-none top-0">
-              {fullSub}
-            </sub>
-          )}
+    <span className={`inline-flex items-center font-mono leading-none align-middle ${className}`}>
+      <span className="leading-none">{prefix}</span>
+      {sup && fullSub ? (
+        <span className="ml-[1.5px] inline-flex flex-col justify-center gap-[1.5px] leading-none">
+          <span className="text-[0.62em] font-bold leading-none tracking-tight opacity-90">
+            {sup}
+          </span>
+          <span className="text-[0.64em] font-bold leading-none tracking-tight">
+            {fullSub}
+          </span>
         </span>
-      )}
-      {suffix && <span>{suffix}</span>}
+      ) : sup ? (
+        <span className="ml-[1px] self-start -mt-[0.15em] text-[0.64em] font-bold leading-none opacity-90">
+          {sup}
+        </span>
+      ) : fullSub ? (
+        <span className="ml-[1px] self-end translate-y-[0.14em] text-[0.68em] font-bold leading-none">
+          {fullSub}
+        </span>
+      ) : null}
+      {suffix && <span className="leading-none">{suffix}</span>}
     </span>
   );
 };
