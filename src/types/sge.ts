@@ -43,6 +43,9 @@ export type LabelDisplayMode = 'kennung' | 'laufnummer';
 /** Detail Drawer display layout: right sidebar vs near-fullscreen centered pop-up */
 export type DrawerDisplayMode = 'sidebar' | 'popup';
 
+/** Global application typography scale (persisted in localStorage) */
+export type FontScale = 'sm' | 'md' | 'lg' | 'xl';
+
 /** Target section inside Detail Drawer when jumping from a card's top count tags */
 export type DrawerFocusSection = 'overview' | 'micros' | 'kombi' | 'causes' | 'learnings' | 'refs';
 

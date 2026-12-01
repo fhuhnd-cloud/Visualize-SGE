@@ -20,6 +20,7 @@ import {
   DrawerDisplayMode,
   DrawerFocusSection,
   EdgeCategory,
+  FontScale,
   LabelDisplayMode,
   MediaAttachment,
   NomenclatureLang,
@@ -104,6 +105,25 @@ export default function App() {
   const lang: NomenclatureLang = 'en';
 
   const [darkMode, setDarkMode] = useState(false);
+  const [fontScale, setFontScale] = useState<FontScale>(() => {
+    try {
+      const saved = window.localStorage.getItem('sge_font_scale_v1');
+      if (saved === 'sm' || saved === 'md' || saved === 'lg' || saved === 'xl') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'md';
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.fontScale = fontScale;
+    try {
+      window.localStorage.setItem('sge_font_scale_v1', fontScale);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [fontScale]);
+
   const [integrityOpen, setIntegrityOpen] = useState(false);
   const [integrityDismissed, setIntegrityDismissed] = useState(false);
   const [topMenuCollapsed, setTopMenuCollapsed] = useState(false);
@@ -387,28 +407,62 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable ||
+        target?.closest('[role="dialog"], [role="listbox"], [role="menu"]')
+      ) {
+        return;
+      }
+
       if (e.key === 'Escape' && !lightboxItem && !modal) {
         setSelectedRseId(null);
         setSelectedArrowId(null);
-      } else if (
-        e.key === 'ArrowRight' &&
-        dataset &&
-        (activeView === 'board' || activeView === 'matrix')
+        return;
+      }
+
+      // Global 4-way keyboard scrolling for all views with a scrollable workspace container
+      if (
+        !modal &&
+        !lightboxItem &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown' ||
+          e.key === 'ArrowLeft' ||
+          e.key === 'ArrowRight')
       ) {
-        setSelectedVersionIndex((p) => Math.min(dataset.versions.length - 1, p + 1));
-      } else if (
-        e.key === 'ArrowLeft' &&
-        dataset &&
-        (activeView === 'board' || activeView === 'matrix')
-      ) {
-        setSelectedVersionIndex((p) => Math.max(0, p - 1));
+        const scrollEl = document.querySelector<HTMLElement>('[data-main-scroll-container="true"]');
+        if (!scrollEl) return;
+
+        const canScrollY = scrollEl.scrollHeight > scrollEl.clientHeight + 1;
+        const canScrollX = scrollEl.scrollWidth > scrollEl.clientWidth + 1;
+        const step = e.repeat ? 85 : 130;
+        const behavior: ScrollBehavior = e.repeat ? 'auto' : 'smooth';
+
+        if (e.key === 'ArrowUp' && canScrollY) {
+          e.preventDefault();
+          scrollEl.scrollBy({ top: -step, behavior });
+        } else if (e.key === 'ArrowDown' && canScrollY) {
+          e.preventDefault();
+          scrollEl.scrollBy({ top: step, behavior });
+        } else if (e.key === 'ArrowLeft' && canScrollX) {
+          e.preventDefault();
+          scrollEl.scrollBy({ left: -step, behavior });
+        } else if (e.key === 'ArrowRight' && canScrollX) {
+          e.preventDefault();
+          scrollEl.scrollBy({ left: step, behavior });
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dataset, activeView, lightboxItem, modal]);
+  }, [lightboxItem, modal]);
 
   const handleExcelFileSelected = useCallback(
     async (file: File) => {
@@ -651,6 +705,8 @@ export default function App() {
           onResetLocalChanges={handleResetLocalChanges}
           darkMode={darkMode}
           onToggleDarkMode={() => setDarkMode((p) => !p)}
+          fontScale={fontScale}
+          onChangeFontScale={setFontScale}
         />
       )}
 

@@ -42,6 +42,7 @@ import {
   ColorMode,
   DetailLevel,
   DrawerDisplayMode,
+  FontScale,
   LabelDisplayMode,
   WorkspaceView,
 } from '../types/sge';
@@ -95,6 +96,8 @@ interface HeaderProps {
   onResetLocalChanges: () => void;
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  fontScale: FontScale;
+  onChangeFontScale: (scale: FontScale) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -145,6 +148,8 @@ export const Header: React.FC<HeaderProps> = ({
   onResetLocalChanges,
   darkMode,
   onToggleDarkMode,
+  fontScale,
+  onChangeFontScale,
 }) => {
   const headerRef = useRef<HTMLElement>(null);
   const excelInputRef = useRef<HTMLInputElement>(null);
@@ -218,18 +223,76 @@ export const Header: React.FC<HeaderProps> = ({
   const showPhotoToggle =
     (activeView === 'swimlane2d' || activeView === 'board') && detailLevel >= 1;
 
-  // Responsive text labels based on actual available horizontal header width:
-  // Expanded Row 1 has room for labels earlier; Collapsed single-row packs all controls and gracefully
-  // collapses text to icons-only on narrower widths without ever wrapping or clipping the Zoom widget!
-  const showPrimaryText = collapsed ? headerWidth >= 2150 : headerWidth >= 1220;
-  const showSecondaryText = collapsed ? headerWidth >= 2450 : headerWidth >= 1480;
-  const showBrandText = collapsed ? headerWidth >= 1950 : headerWidth >= 1060;
-  const showCollapsedExtraText = headerWidth >= 2350;
+  // Priority-based responsive text reduction (measured via ResizeObserver on available width, NEVER wraps):
+  // In collapsed single-row mode, labels collapse strictly in order:
+  //   (Extras/Right first) -> Step 1: Group 3 (Views) -> Step 2: Group 2 (Arrow Mode) -> Step 3: Group 1 (Detail Levels, LAST!)
+  const showCollapsedExtraText = headerWidth >= 2520;
+  const showPrimaryText = collapsed ? headerWidth >= 1960 : headerWidth >= 1240;
+  const showBrandText = collapsed ? headerWidth >= 1820 : headerWidth >= 1100;
+  const showGroup3ViewsText = collapsed ? headerWidth >= 1660 : headerWidth >= 1220;
+  const showGroup2ArrowsText = collapsed ? headerWidth >= 1420 : headerWidth >= 1140;
+  const showGroup1DetailText = collapsed ? headerWidth >= 1200 : headerWidth >= 1460;
+  const showPhotoText = collapsed ? headerWidth >= 1880 : headerWidth >= 1520;
 
   const isAllArrowsActive = arrowMode === 'all' || arrowMode === 'causal' || arrowMode === 'flow';
 
-  /** Full unshortened Zoom widget (-, optional slider, %, +, Fit) */
-  const renderZoomControl = (withSlider: boolean) => (
+  const FONT_STEPS: { id: FontScale; label: string }[] = [
+    { id: 'sm', label: 'Klein (88 %)' },
+    { id: 'md', label: 'Normal (100 %)' },
+    { id: 'lg', label: 'Groß (114 %)' },
+    { id: 'xl', label: 'Sehr groß (128 %)' },
+  ];
+  const fontIdx = Math.max(0, FONT_STEPS.findIndex((f) => f.id === fontScale));
+  const currentFontLabel = FONT_STEPS[fontIdx]?.label ?? 'Normal (100 %)';
+
+  /** Compact global font-size switcher (A- / A / A+, persisted in localStorage) */
+  const renderFontSizeControl = () => (
+    <div
+      role="group"
+      aria-label="Globale Schriftgröße"
+      title={`Schriftgröße: ${currentFontLabel}`}
+      className="inline-flex h-7 shrink-0 items-center rounded-lg border border-slate-300 bg-white p-0.5 text-[10.5px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+    >
+      <button
+        type="button"
+        disabled={fontIdx <= 0}
+        onClick={() => onChangeFontScale(FONT_STEPS[Math.max(0, fontIdx - 1)].id)}
+        title="Schriftgröße verkleinern"
+        aria-label="Schriftgröße verkleinern"
+        className="rounded px-1 py-0.5 leading-none transition-colors hover:bg-slate-100 disabled:opacity-35 dark:hover:bg-slate-700"
+      >
+        A-
+      </button>
+      <button
+        type="button"
+        onClick={() => onChangeFontScale('md')}
+        title={`Aktuell: ${currentFontLabel} – Klicken zum Zurücksetzen auf Normal`}
+        aria-label={`Schriftgröße zurücksetzen (${currentFontLabel})`}
+        className={`rounded px-1 py-0.5 leading-none transition-colors ${
+          fontScale !== 'md'
+            ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+            : 'text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-700'
+        }`}
+      >
+        A
+      </button>
+      <button
+        type="button"
+        disabled={fontIdx >= FONT_STEPS.length - 1}
+        onClick={() =>
+          onChangeFontScale(FONT_STEPS[Math.min(FONT_STEPS.length - 1, fontIdx + 1)].id)
+        }
+        title="Schriftgröße vergrößern"
+        aria-label="Schriftgröße vergrößern"
+        className="rounded px-1 py-0.5 leading-none transition-colors hover:bg-slate-100 disabled:opacity-35 dark:hover:bg-slate-700"
+      >
+        A+
+      </button>
+    </div>
+  );
+
+  /** Full unshortened Zoom widget (-, slider, %, +, Fit) — IDENTICAL width & sizing in both expanded & collapsed menu bars! */
+  const renderZoomControl = () => (
     <div className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1 dark:border-slate-700 dark:bg-slate-800">
       <button
         type="button"
@@ -240,19 +303,17 @@ export const Header: React.FC<HeaderProps> = ({
       >
         <ZoomOut className="h-3.5 w-3.5" />
       </button>
-      {withSlider && (
-        <input
-          type="range"
-          min={35}
-          max={160}
-          step={5}
-          value={Math.round(zoom * 100)}
-          onChange={(e) => onChangeZoom(Number(e.target.value) / 100)}
-          aria-label="Zoomfaktor"
-          className="h-1 w-20 cursor-pointer accent-blue-600"
-        />
-      )}
-      <span className="w-8 text-center font-mono text-[10px] font-bold tabular-nums text-slate-700 dark:text-slate-200">
+      <input
+        type="range"
+        min={35}
+        max={160}
+        step={5}
+        value={Math.round(zoom * 100)}
+        onChange={(e) => onChangeZoom(Number(e.target.value) / 100)}
+        aria-label="Zoomfaktor"
+        className="h-1 w-20 shrink-0 cursor-pointer accent-blue-600"
+      />
+      <span className="w-8 shrink-0 text-center font-mono text-[10px] font-bold tabular-nums text-slate-700 dark:text-slate-200">
         {Math.round(zoom * 100)}%
       </span>
       <button
@@ -268,7 +329,7 @@ export const Header: React.FC<HeaderProps> = ({
         type="button"
         onClick={onRequestFitZoom}
         title="An Bildschirmbreite anpassen (Fit-to-Screen)"
-        className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+        className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
           isFitMode
             ? 'bg-blue-600 text-white'
             : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700'
@@ -356,7 +417,7 @@ export const Header: React.FC<HeaderProps> = ({
                   }`}
                 >
                   {item.icon}
-                  {showPrimaryText && <span>{item.shortLabel}</span>}
+                  {showGroup3ViewsText && <span>{item.shortLabel}</span>}
                   {item.key === 'media' && mediaCount > 0 && (
                     <span className="rounded-full bg-teal-100 px-1 font-mono text-[9px] font-bold text-teal-800 dark:bg-teal-900/70 dark:text-teal-200">
                       {mediaCount}
@@ -425,7 +486,7 @@ export const Header: React.FC<HeaderProps> = ({
                   }`}
                 >
                   <span>{d.num}</span>
-                  {showSecondaryText && <span> · {d.text}</span>}
+                  {showGroup1DetailText && <span> · {d.text}</span>}
                 </button>
               ))}
             </div>
@@ -445,7 +506,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Camera className="h-3.5 w-3.5 shrink-0" />
-              {showSecondaryText && <span>Fotos</span>}
+              {showPhotoText && <span>Fotos</span>}
             </button>
           )}
 
@@ -469,7 +530,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <Network className="h-3 w-3 shrink-0" />
-                {showPrimaryText && <span>Alles</span>}
+                {showGroup2ArrowsText && <span>Alles</span>}
               </button>
               <button
                 type="button"
@@ -483,7 +544,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <Crosshair className="h-3 w-3 shrink-0" />
-                {showPrimaryText && <span>Fokus</span>}
+                {showGroup2ArrowsText && <span>Fokus</span>}
               </button>
               <button
                 type="button"
@@ -497,7 +558,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <EyeOff className="h-3 w-3 shrink-0" />
-                {showPrimaryText && <span>Aus</span>}
+                {showGroup2ArrowsText && <span>Aus</span>}
               </button>
             </div>
           )}
@@ -686,11 +747,11 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Zone (ALWAYS shrink-0 so Full Zoom + Mode + Import + Collapse are NEVER clipped!) */}
         <div className="flex shrink-0 flex-nowrap items-center gap-1">
-          {/* When collapsed: Deep Dives einklappen directly left of Full Unclipped Zoom (-, %, +, Fit) */}
+          {/* When collapsed: Deep Dives einklappen directly left of IDENTICAL full-width Zoom (-, slider, %, +, Fit) */}
           {collapsed && isSwimlane && (
             <>
               {renderCollapseDeepDivesButton(true)}
-              {renderZoomControl(false)}
+              {renderZoomControl()}
               <div className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
             </>
           )}
@@ -895,6 +956,9 @@ export const Header: React.FC<HeaderProps> = ({
               e.target.value = '';
             }}
           />
+
+          {/* Global Font Size Switcher (A- / A / A+) */}
+          {renderFontSizeControl()}
 
           <button
             type="button"
@@ -1117,7 +1181,7 @@ export const Header: React.FC<HeaderProps> = ({
               {/* Right-aligned: [Alle Deep Dives einklappen] directly left of Zoom Controls */}
               <div className="ml-auto flex shrink-0 items-center gap-1.5">
                 {renderCollapseDeepDivesButton(false)}
-                {renderZoomControl(true)}
+                {renderZoomControl()}
               </div>
             </>
           )}

@@ -367,8 +367,8 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
           borderWidth: `${borderVisual.borderWidth}px`,
           borderStyle: borderVisual.borderStyle,
         }}
-        className={`group relative flex flex-col justify-between rounded-lg text-left transition-all cursor-pointer ${
-          isMinimal ? 'px-2 py-1.5' : isCompact ? 'p-2' : 'p-2.5'
+        className={`group relative flex flex-col justify-between overflow-hidden rounded-lg text-left transition-all cursor-pointer ${
+          isMinimal ? 'px-2 py-1.5' : 'p-0'
         } ${
           isKombiHighlighted
             ? 'ring-2 ring-teal-500 ring-offset-1 shadow-md dark:ring-teal-400 dark:ring-offset-slate-950'
@@ -379,84 +379,84 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
       >
         {isMinimal ? (
           <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-slate-900 shadow-2xs">
+            <span className="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-0.5 text-[11px] font-extrabold leading-none text-slate-900 shadow-2xs">
               {renderBoardLabel()}
             </span>
             <span className="truncate text-[10.5px] font-medium text-slate-700">{rse.name}</span>
           </div>
         ) : isCompact ? (
-          <>
-            {/* 1 - KOMPAKT: Kennung/Laufnr. far-left spanning vertically across both rows; title flush right beside it */}
-            <div className="flex items-stretch gap-2 min-w-0">
-              <span className="inline-flex shrink-0 items-center justify-center self-stretch rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-1 text-[10px] font-extrabold leading-none text-slate-900 shadow-2xs">
-                {renderBoardLabel()}
-              </span>
-              <div className="min-w-0 flex-1 flex flex-col justify-center">
+          <div className="flex flex-1 items-stretch min-w-0">
+            {/* 1 - KOMPAKT: Flush enlarged Kennung/Laufnr. mini-tile spanning full left edge (top-left to bottom-left) */}
+            <div className="flex shrink-0 min-w-[54px] items-center justify-center self-stretch border-r border-black/15 bg-white/90 px-2.5 py-2 text-[13.5px] font-extrabold leading-none text-slate-900">
+              {renderBoardLabel()}
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col justify-center px-2.5 py-1.5">
+              <div className="flex items-start justify-between gap-1.5">
                 <h4
                   style={{ color: swatch.text }}
                   className="line-clamp-2 text-[11.5px] font-semibold leading-tight"
                 >
                   {makeCompactHeadline(rse.name)}
                 </h4>
+                <div className="flex flex-col items-end justify-between gap-1 shrink-0">
+                  {effectiveCode && (
+                    <span
+                      style={{ borderColor: swatch.border, color: swatch.text }}
+                      className="rounded border bg-white/85 px-1 py-0.5 font-mono text-[9px] font-bold leading-none"
+                    >
+                      {colorMode === 'variation'
+                        ? getVariationShortLabel(effectiveCode, lang)
+                        : statusCodeToColorGroup(effectiveCode)}
+                    </span>
+                  )}
+                  {isEdit && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenModal({ kind: 'edit-rse', rse });
+                      }}
+                      title={`RSE ${rse.rseId} bearbeiten`}
+                      className="rounded bg-white/80 p-0.5 text-slate-700 hover:bg-white"
+                    >
+                      <Edit3 className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="flex flex-col items-end justify-between gap-1 shrink-0">
-                {effectiveCode && (
-                  <span
-                    style={{ borderColor: swatch.border, color: swatch.text }}
-                    className="rounded border bg-white/85 px-1 py-0.5 font-mono text-[9px] font-bold leading-none"
-                  >
-                    {colorMode === 'variation'
-                      ? getVariationShortLabel(effectiveCode, lang)
-                      : statusCodeToColorGroup(effectiveCode)}
-                  </span>
-                )}
-                {isEdit && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenModal({ kind: 'edit-rse', rse });
-                    }}
-                    title={`RSE ${rse.rseId} bearbeiten`}
-                    className="rounded bg-white/80 p-0.5 text-slate-700 hover:bg-white"
-                  >
-                    <Edit3 className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
+              {showPhotos && previewImg && (
+                <div className="mt-1.5 flex justify-center rounded border border-black/10 bg-white/85 p-1">
+                  <img src={previewImg} alt={rse.name} className="max-h-20 w-full object-contain" />
+                </div>
+              )}
+              {kombiIdsAtVersion.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                  {kombiIdsAtVersion.map((kId) => (
+                    <span
+                      key={kId}
+                      style={{
+                        backgroundColor: palette.KOMBI.bg,
+                        borderColor: palette.KOMBI.border,
+                        color: palette.KOMBI.text,
+                      }}
+                      title={`Funktionsintegration ${kId}`}
+                      className="inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9px] font-bold"
+                    >
+                      <Link2 className="h-2.5 w-2.5" />
+                      <span>{kId}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
-            {showPhotos && previewImg && (
-              <div className="mt-1.5 flex justify-center rounded border border-black/10 bg-white/85 p-1">
-                <img src={previewImg} alt={rse.name} className="max-h-20 w-full object-contain" />
-              </div>
-            )}
-            {kombiIdsAtVersion.length > 0 && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                {kombiIdsAtVersion.map((kId) => (
-                  <span
-                    key={kId}
-                    style={{
-                      backgroundColor: palette.KOMBI.bg,
-                      borderColor: palette.KOMBI.border,
-                      color: palette.KOMBI.text,
-                    }}
-                    title={`Funktionsintegration ${kId}`}
-                    className="inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9px] font-bold"
-                  >
-                    <Link2 className="h-2.5 w-2.5" />
-                    <span>{kId}</span>
-                  </span>
-                ))}
-              </div>
-            )}
-          </>
+          </div>
         ) : (
         <>
         <div>
-          {/* Top Row (Standard & Deep Dive): Bordered Kennung/Laufnr. top-left + Perspective Code */}
+          {/* Top Row (Standard & Deep Dive): Flush top-left enlarged Kennung/Laufnr. mini-tile + Perspective Code */}
           <div className="flex items-start justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-slate-900 shadow-2xs">
+              <span className="inline-flex shrink-0 min-w-[56px] items-center justify-center rounded-br-lg border-b border-r border-black/15 bg-white/95 px-2.5 py-1.5 text-[13.5px] font-extrabold leading-none text-slate-900">
                 {renderBoardLabel()}
               </span>
               {isEdit && effectiveCode ? (
@@ -493,7 +493,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1 pr-2 pt-1.5 shrink-0">
               {photoCount > 0 && (
                 <span
                   title={`${photoCount} Foto(s)`}
@@ -519,6 +519,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             </div>
           </div>
 
+          <div className="px-2.5 pb-1">
           {/* RSE Name (concise headline in Levels 1 & 2, full in Level 3) */}
           <h4
             style={{ color: swatch.text }}
@@ -617,10 +618,11 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
               )}
             </div>
           )}
+          </div>
         </div>
 
         {/* Bottom Badges: Events, Micro-Iterations, KOMBI */}
-        <div className="mt-2 flex flex-wrap items-center gap-1">
+        <div className="mt-2 flex flex-wrap items-center gap-1 px-2.5 pb-2">
           {detailLevel >= 2 && (
             <span
               title={`${rse.versionEventsCount} Versions-Events`}
@@ -660,18 +662,20 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
 
         {/* Detached Compact Reference Bar & Expandable Reference Table */}
         {activeEvent && (
-          <ReferenceBarAndTable
-            eventId={activeEvent.eventId}
-            references={activeEvent.references}
-            rseList={dataset.rseList}
-            appMode={appMode}
-            lang={lang}
-            compact
-            onAddReference={onAddEventReference}
-            onUpdateReference={onUpdateEventReference}
-            onDeleteReference={onDeleteEventReference}
-            onSelectRse={onSelectRse}
-          />
+          <div className="px-2.5 pb-2">
+            <ReferenceBarAndTable
+              eventId={activeEvent.eventId}
+              references={activeEvent.references}
+              rseList={dataset.rseList}
+              appMode={appMode}
+              lang={lang}
+              compact
+              onAddReference={onAddEventReference}
+              onUpdateReference={onUpdateEventReference}
+              onDeleteReference={onDeleteEventReference}
+              onSelectRse={onSelectRse}
+            />
+          </div>
         )}
         </>
         )}
@@ -681,7 +685,11 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
 
   return (
     <div className="relative flex min-h-0 flex-1 overflow-hidden">
-    <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+    <div
+      ref={scrollRef}
+      data-main-scroll-container="true"
+      className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4"
+    >
       {/* Overall System Header Frame ("Wasch- und Sortieranlage") */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-900 px-4 py-2.5 text-white dark:border-slate-700 dark:bg-slate-950">
         <div className="flex items-center gap-2.5">

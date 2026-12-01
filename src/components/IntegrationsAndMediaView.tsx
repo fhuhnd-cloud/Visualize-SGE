@@ -80,7 +80,11 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
 
   return (
     <div className="relative flex min-h-0 flex-1 overflow-hidden">
-    <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6">
+    <div
+      ref={scrollRef}
+      data-main-scroll-container="true"
+      className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6"
+    >
       {/* Section 1: Bauteil_Integrationen (KOMBI-01 .. KOMBI-06) */}
       <section>
         <div className="flex flex-wrap items-center justify-between gap-2">

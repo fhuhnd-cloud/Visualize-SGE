@@ -210,7 +210,11 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
 
   return (
     <div className="relative flex min-h-0 flex-1 overflow-hidden">
-    <div ref={scrollRef} className="flex-1 overflow-auto p-4 sm:p-5 space-y-5">
+    <div
+      ref={scrollRef}
+      data-main-scroll-container="true"
+      className="flex-1 overflow-auto p-4 sm:p-5 space-y-5"
+    >
       {/* Section 1: Gestapelte SGE-Balkendiagramme (SGE_Auswertung) */}
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
@@ -429,20 +433,35 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
             })()}
           </div>
         </div>
+
+        {/* Live Reactive Systemstand Description (updates automatically whenever selectedVersion changes) */}
+        <div className="mt-3 flex flex-wrap items-start gap-2 rounded-lg border border-sky-200/80 bg-sky-50/60 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/70">
+          <span className="shrink-0 rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-blue-600">
+            Systemstand <SgeIndexSpan code={selectedVersion.engineeringGenId} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <span className="font-bold text-slate-900 dark:text-white">
+              {stripVersionPrefix(selectedVersion.phaseName)}:{' '}
+            </span>
+            <span className="text-slate-700 dark:text-slate-200">
+              {selectedVersion.systemStateSummary || 'Keine Systemstand-Einordnung hinterlegt.'}
+            </span>
+          </div>
+        </div>
       </section>
 
       {/* Section 2: 48 x 7 RSE_Phasenmatrix Heatmap */}
       <section className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900">
         <table className="w-full border-collapse text-left text-xs">
-          <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-950">
-            <tr className="border-b border-slate-200 dark:border-slate-800">
-              <th className="sticky left-0 z-20 min-w-[74px] bg-slate-50 px-3 py-2.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-slate-950 dark:text-slate-200">
+          <thead className="sticky top-0 z-10 bg-sky-50/90 dark:bg-slate-800/90">
+            <tr className="border-b border-slate-200 dark:border-slate-700">
+              <th className="sticky left-0 z-20 min-w-[74px] bg-sky-50 px-3 py-2.5 font-mono text-[11px] font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
                 RSE_ID
               </th>
-              <th className="min-w-[220px] px-3 py-2.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                RSE_Bezeichnung
+              <th className="min-w-[220px] px-3 py-2.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                Teilsystem / RSE
               </th>
-              <th className="min-w-[95px] px-2.5 py-2.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+              <th className="min-w-[95px] px-2.5 py-2.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
                 KOMBI / It.
               </th>
               {dataset.versions.map((ver, idx) => {
@@ -451,10 +470,10 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                   <th
                     key={ver.versionKey}
                     onClick={() => onSelectVersionIndex(idx)}
-                    className={`min-w-[102px] cursor-pointer border-l border-slate-200 px-2 py-2 text-center transition-colors dark:border-slate-800 ${
+                    className={`min-w-[102px] cursor-pointer border-l border-slate-200/90 px-2 py-2 text-center transition-colors dark:border-slate-700 ${
                       isSelected
-                        ? 'bg-blue-50/90 text-blue-950 dark:bg-blue-950/60 dark:text-blue-100'
-                        : 'hover:bg-slate-100/80 dark:hover:bg-slate-900'
+                        ? 'bg-blue-100/85 text-blue-950 dark:bg-blue-950/75 dark:text-blue-100'
+                        : 'hover:bg-sky-100/80 dark:hover:bg-slate-700/70'
                     }`}
                   >
                     <div className="text-[10px] font-semibold text-slate-500">
