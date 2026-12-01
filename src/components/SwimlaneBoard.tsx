@@ -115,6 +115,9 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   onOpenModal,
 }) => {
   const isEdit = appMode === 'edit';
+  const [domainFilter, setDomainFilter] = useState<'all' | 'waschanlage' | 'sortiermodul'>(
+    'sortiermodul'
+  );
   const [collapsedDomains, setCollapsedDomains] = useState<Set<SystemDomainId>>(new Set());
   const [expandedLanes, setExpandedLanes] = useState<Set<string>>(new Set());
   const [showFutureSection, setShowFutureSection] = useState(false);
@@ -687,7 +690,34 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
           </span>
           <h2 className="text-sm font-bold tracking-tight">{OVERALL_SYSTEM_NAME}</h2>
         </div>
-        <div className="flex items-center gap-2 font-mono text-[11px] text-slate-300">
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-300">
+          <div
+            role="group"
+            aria-label="Anlagenteil auswählen"
+            className="inline-flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800/90 p-0.5 font-sans text-[11px]"
+          >
+            {(
+              [
+                { id: 'all' as const, label: 'Alle' },
+                { id: 'waschanlage' as const, label: 'Waschanlage' },
+                { id: 'sortiermodul' as const, label: 'Sortiermodul' },
+              ]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setDomainFilter(opt.id)}
+                aria-pressed={domainFilter === opt.id}
+                className={`rounded-md px-2 py-0.5 font-semibold transition-colors whitespace-nowrap ${
+                  domainFilter === opt.id
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <span>
             <SgeIndexSpan code={selectedVersion.generationId} /> ·{' '}
             <SgeIndexSpan code={selectedVersion.engineeringGenId} />
@@ -698,7 +728,9 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
       </div>
 
       <div className="space-y-4">
-        {SYSTEM_DOMAINS.map((domain) => {
+        {SYSTEM_DOMAINS.filter(
+          (domain) => domainFilter === 'all' || domain.id === domainFilter
+        ).map((domain) => {
           const domainLanes = lanesByDomain[domain.id];
           const isDomCollapsed = collapsedDomains.has(domain.id);
           const domainActiveCount = domainLanes.reduce(

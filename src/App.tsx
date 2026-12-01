@@ -129,13 +129,15 @@ export default function App() {
   const [filtersOpenNonce, setFiltersOpenNonce] = useState<number>(0);
   const [activeArrowFilterCount, setActiveArrowFilterCount] = useState<number>(0);
   const [showCvCards, setShowCvCards] = useState<boolean>(false);
-  const [showLaneSummary, setShowLaneSummary] = useState<boolean>(true);
+  const [showLaneSummary, setShowLaneSummary] = useState<boolean>(false);
   const [showVariationBars, setShowVariationBars] = useState<boolean>(true);
   const [allLanesCollapsed, setAllLanesCollapsed] = useState<boolean>(false);
   const [toggleAllLanesSignal, setToggleAllLanesSignal] = useState<{
     action: 'collapse' | 'expand';
     nonce: number;
   } | null>(null);
+  const [hasAnyDeepDive, setHasAnyDeepDive] = useState<boolean>(false);
+  const [collapseDeepDivesNonce, setCollapseDeepDivesNonce] = useState<number>(0);
   const [zoom, setZoom] = useState<number>(1);
   const [isFitMode, setIsFitMode] = useState<boolean>(true);
   const [fitZoomRequestNonce, setFitZoomRequestNonce] = useState<number>(0);
@@ -145,6 +147,13 @@ export default function App() {
     // Detail level 0 (Minimal) defaults to 'all' (Alles), all other views (1-3) default to 'focus' (Fokus)
     setArrowMode(level === 0 ? 'all' : 'focus');
   }, []);
+
+  const handleCollapseAllDeepDives = useCallback(() => {
+    setCollapseDeepDivesNonce((n) => n + 1);
+    if (detailLevel === 3) {
+      handleChangeDetailLevel(1);
+    }
+  }, [detailLevel, handleChangeDetailLevel]);
 
   const handleToggleFiltersOpen = useCallback(() => {
     setFiltersOpen((prev) => {
@@ -607,6 +616,8 @@ export default function App() {
           onToggleShowVariationBars={() => setShowVariationBars((p) => !p)}
           allLanesCollapsed={allLanesCollapsed}
           onToggleAllLanes={handleToggleAllLanes}
+          hasAnyDeepDive={hasAnyDeepDive}
+          onCollapseAllDeepDives={handleCollapseAllDeepDives}
           zoom={zoom}
           isFitMode={isFitMode}
           onChangeZoom={handleChangeZoom}
@@ -741,6 +752,8 @@ export default function App() {
                 showVariationBars={showVariationBars}
                 toggleAllLanesSignal={toggleAllLanesSignal}
                 onAllLanesCollapsedChange={setAllLanesCollapsed}
+                collapseDeepDivesNonce={collapseDeepDivesNonce}
+                onHasAnyDeepDiveChange={setHasAnyDeepDive}
                 zoom={zoom}
                 isFitMode={isFitMode}
                 fitZoomRequestNonce={fitZoomRequestNonce}

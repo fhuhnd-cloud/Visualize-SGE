@@ -73,7 +73,8 @@ const ISEM_STACK_GROUPS: { group: Exclude<StatusColorGroup, 'KOMBI'>; label: str
   { group: 'REM', label: 'REM' },
 ];
 
-const SGE_STACK_GROUPS: { group: 'CV' | 'AV' | 'PV'; label: string }[] = [
+const SGE_STACK_GROUPS: { group: 'BASE' | 'CV' | 'AV' | 'PV'; label: string }[] = [
+  { group: 'BASE', label: 'G₁ Referenz' },
   { group: 'CV', label: 'CV' },
   { group: 'AV', label: 'AV' },
   { group: 'PV', label: 'PV' },
@@ -145,10 +146,13 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
 
   const sgeSharesByVersionKey = useMemo(() => {
     const map = new Map<string, ReturnType<typeof computeColumnPerspectiveShares>>();
-    for (const v of dataset.versions) {
+    dataset.versions.forEach((v, idx) => {
       const states = computeRseStatesAtVersion(dataset, v);
-      map.set(v.versionKey, computeColumnPerspectiveShares(states, 'variation', palette));
-    }
+      map.set(
+        v.versionKey,
+        computeColumnPerspectiveShares(states, 'variation', palette, undefined, idx === 0)
+      );
+    });
     return map;
   }, [dataset, palette]);
 

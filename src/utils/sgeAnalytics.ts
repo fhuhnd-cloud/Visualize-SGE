@@ -579,13 +579,15 @@ export function computePerspectiveShares(
     return { segments, total };
   }
 
-  // SGE ('variation'): STRICTLY CV, AV, PV only (NO REM in SGE bar charts; BASE counts as CV)
-  const order: { key: 'CV' | 'AV' | 'PV'; label: string }[] = [
+  // SGE ('variation'): G₁ Referenz (BASE) in G_1 + CV, AV, PV (NO REM in SGE bar charts)
+  const order: { key: 'BASE' | 'CV' | 'AV' | 'PV'; label: string }[] = [
+    { key: 'BASE', label: 'G₁ Referenz' },
     { key: 'CV', label: 'CV' },
     { key: 'AV', label: 'AV' },
     { key: 'PV', label: 'PV' },
   ];
-  const counts: Record<'CV' | 'AV' | 'PV', number> = {
+  const counts: Record<'BASE' | 'CV' | 'AV' | 'PV', number> = {
+    BASE: 0,
     CV: 0,
     AV: 0,
     PV: 0,
@@ -594,7 +596,10 @@ export function computePerspectiveShares(
   for (const s of valid) {
     if (s === 'REM') continue;
     const grp = statusCodeToSgeFilterGroup(s);
-    if (grp === 'BASE' || grp === 'CV') {
+    if (grp === 'BASE') {
+      counts.BASE++;
+      sgeTotal++;
+    } else if (grp === 'CV') {
       counts.CV++;
       sgeTotal++;
     } else if (grp === 'AV') {
@@ -626,20 +631,23 @@ export function computePerspectiveShares(
 }
 
 /**
- * Computes SGE bar shares strictly for CV, AV, PV (NO REM) from direct counts.
+ * Computes SGE bar shares for G₁ Referenz (BASE) and CV, AV, PV (NO REM) from direct counts.
  */
 export function buildSgeSharesFromCounts(counts: {
+  BASE?: number;
   CV: number;
   AV: number;
   PV: number;
 }): { segments: PerspectiveShareSegment[]; total: number } {
-  const order: { key: 'CV' | 'AV' | 'PV'; label: string }[] = [
+  const baseCount = counts.BASE ?? 0;
+  const order: { key: 'BASE' | 'CV' | 'AV' | 'PV'; label: string }[] = [
+    { key: 'BASE', label: 'G₁ Referenz' },
     { key: 'CV', label: 'CV' },
     { key: 'AV', label: 'AV' },
     { key: 'PV', label: 'PV' },
   ];
-  const orderedCounts = [counts.CV, counts.AV, counts.PV];
-  const total = counts.CV + counts.AV + counts.PV;
+  const orderedCounts = [baseCount, counts.CV, counts.AV, counts.PV];
+  const total = baseCount + counts.CV + counts.AV + counts.PV;
   const pcts = roundPercentagesTo100(orderedCounts, total);
   const segments: PerspectiveShareSegment[] = order.map(({ key, label }, idx) => {
     const vc = VARIATION_MARKER_COLORS[key];
@@ -662,9 +670,9 @@ export function buildSgeSharesFromCounts(counts: {
  * Single shared source of truth for BOTH column-header percentage bars (all RSEs)
  * and per-lane summary percentage bars (filtered to one lane's RSE IDs) as well as Matrix Evaluation.
  *
- * - In ISEM ('planning'): BASE, CV, EC, UD, NEW, REM across active + removed_here RSEs.
- * - In SGE ('variation'): STRICTLY CV, AV, PV (NO REM!), aggregating ALL variation contributions
- *   from each RSE's events & references (fixing e.g. S2 E_{2,1} missing AV) plus unchanged CV carryovers.
+ * - In ISEM ('planning'): BASE (only in G_1), CV, EC, UD, NEW, REM across active + removed_here RSEs.
+ * - In SGE ('variation'): 100% G₁ Referenz (BASE) in G_1 (first column); STRICTLY CV, AV, PV (NO REM!)
+ *   in all subsequent columns, aggregating ALL variation contributions from each RSE's events & references.
  */
 export function computeColumnPerspectiveShares(
   rseStates: Map<string, RseStateAtVersion> | undefined,
@@ -699,8 +707,9 @@ export function computeColumnPerspectiveShares(
     return { ...shares, activeCount, removedHereCount };
   }
 
-  // SGE ('variation'): count ALL CV, AV, PV shares (NO REM!) across active RSEs & their event references
-  const sgeCounts = { CV: 0, AV: 0, PV: 0 };
+  // SGE ('variation'): Column 1 (G_1) is 100% G₁ Referenz (BASE) in neutral gray;
+  // subsequent columns aggregate ALL CV, AV, PV shares (NO REM, NO BASE!)
+  const sgeCounts = { BASE: 0, CV: 0, AV: 0, PV: 0 };
   for (const [rseId, st] of rseStates.entries()) {
     if (filterRseIds && !filterRseIds.has(rseId)) continue;
     if (st.presence === 'removed_here') {
@@ -709,6 +718,11 @@ export function computeColumnPerspectiveShares(
     }
     if (st.presence !== 'active' || !st.statusCode) continue;
     activeCount++;
+
+    if (isFirstColumn) {
+      sgeCounts.BASE++;
+      continue;
+    }
 
     const ev = st.eventAtVersion;
     if (ev && ev.statusCode !== 'REM' && ev.references.length > 0) {

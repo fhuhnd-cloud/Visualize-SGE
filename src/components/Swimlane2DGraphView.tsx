@@ -112,6 +112,8 @@ interface Swimlane2DGraphViewProps {
   showVariationBars: boolean;
   toggleAllLanesSignal: { action: 'collapse' | 'expand'; nonce: number } | null;
   onAllLanesCollapsedChange: (collapsed: boolean) => void;
+  collapseDeepDivesNonce: number;
+  onHasAnyDeepDiveChange: (hasAny: boolean) => void;
   zoom: number;
   isFitMode: boolean;
   fitZoomRequestNonce: number;
@@ -216,6 +218,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   showVariationBars,
   toggleAllLanesSignal,
   onAllLanesCollapsedChange,
+  collapseDeepDivesNonce,
+  onHasAnyDeepDiveChange,
   zoom,
   isFitMode,
   fitZoomRequestNonce,
@@ -234,6 +238,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   mediaMap,
   selectedRseId,
   selectedArrowId,
+  topMenuCollapsed = false,
   onCollapseGlobalDeepDive,
   onReorderVersion,
   onReorderGeneration,
@@ -257,6 +262,10 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const headerTrackRef = useRef<HTMLDivElement>(null);
   const quickPhotoInputRef = useRef<HTMLInputElement>(null);
 
+  // Active Anlagenteil filter in Gesamtsystem bar (Default: only 'sortiermodul')
+  const [domainFilter, setDomainFilter] = useState<'all' | 'waschanlage' | 'sortiermodul'>(
+    'sortiermodul'
+  );
   // Collapsible Domains ("Waschanlage" / "Sortiermodul"), Lanes, Generations, & Per-Lane / Per-RSE Deep Dive
   const [collapsedDomains, setCollapsedDomains] = useState<Set<SystemDomainId>>(new Set());
   const [collapsedLanes, setCollapsedLanes] = useState<Set<string>>(new Set());
@@ -838,6 +847,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     searchQuery,
     isEdit,
     showVariationBars,
+    domainFilter,
+    topMenuCollapsed,
   ]);
 
   useEffect(() => {
@@ -999,12 +1010,17 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     expandedCards.size > 0 ||
     detailLevel === 3;
 
-  const collapseAllDeepDives = () => {
+  useEffect(() => {
+    onHasAnyDeepDiveChange(hasAnyDeepDive);
+  }, [hasAnyDeepDive, onHasAnyDeepDiveChange]);
+
+  useEffect(() => {
+    if (collapseDeepDivesNonce === 0) return;
     setDeepDiveLanes(new Set());
     setDeepDiveRses(new Set());
     setExpandedCards(new Set());
     onCollapseGlobalDeepDive?.();
-  };
+  }, [collapseDeepDivesNonce, onCollapseGlobalDeepDive]);
 
   const toggleGeneration = (genId: string) => {
     setCollapsedGenerations((prev) => {
@@ -1191,53 +1207,36 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
   return (
     <div className="flex w-full max-w-full flex-1 flex-col overflow-hidden bg-[#F8FAFC] dark:bg-[#0B1120]">
-      {/* Slim contextual utility strip (ONLY visible in Edit Mode or when per-lane/RSE Deep Dives are open) */}
-      {(isEdit || hasAnyDeepDive) && (
-        <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1 text-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {isEdit && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal({ kind: 'add-rse' })}
-                  className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-blue-700"
-                >
-                  <Plus className="h-3 w-3" />
-                  <span>RSE</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal({ kind: 'upsert-arrow' })}
-                  className="inline-flex items-center gap-1 rounded-md bg-violet-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-violet-700"
-                >
-                  <GitBranch className="h-3 w-3" />
-                  <span>Pfeil</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenModal({ kind: 'add-version', isNewProductGeneration: true })
-                  }
-                  title="Neue Produktgeneration (Gₙ) hinzufügen"
-                  className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                >
-                  <Plus className="h-3 w-3" />
-                  <span>Gₙ</span>
-                </button>
-              </>
-            )}
-          </div>
-          {hasAnyDeepDive && (
-            <button
-              type="button"
-              onClick={collapseAllDeepDives}
-              title="Alle ausgeklappten Spuren-, RSE- und Karten-Deep-Dives wieder einklappen"
-              className="inline-flex items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200"
-            >
-              <Layers className="h-3 w-3" />
-              <span>Deep Dives einklappen</span>
-            </button>
-          )}
+      {/* Edit Mode quick-add actions (NO separate bar for Deep Dives — Deep Dives collapse sits directly left of Zoom!) */}
+      {isEdit && (
+        <div className="flex w-full flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-3 py-1 text-xs dark:border-slate-800 dark:bg-slate-900">
+          <button
+            type="button"
+            onClick={() => onOpenModal({ kind: 'add-rse' })}
+            className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-blue-700"
+          >
+            <Plus className="h-3 w-3" />
+            <span>RSE</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenModal({ kind: 'upsert-arrow' })}
+            className="inline-flex items-center gap-1 rounded-md bg-violet-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-violet-700"
+          >
+            <GitBranch className="h-3 w-3" />
+            <span>Pfeil</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              onOpenModal({ kind: 'add-version', isNewProductGeneration: true })
+            }
+            title="Neue Produktgeneration (Gₙ) hinzufügen"
+            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+          >
+            <Plus className="h-3 w-3" />
+            <span>Gₙ</span>
+          </button>
         </div>
       )}
 
@@ -1558,22 +1557,57 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         </div>
       )}
 
-      {/* VIEWPORT-BOUND OVERALL SYSTEM BAR ("Wasch- und Sortieranlage" — NO Model of SGE suffix!) */}
-      <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-900 px-3.5 py-1.5 text-white dark:border-slate-800 dark:bg-slate-950">
-        <div className="flex items-center gap-2.5">
-          <span className="rounded bg-blue-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-300 ring-1 ring-blue-400/40">
-            Gesamtsystem
-          </span>
-          <span className="text-sm font-bold tracking-tight">{OVERALL_SYSTEM_NAME}</span>
+      {/* VIEWPORT-BOUND OVERALL SYSTEM BAR ("Wasch- und Sortieranlage" + Anlagenteil-Auswahl; hidden when menu bar is minimized) */}
+      {!topMenuCollapsed && (
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-900 px-3.5 py-1 text-white dark:border-slate-800 dark:bg-slate-950">
+          <div className="flex items-center gap-2.5">
+            <span className="rounded bg-blue-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-300 ring-1 ring-blue-400/40">
+              Gesamtsystem
+            </span>
+            <span className="text-sm font-bold tracking-tight">{OVERALL_SYSTEM_NAME}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Anlagenteil-Auswahl: Alle | Waschanlage | Sortiermodul (Standard: Sortiermodul) */}
+            <div
+              role="group"
+              aria-label="Anlagenteil auswählen"
+              className="inline-flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800/90 p-0.5 text-[11px]"
+            >
+              {(
+                [
+                  { id: 'all' as const, label: 'Alle' },
+                  {
+                    id: 'waschanlage' as const,
+                    label: `Waschanlage (${lanesByDomain.waschanlage.length})`,
+                  },
+                  {
+                    id: 'sortiermodul' as const,
+                    label: `Sortiermodul (${lanesByDomain.sortiermodul.length})`,
+                  },
+                ]
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setDomainFilter(opt.id)}
+                  aria-pressed={domainFilter === opt.id}
+                  className={`rounded-md px-2 py-0.5 font-semibold transition-colors whitespace-nowrap ${
+                    domainFilter === opt.id
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <span className="hidden sm:inline font-mono text-[10.5px] text-slate-400">
+              {dataset.rseList.length} RSE
+            </span>
+          </div>
         </div>
-        <div className="flex items-center gap-3 font-mono text-[11px] text-slate-300">
-          <span>Waschanlage ({lanesByDomain.waschanlage.length} Spuren)</span>
-          <span className="text-slate-600">|</span>
-          <span>
-            Sortiermodul ({lanesByDomain.sortiermodul.length} Spuren · {dataset.rseList.length} RSE)
-          </span>
-        </div>
-      </div>
+      )}
 
       {/* VIEWPORT-BOUND STICKY GENERATION & COLUMN HEADER (w-full overflow-hidden, exact column width sync) */}
       <div className="relative z-20 w-full shrink-0 overflow-hidden border-b border-slate-300 bg-white shadow-xs dark:border-slate-700 dark:bg-slate-900">
@@ -1582,177 +1616,169 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           style={{ width: Math.ceil(naturalGridWidth * zoom) }}
           className="will-change-transform"
         >
-          {/* Level 1: System Generations Band ("Development process of G_n") */}
-          <div
-            style={{ gridTemplateColumns: headerGridTemplateColumns }}
-            className="grid border-b border-slate-200 bg-slate-100/95 dark:border-slate-800 dark:bg-slate-950/80"
-          >
-            <div className="flex items-center justify-between gap-1 border-r border-slate-200 px-2.5 py-1 dark:border-slate-800">
-              <div className="min-w-0">
+          {/* Level 1: System Generations Band (hidden when menu bar is minimized; NO "G_1 · G_2" subline!) */}
+          {!topMenuCollapsed && (
+            <div
+              style={{ gridTemplateColumns: headerGridTemplateColumns }}
+              className="grid border-b border-slate-200 bg-slate-100/95 dark:border-slate-800 dark:bg-slate-950/80"
+            >
+              <div className="flex items-center justify-between gap-1 border-r border-slate-200 px-2.5 py-0.5 dark:border-slate-800">
                 <div className="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   Generation
                 </div>
-                <div className="truncate font-mono text-[9.5px] text-slate-400">
-                  {generationGroups.map((g) => formatSgeCodeUnicode(g.generationId)).join(' · ')}
-                </div>
+                {isEdit && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenModal({ kind: 'add-version', isNewProductGeneration: true })
+                    }
+                    title="Neue Produktgeneration (Gₙ) anlegen"
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-600 px-1.5 py-0.5 text-[9.5px] font-bold text-white hover:bg-emerald-700"
+                  >
+                    <Plus className="h-2.5 w-2.5" />
+                    <span>Gₙ</span>
+                  </button>
+                )}
               </div>
-              {isEdit && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenModal({ kind: 'add-version', isNewProductGeneration: true })
-                  }
-                  title="Neue Produktgeneration (Gₙ) anlegen"
-                  className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-600 px-1.5 py-0.5 text-[9.5px] font-bold text-white hover:bg-emerald-700"
-                >
-                  <Plus className="h-2.5 w-2.5" />
-                  <span>Gₙ</span>
-                </button>
-              )}
-            </div>
 
-            {generationGroups.map((grp, grpIdx) => {
-              const isCollapsed =
-                collapsedGenerations.has(grp.generationId) && grp.versions.length > 1;
-              const spanCols = isCollapsed ? 1 : grp.versions.length;
-              const canCollapse = grp.versions.length > 1;
-              const isRefGen = grp.generationId === 'G_1';
+              {generationGroups.map((grp, grpIdx) => {
+                const isCollapsed =
+                  collapsedGenerations.has(grp.generationId) && grp.versions.length > 1;
+                const spanCols = isCollapsed ? 1 : grp.versions.length;
+                const canCollapse = grp.versions.length > 1;
+                const isRefGen = grp.generationId === 'G_1';
 
-              return (
-                <div
-                  key={grp.generationId}
-                  style={{ gridColumn: `span ${spanCols} / span ${spanCols}` }}
-                  className="flex items-center justify-between gap-1.5 border-r border-slate-200 px-2.5 py-1 last:border-r-0 dark:border-slate-800"
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-[10.5px] font-bold shrink-0 ${
-                        isRefGen
-                          ? 'bg-slate-700 text-white'
-                          : 'bg-slate-900 text-white dark:bg-blue-600'
-                      }`}
-                    >
-                      <SgeIndexSpan code={grp.generationId} />
-                    </span>
-                    <div className="min-w-0">
+                return (
+                  <div
+                    key={grp.generationId}
+                    style={{ gridColumn: `span ${spanCols} / span ${spanCols}` }}
+                    className="flex items-center justify-between gap-1.5 border-r border-slate-200 px-2.5 py-0.5 last:border-r-0 dark:border-slate-800"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold shrink-0 ${
+                          isRefGen
+                            ? 'bg-slate-700 text-white'
+                            : 'bg-slate-900 text-white dark:bg-blue-600'
+                        }`}
+                      >
+                        <SgeIndexSpan code={grp.generationId} />
+                      </span>
                       <div className="truncate text-[10.5px] font-bold text-slate-900 dark:text-white">
                         {grp.generationName}
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    {isEdit && (
-                      <>
-                        {grpIdx > 0 && onReorderGeneration && (
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {isEdit && (
+                        <>
+                          {grpIdx > 0 && onReorderGeneration && (
+                            <button
+                              type="button"
+                              onClick={() => onReorderGeneration(grp.generationId, 'left')}
+                              title="Produktgeneration nach links verschieben"
+                              className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-700"
+                            >
+                              <ArrowLeft className="h-3 w-3" />
+                            </button>
+                          )}
+                          {grpIdx < generationGroups.length - 1 && onReorderGeneration && (
+                            <button
+                              type="button"
+                              onClick={() => onReorderGeneration(grp.generationId, 'right')}
+                              title="Produktgeneration nach rechts verschieben"
+                              className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-700"
+                            >
+                              <ArrowRight className="h-3 w-3" />
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => onReorderGeneration(grp.generationId, 'left')}
-                            title="Produktgeneration nach links verschieben"
+                            onClick={() =>
+                              onOpenModal({
+                                kind: 'add-version',
+                                defaultGenerationId: grp.generationId,
+                                defaultGenerationName: grp.generationName,
+                              })
+                            }
+                            title={`Neue Engineering-Generation (Eₙ,ₘ) in ${formatSgeCodeUnicode(grp.generationId)} hinzufügen`}
+                            className="inline-flex items-center gap-0.5 rounded bg-blue-600 px-1 py-0.5 font-mono text-[9px] font-bold text-white hover:bg-blue-700"
+                          >
+                            <Plus className="h-2.5 w-2.5" />
+                            <span>E</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenModal({
+                                kind: 'edit-generation',
+                                generationId: grp.generationId,
+                                generationName: grp.generationName,
+                                milestoneLabel: grp.milestoneLabel,
+                                columnCount: grp.versions.length,
+                              })
+                            }
+                            title={`Produktgeneration ${formatSgeCodeUnicode(grp.generationId)} bearbeiten`}
                             className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-700"
                           >
-                            <ArrowLeft className="h-3 w-3" />
+                            <Edit3 className="h-3 w-3" />
                           </button>
-                        )}
-                        {grpIdx < generationGroups.length - 1 && onReorderGeneration && (
-                          <button
-                            type="button"
-                            onClick={() => onReorderGeneration(grp.generationId, 'right')}
-                            title="Produktgeneration nach rechts verschieben"
-                            className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-700"
-                          >
-                            <ArrowRight className="h-3 w-3" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenModal({
-                              kind: 'add-version',
-                              defaultGenerationId: grp.generationId,
-                              defaultGenerationName: grp.generationName,
-                            })
-                          }
-                          title={`Neue Engineering-Generation (Eₙ,ₘ) in ${formatSgeCodeUnicode(grp.generationId)} hinzufügen`}
-                          className="inline-flex items-center gap-0.5 rounded bg-blue-600 px-1 py-0.5 font-mono text-[9px] font-bold text-white hover:bg-blue-700"
-                        >
-                          <Plus className="h-2.5 w-2.5" />
-                          <span>E</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenModal({
-                              kind: 'edit-generation',
-                              generationId: grp.generationId,
-                              generationName: grp.generationName,
-                              milestoneLabel: grp.milestoneLabel,
-                              columnCount: grp.versions.length,
-                            })
-                          }
-                          title={`Produktgeneration ${formatSgeCodeUnicode(grp.generationId)} bearbeiten`}
-                          className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-700"
-                        >
-                          <Edit3 className="h-3 w-3" />
-                        </button>
-                        {generationGroups.length > 1 && onDeleteGeneration && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Gesamte Produktgeneration "${formatSgeCodeUnicode(grp.generationId)}" (${grp.versions.length} Spalten) inkl. zugehöriger Events wirklich entfernen?`
-                                )
-                              ) {
-                                onDeleteGeneration(grp.generationId);
-                              }
-                            }}
-                            title={`Produktgeneration ${formatSgeCodeUnicode(grp.generationId)} entfernen`}
-                            className="rounded p-0.5 text-red-500 hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-950/60"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        )}
-                      </>
-                    )}
+                          {generationGroups.length > 1 && onDeleteGeneration && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Gesamte Produktgeneration "${formatSgeCodeUnicode(grp.generationId)}" (${grp.versions.length} Spalten) inkl. zugehöriger Events wirklich entfernen?`
+                                  )
+                                ) {
+                                  onDeleteGeneration(grp.generationId);
+                                }
+                              }}
+                              title={`Produktgeneration ${formatSgeCodeUnicode(grp.generationId)} entfernen`}
+                              className="rounded p-0.5 text-red-500 hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-950/60"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </>
+                      )}
 
-                    {canCollapse && (
-                      <button
-                        type="button"
-                        onClick={() => toggleGeneration(grp.generationId)}
-                        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 shrink-0 whitespace-nowrap"
-                        title={
-                          isCollapsed
-                            ? `Entwicklungsgenerationen (${grp.versions.map((v) => formatSgeCodeUnicode(v.engineeringGenId)).join(', ')}) einblenden`
-                            : `Entwicklungsgenerationen ausblenden`
-                        }
-                      >
-                        {isCollapsed ? (
-                          <>
-                            <ChevronRight className="h-3 w-3 shrink-0" />
-                            <span>Entwicklungsgenerationen einblenden</span>
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown className="h-3 w-3 shrink-0" />
-                            <span>Entwicklungsgenerationen ausblenden</span>
-                          </>
-                        )}
-                      </button>
-                    )}
+                      {canCollapse && (
+                        <button
+                          type="button"
+                          onClick={() => toggleGeneration(grp.generationId)}
+                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 shrink-0 whitespace-nowrap"
+                          title={
+                            isCollapsed
+                              ? `Entwicklungsgenerationen (${grp.versions.map((v) => formatSgeCodeUnicode(v.engineeringGenId)).join(', ')}) einblenden`
+                              : `Entwicklungsgenerationen ausblenden`
+                          }
+                        >
+                          {isCollapsed ? (
+                            <>
+                              <ChevronRight className="h-3 w-3 shrink-0" />
+                              <span>Entwicklungsgenerationen einblenden</span>
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="h-3 w-3 shrink-0" />
+                              <span>Entwicklungsgenerationen ausblenden</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
-          {/* Level 2: Subordinate Engineering Generations E_{n,m} + Dynamic Perspective Stacked Bar (ISEM / Model of SGE) */}
+          {/* Level 2: Compact Single-Line Engineering Generations E_{n,m} + Dynamic Perspective Stacked Bar (NO "Leer = reine CV"!) */}
           <div style={{ gridTemplateColumns: headerGridTemplateColumns }} className="grid items-stretch">
-            <div className="flex flex-col justify-center border-r border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700 dark:border-slate-800 dark:text-slate-200">
+            <div className="flex items-center border-r border-slate-200 px-2.5 py-0.5 text-xs font-bold text-slate-700 dark:border-slate-800 dark:text-slate-200">
               <span className="truncate">Teilsystem / RSE</span>
-              <span className="truncate text-[9.5px] font-normal text-slate-400">
-                {showCvCards ? 'CV-Kacheln sichtbar' : 'Leer = reine CV'}
-              </span>
             </div>
 
             {visibleColumns.map((col, colIdx) => {
@@ -1766,77 +1792,79 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               return (
                 <div
                   key={col.colId}
-                  className="flex flex-col justify-between border-r border-slate-200 px-2 py-1 last:border-r-0 dark:border-slate-800"
+                  className="flex flex-col justify-center border-r border-slate-200 px-2 py-0.5 last:border-r-0 dark:border-slate-800"
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11.5px] font-bold text-slate-900 dark:text-white truncate">
+                  <div className="flex items-center justify-between gap-1 min-w-0">
+                    <div
+                      className="truncate text-[11px] leading-tight text-slate-900 dark:text-white"
+                      title={`${formatSgeCodeUnicode(col.labelTop)} – ${col.labelSub}`}
+                    >
+                      <span className="font-bold">
                         <SgeIndexSpan code={col.labelTop} />
                       </span>
-                      <div className="flex items-center gap-0.5 min-w-0 shrink-0">
-                        {isEdit && !col.isCondensedGen && (
-                          <>
-                            {colIdx > 0 && onReorderVersion && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onReorderVersion(col.primaryVersion.versionKey, 'left')
-                                }
-                                title="Spalte nach links verschieben"
-                                className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
-                              >
-                                <ArrowLeft className="h-2.5 w-2.5" />
-                              </button>
-                            )}
-                            {colIdx < visibleColumns.length - 1 && onReorderVersion && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onReorderVersion(col.primaryVersion.versionKey, 'right')
-                                }
-                                title="Spalte nach rechts verschieben"
-                                className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
-                              >
-                                <ArrowRight className="h-2.5 w-2.5" />
-                              </button>
-                            )}
+                      {col.labelSub && (
+                        <span className="font-medium text-slate-500 dark:text-slate-400">
+                          {' '}– {col.labelSub}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-0.5 min-w-0 shrink-0">
+                      {isEdit && !col.isCondensedGen && (
+                        <>
+                          {colIdx > 0 && onReorderVersion && (
                             <button
                               type="button"
                               onClick={() =>
-                                onOpenModal({ kind: 'edit-version', version: col.primaryVersion })
+                                onReorderVersion(col.primaryVersion.versionKey, 'left')
                               }
-                              title="Spalte bearbeiten (Name, Meilenstein, Zuordnung)"
+                              title="Spalte nach links verschieben"
                               className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
                             >
-                              <Edit3 className="h-2.5 w-2.5" />
+                              <ArrowLeft className="h-2.5 w-2.5" />
                             </button>
-                            {dataset.versions.length > 1 && onDeleteVersion && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (
-                                    window.confirm(
-                                      `Spalte "${formatSgeCodeUnicode(col.labelTop)} (${col.labelSub})" inkl. zugehöriger Events wirklich entfernen?`
-                                    )
-                                  ) {
-                                    onDeleteVersion(col.primaryVersion.versionKey);
-                                  }
-                                }}
-                                title="Spalte entfernen"
-                                className="rounded p-0.5 text-red-400 hover:bg-red-100 hover:text-red-700"
-                              >
-                                <Trash2 className="h-2.5 w-2.5" />
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <div
-                      className="mt-0.5 truncate text-[10px] font-medium text-slate-500 dark:text-slate-400"
-                      title={col.labelSub}
-                    >
-                      {col.labelSub}
+                          )}
+                          {colIdx < visibleColumns.length - 1 && onReorderVersion && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onReorderVersion(col.primaryVersion.versionKey, 'right')
+                              }
+                              title="Spalte nach rechts verschieben"
+                              className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
+                            >
+                              <ArrowRight className="h-2.5 w-2.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenModal({ kind: 'edit-version', version: col.primaryVersion })
+                            }
+                            title="Spalte bearbeiten"
+                            className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
+                          >
+                            <Edit3 className="h-2.5 w-2.5" />
+                          </button>
+                          {dataset.versions.length > 1 && onDeleteVersion && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Spalte "${formatSgeCodeUnicode(col.labelTop)} (${col.labelSub})" inkl. zugehöriger Events wirklich entfernen?`
+                                  )
+                                ) {
+                                  onDeleteVersion(col.primaryVersion.versionKey);
+                                }
+                              }}
+                              title="Spalte entfernen"
+                              className="rounded p-0.5 text-red-400 hover:bg-red-100 hover:text-red-700"
+                            >
+                              <Trash2 className="h-2.5 w-2.5" />
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -2055,11 +2083,14 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             </svg>
           )}
 
-          {/* Y-AXIS: TWO-LEVEL SYSTEM HIERARCHY (Waschanlage & Sortiermodul) */}
+          {/* Y-AXIS: TWO-LEVEL SYSTEM HIERARCHY (Filtered by domainFilter: Alle | Waschanlage | Sortiermodul) */}
           <div className="divide-y-2 divide-slate-300 rounded-b-xl border-x border-b border-slate-300 bg-white/95 dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-900/95">
-            {SYSTEM_DOMAINS.map((domain) => {
+            {SYSTEM_DOMAINS.filter(
+              (domain) => domainFilter === 'all' || domain.id === domainFilter
+            ).map((domain) => {
               const domainLanes = lanesByDomain[domain.id];
-              const isDomainCollapsed = collapsedDomains.has(domain.id);
+              const showDomainBanner = !topMenuCollapsed || domainFilter === 'all';
+              const isDomainCollapsed = showDomainBanner && collapsedDomains.has(domain.id);
               const domainRseCount = domainLanes.reduce(
                 (sum, lane) => sum + (visibleRseByLane.get(lane)?.length ?? 0),
                 0
@@ -2067,64 +2098,66 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
               return (
                 <div key={domain.id}>
-                  {/* Level-1 Domain Collapsible Banner ("Waschanlage" / "Sortiermodul") */}
-                  <div
-                    style={{ gridTemplateColumns }}
-                    className={`grid items-center border-b border-slate-200 dark:border-slate-800 ${
-                      domain.id === 'waschanlage'
-                        ? 'bg-sky-50/80 dark:bg-sky-950/30'
-                        : 'bg-indigo-50/60 dark:bg-indigo-950/25'
-                    }`}
-                  >
-                    <div className="col-span-full flex items-center justify-between gap-3 px-3 py-2">
-                      <button
-                        type="button"
-                        onClick={() => toggleDomain(domain.id)}
-                        className="flex items-center gap-2 text-left"
-                      >
-                        {isDomainCollapsed ? (
-                          <ChevronRight className="h-4 w-4 text-slate-600 dark:text-slate-300" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4 text-slate-600 dark:text-slate-300" />
-                        )}
-                        <span
-                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white ${
-                            domain.id === 'waschanlage' ? 'bg-sky-700' : 'bg-indigo-700'
-                          }`}
-                        >
-                          {domain.code}
-                        </span>
-                        <span className="text-xs font-extrabold tracking-tight text-slate-900 dark:text-white">
-                          {domain.title}
-                        </span>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          — {domain.subtitle}
-                        </span>
-                        <span className="rounded-full border border-slate-300/80 bg-white/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                          {domainLanes.length} Spuren · {domainRseCount} RSE
-                        </span>
-                      </button>
-
-                      {isEdit && (
+                  {/* Level-1 Domain Collapsible Banner (hidden when menu bar is minimized & only 1 domain is active!) */}
+                  {showDomainBanner && (
+                    <div
+                      style={{ gridTemplateColumns }}
+                      className={`grid items-center border-b border-slate-200 dark:border-slate-800 ${
+                        domain.id === 'waschanlage'
+                          ? 'bg-sky-50/80 dark:bg-sky-950/30'
+                          : 'bg-indigo-50/60 dark:bg-indigo-950/25'
+                      }`}
+                    >
+                      <div className="col-span-full flex items-center justify-between gap-3 px-3 py-1.5">
                         <button
                           type="button"
-                          onClick={() =>
-                            onOpenModal({
-                              kind: 'add-rse',
-                              defaultSpur:
-                                domain.id === 'waschanlage'
-                                  ? domainLanes[0] || 'W1_Waschmodul'
-                                  : domainLanes[0] || 'S1_Rahmen_Peripherie',
-                            })
-                          }
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          onClick={() => toggleDomain(domain.id)}
+                          className="flex items-center gap-2 text-left"
                         >
-                          <Plus className="h-3 w-3" />
-                          <span>RSE in {domain.title}</span>
+                          {isDomainCollapsed ? (
+                            <ChevronRight className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+                          )}
+                          <span
+                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white ${
+                              domain.id === 'waschanlage' ? 'bg-sky-700' : 'bg-indigo-700'
+                            }`}
+                          >
+                            {domain.code}
+                          </span>
+                          <span className="text-xs font-extrabold tracking-tight text-slate-900 dark:text-white">
+                            {domain.title}
+                          </span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            — {domain.subtitle}
+                          </span>
+                          <span className="rounded-full border border-slate-300/80 bg-white/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            {domainLanes.length} Spuren · {domainRseCount} RSE
+                          </span>
                         </button>
-                      )}
+
+                        {isEdit && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenModal({
+                                kind: 'add-rse',
+                                defaultSpur:
+                                  domain.id === 'waschanlage'
+                                    ? domainLanes[0] || 'W1_Waschmodul'
+                                    : domainLanes[0] || 'S1_Rahmen_Peripherie',
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          >
+                            <Plus className="h-3 w-3" />
+                            <span>RSE in {domain.title}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Empty Waschanlage Placeholder when no W* lanes exist yet */}
                   {!isDomainCollapsed && domainLanes.length === 0 && (
@@ -2167,137 +2200,103 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
                         return (
                           <div key={spurId}>
-                            {/* Spur Swimlane Header Row */}
+                            {/* Spur Swimlane Header Row (with optional inline Spurzusammenfassungen directly in the generation columns!) */}
                             <div
                               style={{ gridTemplateColumns }}
-                              className="grid items-center bg-slate-100/90 dark:bg-slate-800/80"
+                              className={`grid border-b border-slate-200 dark:border-slate-800 ${
+                                showLaneSummary
+                                  ? 'items-stretch bg-indigo-50/35 dark:bg-indigo-950/20'
+                                  : 'items-center bg-slate-100/90 dark:bg-slate-800/80'
+                              }`}
                             >
                               <div
-                                className={`flex items-center justify-between gap-1 border-r border-slate-200 px-2 dark:border-slate-700 ${
-                                  detailLevel === 0 ? 'py-0.5' : isLaneTight ? 'py-1' : 'py-1.5'
+                                className={`flex flex-col justify-center gap-0.5 border-r border-slate-200 px-2 dark:border-slate-700 ${
+                                  showLaneSummary
+                                    ? 'py-1.5'
+                                    : detailLevel === 0
+                                      ? 'py-0.5'
+                                      : isLaneTight
+                                        ? 'py-1'
+                                        : 'py-1.5'
                                 }`}
                               >
-                                <button
-                                  type="button"
-                                  onClick={() => toggleLane(spurId)}
-                                  className="flex items-center gap-1.5 min-w-0 text-left"
-                                >
-                                  {isCollapsed ? (
-                                    <ChevronRight className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                                  ) : (
-                                    <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                                  )}
-                                  <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-slate-700 shrink-0">
-                                    {code}
-                                  </span>
-                                  <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                                    {laneName}
-                                  </span>
-                                </button>
-
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {/* Per-Lane Deep Dive Toggle (Icon ONLY, no "DD" letters!) */}
+                                <div className="flex items-center justify-between gap-1">
                                   <button
                                     type="button"
-                                    onClick={() => toggleLaneDeepDive(spurId)}
-                                    aria-pressed={isLaneDeepDive}
-                                    aria-label={
-                                      isLaneDeepDive
-                                        ? 'Deep Dive für diese Spur beenden'
-                                        : 'Nur diese Spur in den Deep Dive ausklappen'
-                                    }
-                                    title={
-                                      isLaneDeepDive
-                                        ? 'Deep Dive für diese Spur beenden'
-                                        : 'Nur diese Spur in den Deep Dive ausklappen'
-                                    }
-                                    className={`inline-flex h-5 w-5 items-center justify-center rounded border transition-colors ${
-                                      isLaneDeepDive
-                                        ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
-                                        : 'border-slate-300 bg-white text-slate-600 hover:border-indigo-400 hover:text-indigo-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                                    }`}
+                                    onClick={() => toggleLane(spurId)}
+                                    className="flex items-center gap-1.5 min-w-0 text-left"
                                   >
-                                    <Layers className="h-3 w-3" />
+                                    {isCollapsed ? (
+                                      <ChevronRight className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                                    ) : (
+                                      <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                                    )}
+                                    <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-slate-700 shrink-0">
+                                      {code}
+                                    </span>
+                                    <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                                      {laneName}
+                                    </span>
                                   </button>
 
-                                  {isEdit && dash && (
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {/* Per-Lane Deep Dive Toggle (Icon ONLY, no "DD" letters!) */}
                                     <button
                                       type="button"
-                                      onClick={() => onOpenModal({ kind: 'edit-spur', spur: dash })}
-                                      title="Spur bearbeiten"
-                                      className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
-                                    >
-                                      <Edit3 className="h-3 w-3" />
-                                    </button>
-                                  )}
-                                  {isEdit && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onOpenModal({ kind: 'add-rse', defaultSpur: spurId })
+                                      onClick={() => toggleLaneDeepDive(spurId)}
+                                      aria-pressed={isLaneDeepDive}
+                                      aria-label={
+                                        isLaneDeepDive
+                                          ? 'Deep Dive für diese Spur beenden'
+                                          : 'Nur diese Spur in den Deep Dive ausklappen'
                                       }
-                                      title={`Neues RSE in ${laneName} anlegen`}
-                                      className="rounded bg-blue-600 p-0.5 text-white hover:bg-blue-700"
+                                      title={
+                                        isLaneDeepDive
+                                          ? 'Deep Dive für diese Spur beenden'
+                                          : 'Nur diese Spur in den Deep Dive ausklappen'
+                                      }
+                                      className={`inline-flex h-5 w-5 items-center justify-center rounded border transition-colors ${
+                                        isLaneDeepDive
+                                          ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
+                                          : 'border-slate-300 bg-white text-slate-600 hover:border-indigo-400 hover:text-indigo-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                                      }`}
                                     >
-                                      <Plus className="h-3 w-3" />
+                                      <Layers className="h-3 w-3" />
                                     </button>
-                                  )}
-                                </div>
-                              </div>
 
-                              {visibleColumns.map((col) => {
-                                if (!isCollapsed) {
-                                  return (
-                                    <div
-                                      key={col.colId}
-                                      className="border-r border-slate-200/60 px-2 py-1 last:border-r-0 dark:border-slate-700/60"
-                                    />
-                                  );
-                                }
-
-                                let devCount = 0;
-                                for (const r of laneRses) {
-                                  const hasActivity = col.versions.some((v) => {
-                                    const ev = eventByVerKey.get(`${r.rseId}::${v.versionKey}`);
-                                    return ev && ev.statusCode !== 'CV';
-                                  });
-                                  if (hasActivity) devCount++;
-                                }
-
-                                return (
-                                  <div
-                                    key={col.colId}
-                                    data-node-key={`LANE::${spurId}::${col.colId}`}
-                                    className="border-r border-slate-200/70 px-2 py-1 text-center last:border-r-0 dark:border-slate-700/70"
-                                  >
-                                    {devCount > 0 ? (
-                                      <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 shadow-2xs dark:bg-slate-900 dark:text-slate-200">
-                                        <span>{devCount} Änderungen</span>
-                                      </span>
-                                    ) : (
-                                      <span className="font-mono text-[10px] text-slate-400">·</span>
+                                    {isEdit && dash && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onOpenModal({ kind: 'edit-spur', spur: dash })}
+                                        title="Spur bearbeiten"
+                                        className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
+                                      >
+                                        <Edit3 className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                    {isEdit && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onOpenModal({ kind: 'add-rse', defaultSpur: spurId })
+                                        }
+                                        title={`Neues RSE in ${laneName} anlegen`}
+                                        className="rounded bg-blue-600 p-0.5 text-white hover:bg-blue-700"
+                                      >
+                                        <Plus className="h-3 w-3" />
+                                      </button>
                                     )}
                                   </div>
-                                );
-                              })}
-                            </div>
-
-                            {/* OPTIONAL SPUR-ZUSAMMENFASSUNGSZEILE (Standard: ausgeblendet) */}
-                            {showLaneSummary && (
-                              <div
-                                style={{ gridTemplateColumns }}
-                                className="grid items-stretch border-b border-slate-200 bg-indigo-50/35 dark:border-slate-800 dark:bg-indigo-950/15"
-                              >
-                                <div className="flex flex-col justify-center border-r border-slate-200 px-2.5 py-1.5 dark:border-slate-800">
-                                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
-                                    Zusammenfassung {code}
-                                  </span>
-                                  <span className="truncate text-[10px] text-slate-500 dark:text-slate-400">
-                                    Summe über {laneRses.length} RSE
-                                  </span>
                                 </div>
+                                {showLaneSummary && (
+                                  <span className="pl-5 truncate text-[10px] font-medium text-indigo-800/80 dark:text-indigo-300/80">
+                                    Zusammenfassung ({laneRses.length} RSE)
+                                  </span>
+                                )}
+                              </div>
 
-                                {visibleColumns.map((col, colIdx) => {
+                              {visibleColumns.map((col, colIdx) => {
+                                if (showLaneSummary) {
                                   const isFirstCol = colIdx === 0;
                                   const colStates = rseStatesByColId.get(col.colId);
                                   const laneRseIdSet = new Set(laneRses.map((r) => r.rseId));
@@ -2318,6 +2317,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                   let sumAdded = 0;
                                   let sumRemoved = 0;
                                   let sumFindings = 0;
+                                  let sumMicros = 0;
                                   const sumIsem = { CV: 0, EC: 0, UD: 0, NEW: 0, REM: 0 };
                                   const sumSge = { CV: 0, AV: 0, PV: 0 };
 
@@ -2328,7 +2328,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                       else if (st.statusCode !== 'BASE') changedInLane++;
                                     }
 
-                                    // Aggregate lower register tags across this lane's RSEs in this column
+                                    const colMicros = col.versions.flatMap(
+                                      (v) => microByVerKey.get(`${r.rseId}::${v.versionKey}`) ?? []
+                                    );
+                                    sumMicros += colMicros.length;
+
                                     const evs = col.versions
                                       .map((v) => eventByVerKey.get(`${r.rseId}::${v.versionKey}`))
                                       .filter(
@@ -2352,7 +2356,6 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                     }
                                   }
 
-                                  // Keep SGE lower tags 100% synced with the SGE bar counts (CV, AV, PV only — no REM)
                                   if (colorMode === 'variation') {
                                     for (const seg of laneShare.segments) {
                                       if (seg.key === 'CV') sumSge.CV = seg.count;
@@ -2374,33 +2377,50 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                   return (
                                     <div
                                       key={`sum-${spurId}-${col.colId}`}
+                                      data-node-key={
+                                        isCollapsed ? `LANE::${spurId}::${col.colId}` : undefined
+                                      }
                                       className="flex flex-col justify-center border-r border-slate-200/80 px-2 py-1.5 last:border-r-0 dark:border-slate-800"
                                     >
-                                      {/* Top count tags (> 0 only) aligned with new card design */}
-                                      {(activeInLane > 0 || sumFindings > 0) && (
-                                        <div className="relative z-10 -mb-[1px] flex flex-nowrap items-end gap-1 px-1.5 whitespace-nowrap">
-                                          {activeInLane > 0 && (
-                                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-slate-50 px-1.5 py-[2px] font-mono text-[8.5px] font-bold leading-none text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                                              <Box className="h-2.5 w-2.5 text-slate-500" />
-                                              <span>{activeInLane}</span>
-                                              {colorMode === 'variation' && sumAdded > 0 && (
-                                                <span className="text-emerald-700 dark:text-emerald-400">
-                                                  +{sumAdded}
-                                                </span>
-                                              )}
-                                              {colorMode === 'variation' && sumRemoved > 0 && (
-                                                <span className="text-red-600 dark:text-red-400">
-                                                  ×{sumRemoved}
-                                                </span>
-                                              )}
-                                            </span>
-                                          )}
-                                          {sumFindings > 0 && (
-                                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-white px-1.5 py-[2px] font-mono text-[8.5px] font-extrabold leading-none text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
-                                              <FlaskConical className="h-2.5 w-2.5 text-slate-950 dark:text-slate-100" />
-                                              <span>{sumFindings}</span>
-                                            </span>
-                                          )}
+                                      {/* Top count tags (> 0 only) aligned with 5-slot card design */}
+                                      {(activeInLane > 0 || sumMicros > 0 || sumFindings > 0) && (
+                                        <div className="relative z-10 -mb-[1px] grid grid-cols-5 items-end gap-1 px-1.5 whitespace-nowrap">
+                                          <div className="flex justify-start">
+                                            {activeInLane > 0 && (
+                                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-slate-50 px-1.5 py-[2px] font-mono text-[8.5px] font-bold leading-none text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                                <Box className="h-2.5 w-2.5 text-slate-500" />
+                                                <span>{activeInLane}</span>
+                                                {colorMode === 'variation' && sumAdded > 0 && (
+                                                  <span className="text-emerald-700 dark:text-emerald-400">
+                                                    +{sumAdded}
+                                                  </span>
+                                                )}
+                                                {colorMode === 'variation' && sumRemoved > 0 && (
+                                                  <span className="text-red-600 dark:text-red-400">
+                                                    ×{sumRemoved}
+                                                  </span>
+                                                )}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="flex justify-center">
+                                            {sumMicros > 0 && (
+                                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-blue-300 bg-blue-50 px-1.5 py-[2px] font-mono text-[8.5px] font-bold leading-none text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
+                                                <RefreshCw className="h-2.5 w-2.5 text-blue-600 dark:text-blue-400" />
+                                                <span>{sumMicros}</span>
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="flex justify-center">
+                                            {sumFindings > 0 && (
+                                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-white px-1.5 py-[2px] font-mono text-[8.5px] font-extrabold leading-none text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                                                <FlaskConical className="h-2.5 w-2.5 text-slate-950 dark:text-slate-100" />
+                                                <span>{sumFindings}</span>
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div />
+                                          <div />
                                         </div>
                                       )}
 
@@ -2471,7 +2491,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 }}
                                                 className="rounded-b-md border border-t-0 px-2.5 py-[3.5px] font-mono text-[8.5px] font-bold leading-none whitespace-nowrap"
                                               >
-                                                BASE {baseCount}
+                                                {colorMode === 'variation'
+                                                  ? `G₁ Referenz ${baseCount}`
+                                                  : `BASE ${baseCount}`}
                                               </span>
                                             );
                                           })()}
@@ -2540,9 +2562,43 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                       )}
                                     </div>
                                   );
-                                })}
-                              </div>
-                            )}
+                                }
+
+                                if (!isCollapsed) {
+                                  return (
+                                    <div
+                                      key={col.colId}
+                                      className="border-r border-slate-200/60 px-2 py-1 last:border-r-0 dark:border-slate-700/60"
+                                    />
+                                  );
+                                }
+
+                                let devCount = 0;
+                                for (const r of laneRses) {
+                                  const hasActivity = col.versions.some((v) => {
+                                    const ev = eventByVerKey.get(`${r.rseId}::${v.versionKey}`);
+                                    return ev && ev.statusCode !== 'CV';
+                                  });
+                                  if (hasActivity) devCount++;
+                                }
+
+                                return (
+                                  <div
+                                    key={col.colId}
+                                    data-node-key={`LANE::${spurId}::${col.colId}`}
+                                    className="border-r border-slate-200/70 px-2 py-1 text-center last:border-r-0 dark:border-slate-700/70"
+                                  >
+                                    {devCount > 0 ? (
+                                      <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 shadow-2xs dark:bg-slate-900 dark:text-slate-200">
+                                        <span>{devCount} Änderungen</span>
+                                      </span>
+                                    ) : (
+                                      <span className="font-mono text-[10px] text-slate-400">·</span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
 
                             {/* Individual RSE Rows */}
                             {!isCollapsed && (
@@ -3051,6 +3107,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
                                         const hasAnyTopTag =
                                           rseTab.totalRse > 0 ||
+                                          micros.length > 0 ||
                                           flapCount > 0 ||
                                           linkedLearnings.length > 0 ||
                                           kombisAtNode.length > 0;
@@ -3071,12 +3128,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     : 'opacity-100'
                                               }`}
                                             >
-                                              {/* TOP-EDGE FIXED 4-SLOT TAGS (Views 1–3): 1) RSE, 2) Tests/Befunde, 3) Learnings, 4) Kombi (> 0 only; fixed slots never shift!) */}
+                                              {/* TOP-EDGE FIXED 5-SLOT TAGS (Views 1–3): 1) RSE, 2) Mikro-Iterationen, 3) Tests/Befunde, 4) Learnings, 5) Kombi (> 0 only; fixed slots never shift!) */}
                                               {hasAnyTopTag && (
                                                 <div
                                                   data-interactive-node="true"
                                                   onClick={(e) => e.stopPropagation()}
-                                                  className="relative z-10 -mb-[1px] grid grid-cols-4 items-end gap-1 px-1.5 whitespace-nowrap"
+                                                  className="relative z-10 -mb-[1px] grid grid-cols-5 items-end gap-1 px-1.5 whitespace-nowrap"
                                                 >
                                                   {/* Slot 1 (left): Anzahl RSE */}
                                                   <div className="flex justify-start">
@@ -3110,7 +3167,25 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     )}
                                                   </div>
 
-                                                  {/* Slot 2: Tests / Ursachen / Befunde (black FlaskConical on white) */}
+                                                  {/* Slot 2: Anzahl Mikro-Iterationen (RefreshCw, sichtbar wenn > 0; Klick öffnet Mikro-Iterationen-Sektion) */}
+                                                  <div className="flex justify-center">
+                                                    {micros.length > 0 && (
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                          setSelectedKombiIds(scopedKombiKeys);
+                                                          onSelectRse(rse.rseId, verIdx, 'micros');
+                                                        }}
+                                                        title={`${micros.length} Mikro-Iterationen${uniqueMicroBoxLabels.length > 0 ? ` (${uniqueMicroBoxLabels.join(', ')})` : ''} – direkt zu Mikro-Iterationen springen`}
+                                                        className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-blue-300 bg-blue-50 px-1.5 py-[2.5px] font-mono text-[8.5px] font-bold leading-none text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+                                                      >
+                                                        <RefreshCw className="h-2.5 w-2.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                                                        <span className="tabular-nums">{micros.length}</span>
+                                                      </button>
+                                                    )}
+                                                  </div>
+
+                                                  {/* Slot 3: Tests / Ursachen / Befunde (black FlaskConical on white) */}
                                                   <div className="flex justify-center">
                                                     {flapCount > 0 && (
                                                       <button
@@ -3128,7 +3203,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     )}
                                                   </div>
 
-                                                  {/* Slot 3: Learnings (Lightbulb) */}
+                                                  {/* Slot 4: Learnings (Lightbulb) */}
                                                   <div className="flex justify-center">
                                                     {linkedLearnings.length > 0 && (
                                                       <button
@@ -3146,7 +3221,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     )}
                                                   </div>
 
-                                                  {/* Slot 4 (right): Kombi (KOMBI-xx in turquoise, column-scoped highlight) */}
+                                                  {/* Slot 5 (right): Kombi (KOMBI-xx in turquoise, column-scoped highlight) */}
                                                   <div className="flex justify-end gap-0.5">
                                                     {kombisAtNode.map((kId) => (
                                                       <button
@@ -3756,7 +3831,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     }}
                                                     className="rounded-b-md border border-t-0 px-3 py-[3.5px] font-mono text-[8.5px] font-bold leading-none whitespace-nowrap"
                                                   >
-                                                    BASE
+                                                    {colorMode === 'variation'
+                                                      ? 'G₁ Referenz'
+                                                      : 'BASE'}
                                                   </button>
                                                 </div>
                                               ) : colorMode === 'planning' ? (
