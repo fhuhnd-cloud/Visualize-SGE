@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Edit3, Plus } from 'lucide-react';
 import { AppMode, CustomPalette, SgeDataset } from '../types/sge';
 import {
@@ -7,6 +7,7 @@ import {
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
+import { ScrollToTopButton } from './ScrollToTopButton';
 
 interface DataTablesViewProps {
   dataset: SgeDataset;
@@ -40,6 +41,7 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
 }) => {
   const isEdit = appMode === 'edit';
   const [activeTab, setActiveTab] = useState<SheetTab>('rse');
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const tabs: { key: SheetTab; label: string; count: number }[] = [
     { key: 'dashboard', label: 'Überblick_Dashboard', count: dataset.dashboard.length },
@@ -84,7 +86,8 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
       </div>
 
       {/* Table Content */}
-      <div className="flex-1 overflow-auto p-4">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+      <div ref={scrollRef} className="flex-1 overflow-auto p-4">
         {isEdit && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs dark:border-amber-900/60 dark:bg-amber-950/30">
             <span className="font-medium text-amber-950 dark:text-amber-200">
@@ -801,6 +804,8 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
             </table>
           )}
         </div>
+      </div>
+      <ScrollToTopButton containerRef={scrollRef} />
       </div>
     </div>
   );

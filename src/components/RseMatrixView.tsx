@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { BarChart3, Edit3, Flag, Link2, Plus, RefreshCw } from 'lucide-react';
 import {
   AppMode,
@@ -31,6 +31,7 @@ import { ModalState } from './EntityEditModals';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
 import { LightboxPayload } from './LightboxModal';
 import { MediaDropzone } from './MediaDropzone';
+import { ScrollToTopButton } from './ScrollToTopButton';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
 interface RseMatrixViewProps {
@@ -98,6 +99,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   const isEdit = appMode === 'edit';
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
   const [hoveredKombiIds, setHoveredKombiIds] = useState<string[]>([]);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const rseById = useMemo(
     () => new Map(dataset.rseList.map((r) => [r.rseId, r])),
@@ -188,7 +190,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
     colorMode === 'variation' ? activeVariationFilters.length > 0 : activeColorFilters.length > 0;
 
   return (
-    <div className="flex-1 overflow-auto p-4 sm:p-5 space-y-5">
+    <div className="relative flex min-h-0 flex-1 overflow-hidden">
+    <div ref={scrollRef} className="flex-1 overflow-auto p-4 sm:p-5 space-y-5">
       {/* Section 1: Gestapelte SGE-Balkendiagramme (SGE_Auswertung) */}
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
@@ -756,6 +759,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
       </section>
 
       <HoverTooltip data={tooltip} />
+    </div>
+    <ScrollToTopButton containerRef={scrollRef} />
     </div>
   );
 };

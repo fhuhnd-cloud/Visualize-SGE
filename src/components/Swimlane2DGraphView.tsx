@@ -26,6 +26,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  RefreshCw,
   RotateCcw,
   Rows3,
   Trash2,
@@ -51,7 +52,7 @@ import {
   SystemDomainId,
 } from '../types/sge';
 import {
-  computePerspectiveShares,
+  computeColumnPerspectiveShares,
   computeRseStatesAtVersion,
   countEventIsemCategories,
   countReferencesByVariation,
@@ -88,6 +89,7 @@ import { EventMediaCarousel } from './EventMediaCarousel';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
 import { ImageCropModal } from './ImageCropModal';
 import { LightboxPayload } from './LightboxModal';
+import { ScrollToTopButton } from './ScrollToTopButton';
 import { ReferenceBarAndTable } from './ReferenceBarAndTable';
 import {
   SgeIndexSpan,
@@ -436,20 +438,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
   // Dynamic percentage breakdown per visible column matching active perspective (ISEM vs Model of SGE)
   const perspectiveSharesByColId = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof computePerspectiveShares>>();
+    const map = new Map<string, ReturnType<typeof computeColumnPerspectiveShares>>();
     for (const col of visibleColumns) {
-      const states = rseStatesByColId.get(col.colId);
-      const statuses: StatusCode[] = [];
-      if (states) {
-        for (const st of states.values()) {
-          if (st.presence === 'active' && st.statusCode) {
-            statuses.push(st.statusCode);
-          } else if (st.presence === 'removed_here') {
-            statuses.push('REM');
-          }
-        }
-      }
-      map.set(col.colId, computePerspectiveShares(statuses, colorMode, palette));
+      map.set(
+        col.colId,
+        computeColumnPerspectiveShares(rseStatesByColId.get(col.colId), colorMode, palette)
+      );
     }
     return map;
   }, [visibleColumns, rseStatesByColId, colorMode, palette]);
@@ -843,18 +837,22 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     );
   };
 
-  const labelWidthPx = detailLevel === 0 ? 196 : 212;
+  // 0 - Minimal mirrors RseMatrixView (wide RSE ID + Name column, omitting KOMBI/It. and distributing freed space evenly to generation columns)
+  const labelWidthPx =
+    detailLevel === 0
+      ? Math.min(360, Math.max(296, Math.round(viewportWidth * 0.26)))
+      : 212;
   const colWidthPx =
     detailLevel === 0
       ? Math.max(
-          132,
+          118,
           Math.floor((viewportWidth - labelWidthPx - 18) / Math.max(1, visibleColumns.length))
         )
       : detailLevel === 1
-        ? 268
+        ? 286
         : detailLevel === 2
-          ? 286
-          : 312;
+          ? 302
+          : 326;
   const naturalGridWidth = labelWidthPx + Math.max(1, visibleColumns.length) * colWidthPx;
   const fitZoom = Math.min(
     1,
@@ -877,6 +875,23 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     }
   }, [detailLevel, fitZoom]);
 
+  // Native non-passive Ctrl/Meta + Wheel zoom handler: blocks browser page zoom (Header stays fixed at 100%)
+  // and zooms ONLY the Swimlane canvas content.
+  useEffect(() => {
+    const onNativeWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      // Do not zoom the background canvas when wheeling inside an open modal/drawer
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[role="dialog"], aside')) return;
+      const delta = e.deltaY < 0 ? 0.08 : -0.08;
+      setIsFitMode(false);
+      setZoom((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number((z + delta).toFixed(2)))));
+    };
+    window.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => window.removeEventListener('wheel', onNativeWheel);
+  }, []);
+
   const setManualZoom = (nextZoom: number) => {
     setIsFitMode(false);
     setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(nextZoom.toFixed(2)))));
@@ -888,15 +903,6 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     if (viewportRef.current) {
       viewportRef.current.scrollLeft = 0;
       viewportRef.current.scrollTop = 0;
-    }
-  };
-
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      const delta = e.deltaY < 0 ? 0.08 : -0.08;
-      setIsFitMode(false);
-      setZoom((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number((z + delta).toFixed(2)))));
     }
   };
 
@@ -1882,10 +1888,10 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       </div>
 
       {/* 2D Zoom/Pan Engineering Canvas (only content scales on zoom; native scrollbars + drag-pan!) */}
+      <div className="relative flex min-h-0 w-full flex-1 overflow-hidden">
       <div
         ref={viewportRef}
         onScroll={syncStickyHeader}
-        onWheel={handleWheel}
         onMouseDown={handleMouseDownBg}
         onMouseMove={handleMouseMoveBg}
         onMouseUp={handleMouseUpBg}
@@ -2290,8 +2296,18 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
                                 {visibleColumns.map((col) => {
                                   const colStates = rseStatesByColId.get(col.colId);
-                                  const laneStatuses: StatusCode[] = [];
-                                  let activeInLane = 0;
+                                  const laneRseIdSet = new Set(laneRses.map((r) => r.rseId));
+                                  const laneShare = computeColumnPerspectiveShares(
+                                    colStates,
+                                    colorMode,
+                                    palette,
+                                    laneRseIdSet
+                                  );
+                                  const nonZero = laneShare.segments.filter((s) => s.count > 0);
+                                  const shareTitle = nonZero
+                                    .map((s) => `${s.label} ${s.pct}% (${s.count})`)
+                                    .join(' · ');
+
                                   let changedInLane = 0;
                                   let cvInLane = 0;
                                   let sumAdded = 0;
@@ -2303,15 +2319,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                   for (const r of laneRses) {
                                     const st = colStates?.get(r.rseId);
                                     if (st?.presence === 'active' && st.statusCode) {
-                                      laneStatuses.push(st.statusCode);
-                                      activeInLane++;
                                       if (st.statusCode === 'CV') cvInLane++;
                                       else if (st.statusCode !== 'BASE') changedInLane++;
-                                    } else if (st?.presence === 'removed_here') {
-                                      laneStatuses.push('REM');
                                     }
 
-                                    // Aggregate lower register tags from real events in this column
+                                    // Aggregate lower register tags across this lane's RSEs in this column
                                     const evs = col.versions
                                       .map((v) => eventByVerKey.get(`${r.rseId}::${v.versionKey}`))
                                       .filter(
@@ -2340,12 +2352,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                     }
                                   }
 
-                                  const laneShare = computePerspectiveShares(
-                                    laneStatuses,
-                                    colorMode,
-                                    palette
-                                  );
-                                  const nonZero = laneShare.segments.filter((s) => s.count > 0);
+                                  const activeInLane = laneShare.activeCount;
                                   const summaryLine =
                                     laneShare.total === 0
                                       ? 'Noch keine aktiven Elemente'
@@ -2360,13 +2367,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                       key={`sum-${spurId}-${col.colId}`}
                                       className="flex flex-col justify-center border-r border-slate-200/80 px-2 py-1.5 last:border-r-0 dark:border-slate-800"
                                     >
-                                      <div className="rounded-lg border-[1.5px] border-indigo-300/90 bg-white/95 px-2 py-1.5 shadow-2xs dark:border-indigo-800 dark:bg-slate-900">
-                                        <div className="flex items-center justify-between gap-1 text-[10px]">
+                                      {/* Same z-10 plane as regular cards so SVG arrows stay behind */}
+                                      <div className="relative z-10 rounded-lg border-[1.5px] border-indigo-300/90 bg-white px-2 py-1.5 shadow-2xs dark:border-indigo-800 dark:bg-slate-900">
+                                        <div className="flex items-center gap-1 text-[10px]">
                                           <span className="truncate font-bold text-slate-800 dark:text-slate-100">
                                             {summaryLine}
-                                          </span>
-                                          <span className="font-mono text-[9px] font-semibold text-indigo-700 dark:text-indigo-300 shrink-0">
-                                            {activeInLane}/{laneRses.length}
                                           </span>
                                         </div>
 
@@ -2374,9 +2379,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           <div className="mt-1">
                                             <div
                                               className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
-                                              title={nonZero
-                                                .map((s) => `${s.label} ${s.pct}% (${s.count})`)
-                                                .join(' · ')}
+                                              title={shareTitle}
                                             >
                                               {nonZero.map((seg) => (
                                                 <div
@@ -2388,7 +2391,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 />
                                               ))}
                                             </div>
-                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[8px] tabular-nums">
+                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 font-mono text-[8px] tabular-nums text-slate-500 dark:text-slate-400">
                                               {nonZero.map((seg) => (
                                                 <span
                                                   key={seg.key}
@@ -2403,9 +2406,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         )}
                                       </div>
 
-                                      {/* Aggregated single-line lower register tags for this lane & column */}
-                                      <div className="-mt-[1px] flex flex-nowrap items-center justify-between gap-1 px-1 whitespace-nowrap">
-                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-slate-50 px-1 py-0.5 font-mono text-[8px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                      {/* Aggregated single-line lower register tags (z-10, matching card register sizing) */}
+                                      <div className="relative z-10 -mt-[1px] flex flex-nowrap items-center justify-between gap-1 px-1 whitespace-nowrap">
+                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-slate-50 px-1.5 py-[3px] font-mono text-[8.5px] font-bold leading-none text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                                           <Box className="h-2.5 w-2.5 text-slate-500" />
                                           <span>{activeInLane}</span>
                                           {colorMode === 'variation' && sumAdded > 0 && (
@@ -2420,7 +2423,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           )}
                                         </span>
 
-                                        <div className="flex flex-nowrap items-center gap-[2px]">
+                                        <div className="flex flex-nowrap items-center justify-center gap-[3px]">
                                           {colorMode === 'planning'
                                             ? (
                                                 [
@@ -2447,7 +2450,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                           }
                                                         : undefined
                                                     }
-                                                    className={`rounded-b-md border border-t-0 px-1 py-0.5 font-mono text-[7.5px] font-bold leading-none ${
+                                                    className={`rounded-b-md border border-t-0 px-1.5 py-[3px] font-mono text-[8.5px] font-bold leading-none whitespace-nowrap ${
                                                       count > 0
                                                         ? ''
                                                         : 'border-slate-200 bg-white text-slate-400 opacity-60 dark:border-slate-700 dark:bg-slate-900'
@@ -2477,7 +2480,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                           }
                                                         : undefined
                                                     }
-                                                    className={`rounded-b-md border border-t-0 px-1 py-0.5 font-mono text-[8px] font-bold leading-none ${
+                                                    className={`rounded-b-md border border-t-0 px-2 py-[3px] font-mono text-[9px] font-bold leading-none whitespace-nowrap ${
                                                       count > 0
                                                         ? ''
                                                         : 'border-slate-200 bg-white text-slate-400 opacity-60 dark:border-slate-700 dark:bg-slate-900'
@@ -2489,7 +2492,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                               })}
                                         </div>
 
-                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-white px-1 py-0.5 font-mono text-[8px] font-extrabold text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-white px-1.5 py-[3px] font-mono text-[8.5px] font-extrabold leading-none text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                                           <FlaskConical className="h-2.5 w-2.5 text-slate-950 dark:text-slate-100" />
                                           <span>{sumFindings}</span>
                                         </span>
@@ -2555,26 +2558,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           className="min-w-0 flex-1 text-left"
                                         >
                                           {isRowMinimal ? (
-                                            <div className="flex items-center gap-1 min-w-0">
-                                              <span className="font-mono text-[10.5px] font-bold text-slate-900 dark:text-white shrink-0">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                              <span className="w-[46px] font-mono text-[11px] font-bold text-slate-900 dark:text-white shrink-0">
                                                 {rse.rseId}
                                               </span>
-                                              {rse.currentKombiIds.map((kId) => (
-                                                <span
-                                                  key={kId}
-                                                  style={{
-                                                    backgroundColor: palette.KOMBI.bg,
-                                                    borderColor: palette.KOMBI.border,
-                                                    color: palette.KOMBI.text,
-                                                  }}
-                                                  title={`${kId} – zugehörige Bauteile hervorheben`}
-                                                  className="shrink-0 rounded border px-1 py-0 font-mono text-[8px] font-bold leading-tight"
-                                                >
-                                                  {kId.replace('KOMBI-', 'K')}
-                                                </span>
-                                              ))}
                                               <span
-                                                className="truncate text-[10px] font-medium text-slate-600 dark:text-slate-400"
+                                                className="min-w-0 flex-1 truncate text-[11px] font-medium text-slate-700 dark:text-slate-300"
                                                 title={rse.name}
                                               >
                                                 {rse.name}
@@ -3101,9 +3090,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       {micros.length > 0 && (
                                                         <span
                                                           title={`${micros.length} Mikro-Iterationen`}
-                                                          className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1 py-[1px] font-mono text-[8.5px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                                          className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 px-1 py-[1px] font-mono text-[8.5px] font-bold text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
                                                         >
-                                                          <FlaskConical className="h-2.5 w-2.5 text-slate-800 dark:text-slate-200" />
+                                                          <RefreshCw className="h-2.5 w-2.5 text-blue-600 dark:text-blue-400" />
                                                           {micros.length}
                                                         </span>
                                                       )}
@@ -3207,10 +3196,10 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                         )}
                                                         {micros.length > 0 && (
                                                           <span
-                                                            title={`${micros.length} Experimente / Mikro-Iterationen`}
-                                                            className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                                            title={`${micros.length} Mikro-Iterationen`}
+                                                            className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
                                                           >
-                                                            <FlaskConical className="h-2.5 w-2.5 text-blue-600 dark:text-blue-400" />
+                                                            <RefreshCw className="h-2.5 w-2.5 text-blue-600 dark:text-blue-400" />
                                                             <span>{micros.length}</span>
                                                           </span>
                                                         )}
@@ -3520,7 +3509,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                               <div
                                                 data-interactive-node="true"
                                                 onClick={(e) => e.stopPropagation()}
-                                                className="relative z-0 -mt-[2px] flex flex-nowrap items-start justify-between gap-1 px-1 whitespace-nowrap"
+                                                className="relative z-10 -mt-[2px] flex flex-nowrap items-start justify-between gap-1 px-1 whitespace-nowrap"
                                               >
                                                 {/* LEFT TAB: Component Box Icon + count (NO "RSE" text); clickable to toggle card */}
                                                 <button
@@ -3531,7 +3520,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       ? `${rseTab.totalRse} betroffene Systemelemente – klicken zum Auf-/Einklappen`
                                                       : `${rseTab.totalRse} betroffene Systemelemente${rseTab.addedCount ? `, +${rseTab.addedCount} neu` : ''}${rseTab.removedCount ? `, ×${rseTab.removedCount} entfallen` : ''} – klicken zum Auf-/Einklappen`
                                                   }
-                                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[8px] font-bold leading-none text-slate-700 shadow-2xs transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-slate-50 px-1.5 py-[3px] font-mono text-[8.5px] font-bold leading-none text-slate-700 shadow-2xs transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                                                 >
                                                   <Box className="h-2.5 w-2.5 shrink-0 text-slate-600 dark:text-slate-300" />
                                                   <span className="tabular-nums">{rseTab.totalRse}</span>
@@ -3549,8 +3538,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     )}
                                                 </button>
 
-                                                {/* CENTER TABS (ALWAYS SINGLE-LINE): ISEM -> CV, EC, UD, NEW, REM | Model of SGE -> CV, AV, PV */}
-                                                <div className="flex flex-nowrap items-center justify-center gap-[2px]">
+                                                {/* CENTER TABS (ALWAYS SINGLE-LINE, optimally sized to fill horizontal space): ISEM -> CV, EC, UD, NEW, REM | Model of SGE -> CV, AV, PV */}
+                                                <div
+                                                  className={`flex flex-nowrap items-center justify-center ${
+                                                    colorMode === 'planning' ? 'gap-[3px]' : 'gap-1'
+                                                  }`}
+                                                >
                                                   {colorMode === 'planning'
                                                     ? (
                                                         [
@@ -3608,7 +3601,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                                   }
                                                                 : undefined
                                                             }
-                                                            className={`rounded-b-md border border-t-0 px-1 py-0.5 font-mono text-[7.5px] font-bold leading-none whitespace-nowrap transition-opacity ${
+                                                            className={`rounded-b-md border border-t-0 px-1.5 py-[3px] font-mono text-[8.5px] font-bold leading-none whitespace-nowrap transition-opacity ${
                                                               hasVal
                                                                 ? 'opacity-100'
                                                                 : 'border-slate-200 bg-white text-slate-400 opacity-65 dark:border-slate-700 dark:bg-slate-900'
@@ -3663,7 +3656,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                                   }
                                                                 : undefined
                                                             }
-                                                            className={`rounded-b-md border border-t-0 px-1.5 py-0.5 font-mono text-[8px] font-bold leading-none whitespace-nowrap transition-opacity ${
+                                                            className={`rounded-b-md border border-t-0 px-2.5 py-[3px] font-mono text-[9px] font-bold leading-none whitespace-nowrap transition-opacity ${
                                                               hasVal
                                                                 ? 'opacity-100'
                                                                 : 'border-slate-200 bg-white text-slate-400 opacity-65 dark:border-slate-700 dark:bg-slate-900'
@@ -3686,7 +3679,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       ? 'Ursachen, Tests & Befunde einklappen'
                                                       : `${flapCount} verknüpfte Tests, Ursachen & Befunde aufklappen`
                                                   }
-                                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[8.5px] font-extrabold leading-none text-slate-950 shadow-2xs transition-colors hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-b-md border border-t-0 border-slate-300 bg-white px-1.5 py-[3px] font-mono text-[8.5px] font-extrabold leading-none text-slate-950 shadow-2xs transition-colors hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                                                 >
                                                   <FlaskConical className="h-2.5 w-2.5 shrink-0 text-slate-950 dark:text-slate-100" />
                                                   <span className="tabular-nums">{flapCount}</span>
@@ -3732,6 +3725,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           </div>
         </div>
         </div>
+      </div>
+      <ScrollToTopButton containerRef={viewportRef} />
       </div>
 
       {/* Stage 3: Focused Side Detail Panel with Dimmed Backdrop */}

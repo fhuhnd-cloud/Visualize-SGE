@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Camera,
   ChevronDown,
@@ -56,6 +56,7 @@ import {
 import { ModalState } from './EntityEditModals';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
 import { ReferenceBarAndTable } from './ReferenceBarAndTable';
+import { ScrollToTopButton } from './ScrollToTopButton';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
 interface SwimlaneBoardProps {
@@ -113,6 +114,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   const [showFutureSection, setShowFutureSection] = useState(false);
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
   const [hoveredKombiIds, setHoveredKombiIds] = useState<string[]>([]);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const selectedRseKombiIds = useMemo(() => {
     if (!selectedRseId) return [];
@@ -669,7 +671,8 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+    <div className="relative flex min-h-0 flex-1 overflow-hidden">
+    <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
       {/* Overall System Header Frame ("Wasch- und Sortieranlage") */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-900 px-4 py-2.5 text-white dark:border-slate-700 dark:bg-slate-950">
         <div className="flex items-center gap-2.5">
@@ -1003,6 +1006,8 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
       )}
 
       <HoverTooltip data={tooltip} />
+    </div>
+    <ScrollToTopButton containerRef={scrollRef} />
     </div>
   );
 };

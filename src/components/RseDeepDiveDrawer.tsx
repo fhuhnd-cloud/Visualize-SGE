@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -49,6 +49,7 @@ import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
 import { MediaDropzone } from './MediaDropzone';
 import { ReferenceBarAndTable } from './ReferenceBarAndTable';
+import { ScrollToTopButton } from './ScrollToTopButton';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
 interface RseDeepDiveDrawerProps {
@@ -135,6 +136,44 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
     result: '',
     evaluation: '',
   });
+  const [activeJumpVerKey, setActiveJumpVerKey] = useState<string | null>(null);
+  const [highlightedVerKey, setHighlightedVerKey] = useState<string | null>(null);
+  const arrowBodyRef = useRef<HTMLDivElement | null>(null);
+  const drawerBodyRef = useRef<HTMLDivElement | null>(null);
+  const versionSectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const highlightTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setActiveJumpVerKey(null);
+    setHighlightedVerKey(null);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = null;
+    }
+  }, [rseId]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const jumpToGenerationSection = (versionKey: string) => {
+    setActiveJumpVerKey(versionKey);
+    const el = versionSectionRefs.current[versionKey];
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setHighlightedVerKey(versionKey);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedVerKey((prev) => (prev === versionKey ? null : prev));
+      highlightTimerRef.current = null;
+    }, 1600);
+  };
 
   const rseById = useMemo(
     () => new Map(dataset.rseList.map((r) => [r.rseId, r])),
@@ -166,7 +205,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
       .filter((c): c is NonNullable<typeof c> => Boolean(c));
 
     return (
-      <aside className="flex h-full w-[92vw] max-w-[460px] flex-col border-l border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+      <aside className="relative flex h-full w-[92vw] max-w-[460px] flex-col border-l border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-800 dark:bg-slate-950/60">
           <div>
             <div className="flex items-center gap-2">
@@ -203,7 +242,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-5 text-xs">
+        <div ref={arrowBodyRef} className="flex-1 space-y-5 overflow-y-auto p-5 text-xs">
           <section className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
               Verbundene Knoten
@@ -307,6 +346,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             </div>
           </section>
         </div>
+        <ScrollToTopButton containerRef={arrowBodyRef} />
       </aside>
     );
   }
@@ -352,10 +392,12 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
     return hasEvent || hasMicro || Boolean(matStatus);
   });
 
+  const activeOverviewVerKey = activeJumpVerKey ?? selectedVersion.versionKey;
+
   return (
     <aside
       aria-label={`RSE Deep-Dive: ${rse.rseId}`}
-      className="flex h-full w-[94vw] max-w-[560px] flex-col border-l border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+      className="relative flex h-full w-[94vw] max-w-[560px] flex-col border-l border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
     >
       {/* Header */}
       <div className="border-b border-slate-200 bg-slate-50/90 px-5 py-4 dark:border-slate-800 dark:bg-slate-950/60">
@@ -425,21 +467,34 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
           {dataset.versions.map((ver, idx) => {
             const stCode = matrixRow?.statusByVersionKey[ver.versionKey] ?? '';
             const sw = getSwatchForStatus(stCode, colorMode, palette, rse.currentLifecycle);
-            const isCurrent = ver.versionKey === selectedVersion.versionKey;
+            const isCurrent = ver.versionKey === activeOverviewVerKey;
             const existingEv = rseEvents.find((e) => e.versionNr === ver.sortOrder);
+            const hasSection = timelineVersions.some((tv) => tv.versionKey === ver.versionKey);
             return (
               <button
                 key={ver.versionKey}
                 type="button"
+                title={
+                  hasSection
+                    ? `Zu ${formatSgeCodeUnicode(ver.engineeringGenId)} (${stripVersionPrefix(ver.phaseName)}) springen`
+                    : isEdit
+                      ? `Neues Event für ${formatSgeCodeUnicode(ver.engineeringGenId)} anlegen`
+                      : `${formatSgeCodeUnicode(ver.engineeringGenId)}: kein Eintrag`
+                }
                 onClick={() => {
                   onSelectVersionIndex(idx);
-                  if (isEdit && !stCode) {
+                  if (hasSection) {
+                    jumpToGenerationSection(ver.versionKey);
+                  } else if (isEdit && !stCode) {
+                    setActiveJumpVerKey(ver.versionKey);
                     onOpenModal({
                       kind: 'upsert-event',
                       rseId: rse.rseId,
                       versionKey: ver.versionKey,
                       existing: existingEv,
                     });
+                  } else {
+                    setActiveJumpVerKey(ver.versionKey);
                   }
                 }}
                 style={
@@ -455,8 +510,12 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                 className={`flex flex-col items-center rounded border py-1 text-center transition-all ${
                   !stCode
                     ? 'border-slate-200 bg-white text-slate-400 dark:border-slate-800 dark:bg-slate-900'
-                    : ''
-                } ${isCurrent ? 'ring-2 ring-slate-900 dark:ring-white' : 'hover:brightness-95'}`}
+                    : 'cursor-pointer'
+                } ${
+                  isCurrent
+                    ? 'ring-2 ring-blue-600 ring-offset-1 shadow-xs dark:ring-blue-400 dark:ring-offset-slate-900'
+                    : 'hover:brightness-95'
+                }`}
               >
                 <span className="text-[10px] font-semibold">
                   <SgeIndexSpan code={ver.engineeringGenId} />
@@ -477,7 +536,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+      <div ref={drawerBodyRef} className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
         {/* Function Summary + RSE-level Photo */}
         <section className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/50">
           <div>
@@ -743,25 +802,38 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                 palette,
                 rse.currentLifecycle
               );
-              const isCurrentVer = ver.versionKey === selectedVersion.versionKey;
+              const isCurrentVer = ver.versionKey === activeOverviewVerKey;
+              const isHighlightedVer = highlightedVerKey === ver.versionKey;
               const verMicros = microByVersionNr.get(ver.sortOrder) ?? [];
               const linkedCauses = ev ? getCausesForEvent(ev, dataset) : [];
               const linkedLearnings = ev ? getLearningsForEvent(ev, dataset) : [];
 
               return (
-                <div key={ver.versionKey} className="relative">
+                <div
+                  key={ver.versionKey}
+                  ref={(el) => {
+                    versionSectionRefs.current[ver.versionKey] = el;
+                  }}
+                  className="relative scroll-mt-4"
+                >
                   <span
                     style={{ backgroundColor: swatch.border }}
                     className={`absolute -left-[15px] top-3 h-3 w-3 rounded-full border-2 border-white dark:border-slate-900 ${
-                      isCurrentVer ? 'ring-2 ring-slate-900 dark:ring-white' : ''
+                      isHighlightedVer
+                        ? 'ring-2 ring-blue-500 animate-ping'
+                        : isCurrentVer
+                          ? 'ring-2 ring-blue-600 dark:ring-blue-400'
+                          : ''
                     }`}
                   />
 
                   <div
-                    className={`rounded-xl border transition-all ${
-                      isCurrentVer
-                        ? 'border-slate-900 shadow-sm dark:border-blue-400'
-                        : 'border-slate-200 dark:border-slate-800'
+                    className={`rounded-xl border transition-all duration-300 ${
+                      isHighlightedVer
+                        ? 'border-blue-500 ring-2 ring-blue-500/75 ring-offset-2 shadow-lg dark:border-blue-400 dark:ring-blue-400 dark:ring-offset-slate-900'
+                        : isCurrentVer
+                          ? 'border-slate-900 shadow-sm dark:border-blue-400'
+                          : 'border-slate-200 dark:border-slate-800'
                     } bg-white dark:bg-slate-900/90`}
                   >
                     {/* Version Header Bar */}
@@ -1271,6 +1343,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
           </div>
         </section>
       </div>
+      <ScrollToTopButton containerRef={drawerBodyRef} />
     </aside>
   );
 };

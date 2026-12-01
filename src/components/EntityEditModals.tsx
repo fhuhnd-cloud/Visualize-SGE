@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Check, Trash2, X } from 'lucide-react';
+import { ScrollToTopButton } from './ScrollToTopButton';
 import {
   CauseFinding,
   ConnectionArrow,
@@ -206,7 +207,8 @@ export const IsemStatusPicker: React.FC<{
 );
 
 export const EntityEditModals: React.FC<EntityEditModalsProps> = (props) => {
-  const { modal, dataset, palette, onClose } = props;
+  const { modal, onClose } = props;
+  const modalBoxRef = useRef<HTMLDivElement | null>(null);
   if (!modal) return null;
 
   return (
@@ -217,8 +219,9 @@ export const EntityEditModals: React.FC<EntityEditModalsProps> = (props) => {
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[1px]"
     >
       <div
+        ref={modalBoxRef}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
       >
         {modal.kind === 'add-rse' && <AddRseForm {...props} modal={modal} />}
         {modal.kind === 'edit-rse' && <EditRseForm {...props} modal={modal} />}
@@ -231,6 +234,11 @@ export const EntityEditModals: React.FC<EntityEditModalsProps> = (props) => {
         {modal.kind === 'edit-version' && <EditVersionForm {...props} modal={modal} />}
         {modal.kind === 'add-version' && <AddVersionForm {...props} modal={modal} />}
         {modal.kind === 'edit-generation' && <EditGenerationForm {...props} modal={modal} />}
+        <ScrollToTopButton
+          containerRef={modalBoxRef}
+          watchDescendantScroll
+          className="bottom-16 right-4"
+        />
       </div>
     </div>
   );

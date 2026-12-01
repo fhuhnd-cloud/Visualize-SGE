@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -36,6 +36,7 @@ import {
 import { ModalState } from './EntityEditModals';
 import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
+import { ScrollToTopButton } from './ScrollToTopButton';
 
 /** Renders SGE codes like G_2, E_{2,2}, ME G_1 with crisp typographic subscript */
 export const SgeIndexSpan: React.FC<{
@@ -111,6 +112,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
 }) => {
   const isEdit = appMode === 'edit';
   const [expandedLearningId, setExpandedLearningId] = useState<string | null>(null);
+  const panelScrollRef = useRef<HTMLDivElement | null>(null);
 
   const totalItems = Math.max(1, focus.causes.length);
   const safeIndex = Math.min(Math.max(0, focus.activeIndex), totalItems - 1);
@@ -178,7 +180,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
       {/* Focused Stage 3 Detail Panel */}
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-[560px] flex-col border-l border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        className="relative flex h-full w-full max-w-[560px] flex-col border-l border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
       >
         {/* Top Bar: DETAILANSICHT + Pagination (< 1 von 3 >) + Close */}
         <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3 dark:border-slate-800 dark:bg-slate-950/70">
@@ -228,7 +230,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div ref={panelScrollRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {/* Header: Breadcrumb + Fine-Granular Index + Category Badges + Title */}
           <header className="space-y-2 border-b border-slate-200 pb-4 dark:border-slate-800">
             <div className="flex flex-wrap items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
@@ -558,6 +560,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
             <ExternalLink className="h-3.5 w-3.5" />
           </button>
         </div>
+        <ScrollToTopButton containerRef={panelScrollRef} className="bottom-16 right-4" />
       </aside>
     </div>
   );

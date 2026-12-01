@@ -83,8 +83,8 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
       className="relative mt-1.5 rounded-md border border-slate-200/90 bg-slate-50/95 text-[10px] dark:border-slate-700/80 dark:bg-slate-800/75"
     >
       {/* Detached Compact Reference Strip */}
-      <div className="flex items-center justify-between gap-1.5 px-2 py-1">
-        <div className="flex flex-wrap items-center gap-1 min-w-0">
+      <div className="flex flex-nowrap items-center justify-between gap-1.5 px-2 py-1 whitespace-nowrap">
+        <div className="flex flex-nowrap items-center gap-1 min-w-0">
           {badgeItems.length === 0 ? (
             <span className="text-[10px] italic text-slate-400">Keine Referenzen</span>
           ) : (
@@ -98,12 +98,8 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
                     borderColor: col.border,
                     color: col.text,
                   }}
-                  className="inline-flex items-center gap-0.5 rounded border px-1.5 py-0.2 font-mono text-[9.5px] font-bold leading-tight whitespace-nowrap"
+                  className="inline-flex items-center gap-0.5 rounded border px-2 py-0.5 font-mono text-[10px] font-bold leading-none whitespace-nowrap"
                 >
-                  <span
-                    style={{ backgroundColor: col.dot }}
-                    className="h-1.5 w-1.5 rounded-full shrink-0"
-                  />
                   <span>
                     {formatVariationCode(kind, lang)} {count}
                   </span>

@@ -213,6 +213,10 @@ export function computeRseStatesAtVersion(
       presence = 'removed_earlier';
       const remVer = versionBySort.get(latestEventUpToVersion.versionNr);
       removedInVersionLabel = remVer ? remVer.versionKey : latestEventUpToVersion.version;
+    } else if (latestEventUpToVersion) {
+      // RSE already existed in an earlier version and was not removed -> unchanged carryover (CV)
+      presence = 'active';
+      statusCode = 'CV';
     } else {
       presence = 'future';
     }
@@ -498,9 +502,30 @@ export interface PerspectiveShareSegment {
 }
 
 /**
+ * Rounds segment counts into integer percentages that ALWAYS sum to 100%
+ * using the Largest Remainder (Hamilton) method whenever total > 0.
+ */
+function roundPercentagesTo100(counts: number[], total: number): number[] {
+  if (total <= 0) return counts.map(() => 0);
+  const raw = counts.map((c) => (c / total) * 100);
+  const floors = raw.map((v) => Math.floor(v));
+  let remainder = 100 - floors.reduce((a, b) => a + b, 0);
+  const order = raw
+    .map((v, idx) => ({ idx, frac: v - floors[idx], count: counts[idx] }))
+    .filter((item) => item.count > 0)
+    .sort((a, b) => b.frac - a.frac || b.count - a.count || a.idx - b.idx);
+  const out = [...floors];
+  for (let i = 0; i < remainder && i < order.length; i++) {
+    out[order[i].idx] += 1;
+  }
+  return out;
+}
+
+/**
  * Computes percentage breakdown strictly for the active classification:
  * - ISEM ('planning'): BASE, CV, EC, UD, NEW, REM
  * - Model of SGE ('variation'): G₁ (BASE), CV, AV, PV, REM
+ * Integer percentages are Hamilton-rounded so non-zero segments always sum to exactly 100%.
  */
 export function computePerspectiveShares(
   statuses: (StatusCode | '')[],
@@ -509,7 +534,6 @@ export function computePerspectiveShares(
 ): { segments: PerspectiveShareSegment[]; total: number } {
   const valid = statuses.filter((s): s is StatusCode => Boolean(s));
   const total = valid.length;
-  const denom = Math.max(1, total);
 
   if (colorMode === 'planning') {
     const order: { key: Exclude<StatusColorGroup, 'KOMBI'>; label: string }[] = [
@@ -532,14 +556,16 @@ export function computePerspectiveShares(
       const grp = statusCodeToColorGroup(s);
       if (grp !== 'KOMBI') counts[grp]++;
     }
-    const segments: PerspectiveShareSegment[] = order.map(({ key, label }) => {
+    const orderedCounts = order.map(({ key }) => counts[key]);
+    const pcts = roundPercentagesTo100(orderedCounts, total);
+    const segments: PerspectiveShareSegment[] = order.map(({ key, label }, idx) => {
       const sw = palette[key];
-      const count = counts[key];
+      const count = orderedCounts[idx];
       return {
         key,
         label,
         count,
-        pct: total > 0 ? Math.round((count / denom) * 100) : 0,
+        pct: pcts[idx],
         color: sw.border,
         bg: sw.bg,
         border: sw.border,
@@ -568,14 +594,16 @@ export function computePerspectiveShares(
   for (const s of valid) {
     counts[statusCodeToSgeFilterGroup(s)]++;
   }
-  const segments: PerspectiveShareSegment[] = order.map(({ key, label }) => {
+  const orderedCounts = order.map(({ key }) => counts[key]);
+  const pcts = roundPercentagesTo100(orderedCounts, total);
+  const segments: PerspectiveShareSegment[] = order.map(({ key, label }, idx) => {
     const vc = VARIATION_MARKER_COLORS[key];
-    const count = counts[key];
+    const count = orderedCounts[idx];
     return {
       key,
       label,
       count,
-      pct: total > 0 ? Math.round((count / denom) * 100) : 0,
+      pct: pcts[idx],
       color: vc.dot,
       bg: vc.bg,
       border: vc.border,
@@ -584,6 +612,37 @@ export function computePerspectiveShares(
     };
   });
   return { segments, total };
+}
+
+/**
+ * Single shared source of truth for BOTH column-header percentage bars (all RSEs)
+ * and per-lane summary percentage bars (filtered to one lane's RSE IDs).
+ * Includes all active RSEs (including CV carryovers) plus RSEs removed in this column ('REM').
+ */
+export function computeColumnPerspectiveShares(
+  rseStates: Map<string, RseStateAtVersion> | undefined,
+  colorMode: ColorMode,
+  palette: CustomPalette,
+  filterRseIds?: Set<string>
+): { segments: PerspectiveShareSegment[]; total: number; activeCount: number; removedHereCount: number } {
+  if (!rseStates) {
+    return { ...computePerspectiveShares([], colorMode, palette), activeCount: 0, removedHereCount: 0 };
+  }
+  const statuses: StatusCode[] = [];
+  let activeCount = 0;
+  let removedHereCount = 0;
+  for (const [rseId, st] of rseStates.entries()) {
+    if (filterRseIds && !filterRseIds.has(rseId)) continue;
+    if (st.presence === 'active' && st.statusCode) {
+      statuses.push(st.statusCode);
+      activeCount++;
+    } else if (st.presence === 'removed_here') {
+      statuses.push('REM');
+      removedHereCount++;
+    }
+  }
+  const shares = computePerspectiveShares(statuses, colorMode, palette);
+  return { ...shares, activeCount, removedHereCount };
 }
 
 /** Computes left RSE-register-tab summary counts: total involved RSE, added (+), removed (×) */

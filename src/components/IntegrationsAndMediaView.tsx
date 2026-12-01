@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -16,6 +16,7 @@ import {
 import { ModalState } from './EntityEditModals';
 import { LightboxPayload } from './LightboxModal';
 import { MediaDropzone } from './MediaDropzone';
+import { ScrollToTopButton } from './ScrollToTopButton';
 
 interface IntegrationsAndMediaViewProps {
   dataset: SgeDataset;
@@ -48,6 +49,7 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
 }) => {
   const isEdit = appMode === 'edit';
   const [slotFilter, setSlotFilter] = useState<MediaSlotFilter>('uploaded');
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const [editingMicroId, setEditingMicroId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ change: string; result: string; evaluation: string } | null>(
     null
@@ -77,7 +79,8 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
   const uploadedTotalCount = Object.keys(mediaMap).length;
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6">
+    <div className="relative flex min-h-0 flex-1 overflow-hidden">
+    <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6">
       {/* Section 1: Bauteil_Integrationen (KOMBI-01 .. KOMBI-06) */}
       <section>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -403,6 +406,8 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
             ))}
         </div>
       </section>
+    </div>
+    <ScrollToTopButton containerRef={scrollRef} />
     </div>
   );
 };
