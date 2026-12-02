@@ -9,14 +9,17 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { AppMode, MediaAttachment } from '../types/sge';
-import { getEventMediaList, getNextEventMediaRefKey } from '../utils/storage';
+import { getEntityMediaList, getNextEntityMediaRefKey } from '../utils/storage';
 import { ImageCropModal } from './ImageCropModal';
 import { LightboxPayload } from './LightboxModal';
 
 interface EventMediaCarouselProps {
   eventId: string;
+  /** Optional custom storage namespace (defaults to `event:${eventId}`, e.g. `micro:${m.id}` for micro-iterations) */
+  baseRefKey?: string;
   mediaRef?: string;
   title: string;
+  emptyLabel?: string;
   mediaMap: Record<string, MediaAttachment>;
   appMode: AppMode;
   compact?: boolean;
@@ -30,8 +33,10 @@ interface EventMediaCarouselProps {
 
 export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
   eventId,
+  baseRefKey,
   mediaRef,
   title,
+  emptyLabel = 'Foto(s) zu diesem Schritt hinzufügen',
   mediaMap,
   appMode,
   compact = false,
@@ -42,12 +47,13 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
   onOpenLightbox,
 }) => {
   const isEdit = appMode === 'edit';
-  const items = getEventMediaList(eventId, mediaRef, mediaMap);
+  const resolvedBaseKey = baseRefKey || `event:${eventId}`;
+  const items = getEntityMediaList(resolvedBaseKey, mediaRef, mediaMap);
   const [activeIdx, setActiveIdx] = useState(0);
-  const [pendingUpload, setPendingUpload] = useState<{ targetKey: string; file: File } | null>(
-    null
-  );
-  const [uploadTargetKey, setUploadTargetKey] = useState<string>('');
+  const [isDragging, setIsDragging] = useState(false);
+  const [pendingQueue, setPendingQueue] = useState<{ targetKey?: string; file: File }[]>([]);
+  const uploadTargetKeyRef = useRef<string | undefined>(undefined);
+  const reservedKeysRef = useRef<Set<string>>(new Set());
   const inputRef = useRef<HTMLInputElement>(null);
 
   const safeIdx = items.length > 0 ? Math.min(activeIdx, items.length - 1) : 0;
@@ -58,35 +64,97 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
     setCaptionDraft(current?.caption ?? '');
   }, [current?.refKey, current?.caption]);
 
+  // Clear local reservation once persisted into mediaMap
+  useEffect(() => {
+    for (const key of Array.from(reservedKeysRef.current)) {
+      if (mediaMap[key]) reservedKeysRef.current.delete(key);
+    }
+  }, [mediaMap]);
+
   if (items.length === 0 && !isEdit) return null;
 
-  const triggerUploadForKey = (key: string) => {
-    setUploadTargetKey(key);
+  const nextFreeKey = () => {
+    const preferredFirst =
+      mediaRef && !/[,;\n]/.test(mediaRef) ? mediaRef.trim() : undefined;
+    const mergedMap: Record<string, MediaAttachment> = { ...mediaMap };
+    for (const k of reservedKeysRef.current) {
+      if (!mergedMap[k]) {
+        mergedMap[k] = {
+          refKey: k,
+          fileName: '',
+          mimeType: '',
+          dataUrl: '',
+          caption: '',
+          sizeBytes: 0,
+          updatedAt: '',
+        };
+      }
+    }
+    const key = getNextEntityMediaRefKey(resolvedBaseKey, mergedMap, preferredFirst);
+    reservedKeysRef.current.add(key);
+    return key;
+  };
+
+  const triggerUploadForKey = (explicitReplaceKey?: string) => {
+    uploadTargetKeyRef.current = explicitReplaceKey;
     inputRef.current?.click();
   };
 
-  const handleFileChange = (files: FileList | null) => {
+  const enqueueFiles = (files: FileList | null, explicitReplaceKey?: string) => {
     if (!files || files.length === 0) return;
-    const file = files[0];
-    if (!file.type.match(/^image\/(png|jpeg|jpg|webp)$/i)) return;
-    const targetKey = uploadTargetKey || getNextEventMediaRefKey(eventId, mediaMap);
-    setPendingUpload({ targetKey, file });
+    const imageFiles = Array.from(files).filter((f) =>
+      /^image\/(png|jpeg|jpg|webp)$/i.test(f.type)
+    );
+    if (imageFiles.length === 0) return;
+    const entries = imageFiles.map((file, idx) => ({
+      targetKey: idx === 0 ? explicitReplaceKey : undefined,
+      file,
+    }));
+    setPendingQueue((prev) => [...prev, ...entries]);
   };
+
+  const activePending = pendingQueue[0] ?? null;
 
   return (
     <>
       <div
         onClick={(e) => e.stopPropagation()}
-        className="rounded-lg border border-slate-200 bg-white p-1.5 dark:border-slate-700/80 dark:bg-slate-900/80"
+        onDragOver={(e) => {
+          if (!isEdit) return;
+          if (e.dataTransfer.types.includes('Files')) {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragging(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (!isEdit) return;
+          e.stopPropagation();
+          setIsDragging(false);
+        }}
+        onDrop={(e) => {
+          if (!isEdit) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setIsDragging(false);
+          enqueueFiles(e.dataTransfer.files);
+        }}
+        className={`rounded-lg border p-1.5 transition-colors ${
+          isDragging
+            ? 'border-blue-500 bg-blue-50/70 dark:border-blue-400 dark:bg-blue-950/40'
+            : 'border-slate-200 bg-white dark:border-slate-700/80 dark:bg-slate-900/80'
+        }`}
       >
         {isEdit && (
           <input
             ref={inputRef}
             type="file"
+            multiple
             accept="image/png,image/jpeg,image/webp"
             className="hidden"
             onChange={(e) => {
-              handleFileChange(e.target.files);
+              enqueueFiles(e.target.files, uploadTargetKeyRef.current);
+              uploadTargetKeyRef.current = undefined;
               e.target.value = '';
             }}
           />
@@ -184,13 +252,11 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
               {isEdit && (
                 <button
                   type="button"
-                  onClick={() =>
-                    triggerUploadForKey(getNextEventMediaRefKey(eventId, mediaMap))
-                  }
+                  onClick={() => triggerUploadForKey(undefined)}
                   className="inline-flex items-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/60 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
                 >
                   <Plus className="h-3 w-3" />
-                  <span>Weiteres Foto hinzufügen</span>
+                  <span>Weiteres Foto hinzufügen ({items.length})</span>
                 </button>
               )}
             </div>
@@ -260,9 +326,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                   <>
                     <button
                       type="button"
-                      onClick={() =>
-                        triggerUploadForKey(getNextEventMediaRefKey(eventId, mediaMap))
-                      }
+                      onClick={() => triggerUploadForKey(undefined)}
                       title="Weiteres Foto hinzufügen"
                       className="inline-flex h-6 w-6 items-center justify-center rounded bg-blue-600/90 text-white hover:bg-blue-700"
                     >
@@ -320,31 +384,46 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                 )}
               </div>
             )}
+
+            {/* Explicit Multi-Photo Add Button in Edit Mode */}
+            {isEdit && (
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => triggerUploadForKey(undefined)}
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/50 px-2 py-1 text-[10.5px] font-semibold text-blue-700 transition-colors hover:border-blue-400 hover:bg-blue-100/70 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>Weiteres Foto hinzufügen ({items.length})</span>
+                </button>
+              </div>
+            )}
           </div>
           )
         ) : (
           <button
             type="button"
-            onClick={() => triggerUploadForKey(getNextEventMediaRefKey(eventId, mediaMap))}
+            onClick={() => triggerUploadForKey(undefined)}
             className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-slate-300 bg-slate-50/70 px-2.5 py-2 text-[11px] font-semibold text-slate-600 transition-colors hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300"
           >
             <ImagePlus className="h-3.5 w-3.5" />
-            <span>Foto zu diesem Schritt hinzufügen</span>
+            <span>{emptyLabel}</span>
           </button>
         )}
       </div>
 
       <ImageCropModal
-        file={pendingUpload?.file ?? null}
-        onCancel={() => setPendingUpload(null)}
+        file={activePending?.file ?? null}
+        onCancel={() => setPendingQueue((prev) => prev.slice(1))}
         onConfirm={(croppedFile) => {
-          if (pendingUpload) {
-            onUploadFile(pendingUpload.targetKey, croppedFile);
-            if (items.length > 0 && pendingUpload.targetKey !== current?.refKey) {
+          if (activePending) {
+            const targetKey = activePending.targetKey || nextFreeKey();
+            onUploadFile(targetKey, croppedFile);
+            if (!activePending.targetKey) {
               setActiveIdx(items.length);
             }
           }
-          setPendingUpload(null);
+          setPendingQueue((prev) => prev.slice(1));
         }}
       />
     </>

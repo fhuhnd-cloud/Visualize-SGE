@@ -166,11 +166,11 @@ export async function deleteMediaFromIndexedDb(refKey: string): Promise<void> {
 }
 
 /**
- * Returns all MediaAttachments belonging specifically to a single development step/event
- * (supports multiple photos per card via keys `event:<id>`, `event:<id>::2`, `event:<id>::3`, ...).
+ * Returns all MediaAttachments belonging specifically to an entity (event, micro-iteration, kombi, etc.)
+ * via `mediaRef` (single or comma-separated), `baseKey`, and multi-photo keys `baseKey::2`, `baseKey::3`, ...
  */
-export function getEventMediaList(
-  eventId: string,
+export function getEntityMediaList(
+  baseKey: string,
   mediaRef: string | undefined,
   mediaMap: Record<string, MediaAttachment>
 ): MediaAttachment[] {
@@ -183,17 +183,49 @@ export function getEventMediaList(
     }
   };
 
-  if (mediaRef) push(mediaMap[mediaRef]);
-  const baseKey = `event:${eventId}`;
+  const refCandidates = (mediaRef ?? '')
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  for (const ref of refCandidates) {
+    push(mediaMap[ref]);
+  }
   push(mediaMap[baseKey]);
 
-  const prefix = `${baseKey}::`;
+  const prefixes = [`${baseKey}::`, ...refCandidates.map((r) => `${r}::`)];
   const extraKeys = Object.keys(mediaMap)
-    .filter((k) => k.startsWith(prefix))
+    .filter((k) => prefixes.some((p) => k.startsWith(p)))
     .sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
   for (const k of extraKeys) push(mediaMap[k]);
 
   return result;
+}
+
+/** Generates the next free storage refKey for adding another photo to an entity */
+export function getNextEntityMediaRefKey(
+  baseKey: string,
+  mediaMap: Record<string, MediaAttachment>,
+  preferredFirstKey?: string
+): string {
+  const firstCandidate = preferredFirstKey?.trim();
+  if (firstCandidate && !mediaMap[firstCandidate]) return firstCandidate;
+  if (!mediaMap[baseKey]) return baseKey;
+  let idx = 2;
+  while (mediaMap[`${baseKey}::${idx}`]) idx++;
+  return `${baseKey}::${idx}`;
+}
+
+/**
+ * Returns all MediaAttachments belonging specifically to a single development step/event
+ * (supports multiple photos per card via keys `event:<id>`, `event:<id>::2`, `event:<id>::3`, ...).
+ */
+export function getEventMediaList(
+  eventId: string,
+  mediaRef: string | undefined,
+  mediaMap: Record<string, MediaAttachment>
+): MediaAttachment[] {
+  return getEntityMediaList(`event:${eventId}`, mediaRef, mediaMap);
 }
 
 /** Generates the next free storage refKey for adding another photo to an event */
@@ -201,11 +233,26 @@ export function getNextEventMediaRefKey(
   eventId: string,
   mediaMap: Record<string, MediaAttachment>
 ): string {
-  const baseKey = `event:${eventId}`;
-  if (!mediaMap[baseKey]) return baseKey;
-  let idx = 2;
-  while (mediaMap[`${baseKey}::${idx}`]) idx++;
-  return `${baseKey}::${idx}`;
+  return getNextEntityMediaRefKey(`event:${eventId}`, mediaMap);
+}
+
+/** Returns all MediaAttachments belonging to a single micro-iteration (supports multiple photos). */
+export function getMicroMediaList(
+  microId: string,
+  mediaRef: string | undefined,
+  mediaMap: Record<string, MediaAttachment>
+): MediaAttachment[] {
+  return getEntityMediaList(`micro:${microId}`, mediaRef, mediaMap);
+}
+
+/** Generates the next free storage refKey for adding another photo to a micro-iteration. */
+export function getNextMicroMediaRefKey(
+  microId: string,
+  mediaRef: string | undefined,
+  mediaMap: Record<string, MediaAttachment>
+): string {
+  const singleRef = mediaRef && !/[,;\n]/.test(mediaRef) ? mediaRef.trim() : undefined;
+  return getNextEntityMediaRefKey(`micro:${microId}`, mediaMap, singleRef);
 }
 
 export function readImageFileAsAttachment(

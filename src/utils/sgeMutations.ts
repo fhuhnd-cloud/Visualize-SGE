@@ -810,9 +810,29 @@ export function deleteEventReference(
 }
 
 // --- MICRO-ITERATION CRUD ---
+export function generateNextMicroId(
+  dataset: SgeDataset,
+  versionKey: string,
+  preferredSubVersionId?: string
+): string {
+  const existingIds = new Set(dataset.microIterations.map((m) => m.id));
+  const cleaned = preferredSubVersionId?.trim();
+  if (cleaned && !existingIds.has(cleaned)) return cleaned;
+  if (cleaned) {
+    let suffix = 2;
+    while (existingIds.has(`${cleaned}_${suffix}`)) suffix++;
+    return `${cleaned}_${suffix}`;
+  }
+  const basePrefix = `${versionKey || 'MI'}_IT`;
+  let idx = 1;
+  while (existingIds.has(`${basePrefix}${idx}`)) idx++;
+  return `${basePrefix}${idx}`;
+}
+
 export function addMicroIteration(
   dataset: SgeDataset,
   input: {
+    id?: string;
     rseId: string;
     versionKey: string;
     detailBox: string;
@@ -826,21 +846,27 @@ export function addMicroIteration(
   }
 ): SgeDataset {
   const rse = dataset.rseList.find((r) => r.rseId === input.rseId);
-  const ver = dataset.versions.find((v) => v.versionKey === input.versionKey);
-  const id = input.subVersionId.trim() || `MI_${Date.now()}`;
+  const ver =
+    dataset.versions.find((v) => v.versionKey === input.versionKey) ??
+    dataset.versions.find((v) => v.phaseName === input.versionKey);
+  const id =
+    input.id?.trim() && !dataset.microIterations.some((m) => m.id === input.id?.trim())
+      ? input.id.trim()
+      : generateNextMicroId(dataset, ver?.versionKey ?? input.versionKey, input.subVersionId);
+  const subVersionId = input.subVersionId.trim() || id;
   const item: MicroIteration = {
     id,
     detailBox: input.detailBox.trim() || 'Box Manuell',
     rseId: input.rseId,
-    spur: rse?.spur ?? 'S1_Rahmen_Peripherie',
+    spur: rse?.spur ?? dataset.lanes[0] ?? 'S1_Rahmen_Peripherie',
     version: ver?.phaseName ?? input.versionKey,
     versionNr: ver?.sortOrder ?? null,
     parentStepId: input.parentStepId ?? '',
-    subVersionId: id,
+    subVersionId,
     variationType: input.variationType ?? 'AV',
-    change: input.change,
-    result: input.result,
-    evaluation: input.evaluation,
+    change: input.change.trim(),
+    result: input.result.trim(),
+    evaluation: input.evaluation.trim(),
     mediaRef: input.mediaRef ?? '',
     isPlaceholder: false,
     rowIndex: dataset.microIterations.length + 2,

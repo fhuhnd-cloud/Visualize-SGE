@@ -14,6 +14,7 @@ import {
   SgeDataset,
 } from '../types/sge';
 import { ModalState } from './EntityEditModals';
+import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
 import { MediaDropzone } from './MediaDropzone';
 import { ScrollToTopButton } from './ScrollToTopButton';
@@ -220,7 +221,6 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {slotFilter === 'all_micro' &&
             realMicroIterations.map((m) => {
-              const refKey = m.mediaRef || `micro:${m.id}`;
               const isEditing = editingMicroId === m.id;
               return (
                 <div
@@ -256,7 +256,7 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
                                 evaluation: m.evaluation,
                               });
                             }}
-                            title="Platzhaltertext bearbeiten"
+                            title="Mikro-Iteration bearbeiten"
                             className="rounded p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-800 dark:hover:bg-slate-800"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
@@ -314,11 +314,13 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
                   </div>
 
                   <div className="mt-2.5">
-                    <MediaDropzone
-                      refKey={refKey}
-                      mediaRefLabel={m.mediaRef}
+                    <EventMediaCarousel
+                      eventId={m.id}
+                      baseRefKey={`micro:${m.id}`}
+                      mediaRef={m.mediaRef}
                       title={`${m.subVersionId} – ${m.rseId} (${m.detailBox})`}
-                      attachment={mediaMap[refKey] ?? mediaMap[`micro:${m.id}`]}
+                      emptyLabel="Foto(s) zu dieser Mikro-Iteration hinzufügen"
+                      mediaMap={mediaMap}
                       appMode={appMode}
                       compact
                       onUploadFile={onUploadMedia}
@@ -333,7 +335,6 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
 
           {slotFilter === 'events' &&
             eventsWithMediaRef.map((ev) => {
-              const refKey = ev.mediaRef || `event:${ev.eventId}`;
               return (
                 <div
                   key={ev.eventId}
@@ -357,11 +358,11 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
                     </p>
                   </div>
                   <div className="mt-2.5">
-                    <MediaDropzone
-                      refKey={refKey}
-                      mediaRefLabel={ev.mediaRef}
+                    <EventMediaCarousel
+                      eventId={ev.eventId}
+                      mediaRef={ev.mediaRef}
                       title={`${ev.eventId} (${ev.rseId} · ${ev.version})`}
-                      attachment={mediaMap[refKey] ?? mediaMap[`event:${ev.eventId}`]}
+                      mediaMap={mediaMap}
                       appMode={appMode}
                       compact
                       onUploadFile={onUploadMedia}

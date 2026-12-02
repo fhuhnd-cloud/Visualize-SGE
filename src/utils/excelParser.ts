@@ -1619,11 +1619,22 @@ export function buildUpdatedWorkbookBytes(
     const patch = edits?.events[ev.eventId];
     const statusCode = patch?.statusCode ?? ev.statusCode;
     const refCandidate = patch?.mediaRef ?? ev.mediaRef;
+    const eventAtts = Object.values(mediaMap).filter(
+      (att) =>
+        att.refKey === `event:${ev.eventId}` ||
+        att.refKey.startsWith(`event:${ev.eventId}::`) ||
+        (refCandidate && (att.refKey === refCandidate || att.refKey.startsWith(`${refCandidate}::`)))
+    );
     const resolvedMediaRef =
-      refCandidate ||
-      (mediaMap[`event:${ev.eventId}`]?.fileName
-        ? `media/${mediaMap[`event:${ev.eventId}`].fileName}`
-        : '');
+      eventAtts.length > 0
+        ? Array.from(
+            new Set(
+              eventAtts.map((a) =>
+                a.refKey.startsWith('media/') ? a.refKey : `media/${a.fileName}`
+              )
+            )
+          ).join(', ')
+        : refCandidate;
     return {
       ...ev,
       statusCode,
@@ -1638,9 +1649,22 @@ export function buildUpdatedWorkbookBytes(
   const mergedMicro = dataset.microIterations.map((m) => {
     const patch = edits?.microIterations[m.id];
     const refCandidate = patch?.mediaRef ?? m.mediaRef;
+    const microAtts = Object.values(mediaMap).filter(
+      (att) =>
+        att.refKey === `micro:${m.id}` ||
+        att.refKey.startsWith(`micro:${m.id}::`) ||
+        (refCandidate && (att.refKey === refCandidate || att.refKey.startsWith(`${refCandidate}::`)))
+    );
     const resolvedMediaRef =
-      refCandidate ||
-      (mediaMap[`micro:${m.id}`]?.fileName ? `media/${mediaMap[`micro:${m.id}`].fileName}` : '');
+      microAtts.length > 0
+        ? Array.from(
+            new Set(
+              microAtts.map((a) =>
+                a.refKey.startsWith('media/') ? a.refKey : `media/${a.fileName}`
+              )
+            )
+          ).join(', ')
+        : refCandidate;
     return {
       ...m,
       change: patch?.change ?? m.change,

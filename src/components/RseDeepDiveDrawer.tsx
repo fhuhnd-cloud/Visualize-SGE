@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  Check,
   Edit3,
   FlaskConical,
   GitBranch,
@@ -28,6 +27,7 @@ import {
   PhaseVersionConfig,
   RseReferenceLink,
   SgeDataset,
+  SgeVariationKind,
   StatusCode,
 } from '../types/sge';
 import {
@@ -53,6 +53,10 @@ import { ModalState } from './EntityEditModals';
 import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
 import { MediaDropzone } from './MediaDropzone';
+import {
+  MicroIterationAddForm,
+  MicroIterationSubmitPayload,
+} from './MicroIterationAddForm';
 import { ReferenceBarAndTable } from './ReferenceBarAndTable';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
@@ -90,10 +94,12 @@ interface RseDeepDiveDrawerProps {
   ) => void;
   onDeleteEventReference: (eventId: string, refId: string) => void;
   onAddMicroIteration: (input: {
+    id?: string;
     rseId: string;
     versionKey: string;
     detailBox: string;
     subVersionId: string;
+    variationType?: SgeVariationKind;
     change: string;
     result: string;
     evaluation: string;
@@ -150,14 +156,10 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
     result: string;
     evaluation: string;
   } | null>(null);
-  const [addingMicroForVer, setAddingMicroForVer] = useState<string | null>(null);
-  const [newMicro, setNewMicro] = useState({
-    detailBox: 'Box Manuell',
-    subVersionId: '',
-    change: '',
-    result: '',
-    evaluation: '',
-  });
+  const [addingMicro, setAddingMicro] = useState<{
+    versionKey: string;
+    placement: 'top' | 'inline';
+  } | null>(null);
   const [activeJumpVerKey, setActiveJumpVerKey] = useState<string | null>(null);
   const [highlightedVerKey, setHighlightedVerKey] = useState<string | null>(null);
   const [highlightedTargetKey, setHighlightedTargetKey] = useState<string | null>(null);
@@ -171,6 +173,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   const highlightTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    setAddingMicro(null);
     setActiveJumpVerKey(null);
     setHighlightedVerKey(null);
     setHighlightedTargetKey(null);
@@ -483,6 +486,19 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   });
 
   const activeOverviewVerKey = activeJumpVerKey ?? selectedVersion.versionKey;
+  const defaultMicroBox = microIterations[microIterations.length - 1]?.detailBox || 'Box Manuell';
+
+  const handleSubmitNewMicro = (
+    payload: MicroIterationSubmitPayload,
+    attachedPhotos: File[]
+  ) => {
+    onAddMicroIteration(payload);
+    attachedPhotos.forEach((file, idx) => {
+      const refKey = idx === 0 ? `micro:${payload.id}` : `micro:${payload.id}::${idx + 1}`;
+      onUploadMedia(refKey, file);
+    });
+    setAddingMicro(null);
+  };
 
   return (
     <aside
@@ -731,7 +747,13 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setAddingMicroForVer(selectedVersion.versionKey)}
+              onClick={() =>
+                setAddingMicro((prev) =>
+                  prev?.placement === 'top'
+                    ? null
+                    : { versionKey: activeOverviewVerKey, placement: 'top' }
+                )
+              }
               className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-100"
             >
               <Plus className="h-3 w-3 text-teal-600" /> Mikro-It.
@@ -739,77 +761,18 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
           </div>
         )}
 
-        {/* Inline Add Micro-Iteration Form */}
-        {isEdit && addingMicroForVer && (
-          <div className="space-y-2 rounded-xl border border-blue-300 bg-blue-50/50 p-3 text-xs dark:border-blue-800 dark:bg-blue-950/30">
-            <div className="flex items-center justify-between font-bold text-blue-900 dark:text-blue-200">
-              <span>Neue Mikro-Iteration für {rse.rseId} ({addingMicroForVer})</span>
-              <button type="button" onClick={() => setAddingMicroForVer(null)}>
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                placeholder="Detail_Box (z. B. Box A1)"
-                value={newMicro.detailBox}
-                onChange={(e) => setNewMicro({ ...newMicro, detailBox: e.target.value })}
-                className="rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
-              />
-              <input
-                type="text"
-                placeholder="Sub_Version_ID (z. B. v2.2_M1)"
-                value={newMicro.subVersionId}
-                onChange={(e) => setNewMicro({ ...newMicro, subVersionId: e.target.value })}
-                className="rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
-              />
-            </div>
-            <textarea
-              rows={2}
-              placeholder="Konstruktive / Fertigungstechnische Änderung *"
-              value={newMicro.change}
-              onChange={(e) => setNewMicro({ ...newMicro, change: e.target.value })}
-              className="w-full rounded border border-slate-300 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
-            />
-            <textarea
-              rows={2}
-              placeholder="Beobachtetes Ergebnis"
-              value={newMicro.result}
-              onChange={(e) => setNewMicro({ ...newMicro, result: e.target.value })}
-              className="w-full rounded border border-slate-300 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
-            />
-            <div className="flex items-center justify-between gap-2">
-              <input
-                type="text"
-                placeholder="Bewertung (z. B. Übernommen)"
-                value={newMicro.evaluation}
-                onChange={(e) => setNewMicro({ ...newMicro, evaluation: e.target.value })}
-                className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (!newMicro.change.trim()) return;
-                  onAddMicroIteration({
-                    rseId: rse.rseId,
-                    versionKey: addingMicroForVer,
-                    ...newMicro,
-                  });
-                  setAddingMicroForVer(null);
-                  setNewMicro({
-                    detailBox: 'Box Manuell',
-                    subVersionId: '',
-                    change: '',
-                    result: '',
-                    evaluation: '',
-                  });
-                }}
-                className="inline-flex items-center gap-1 rounded bg-blue-600 px-3 py-1 font-semibold text-white hover:bg-blue-700"
-              >
-                <Check className="h-3 w-3" /> Hinzufügen
-              </button>
-            </div>
-          </div>
+        {/* Inline Add Micro-Iteration Form (when triggered from Top Quick Creation Bar) */}
+        {isEdit && addingMicro?.placement === 'top' && (
+          <MicroIterationAddForm
+            rseId={rse.rseId}
+            dataset={dataset}
+            initialVersionKey={addingMicro.versionKey}
+            allowVersionSelect
+            defaultDetailBox={defaultMicroBox}
+            lang={lang}
+            onSubmit={handleSubmitNewMicro}
+            onCancel={() => setAddingMicro(null)}
+          />
         )}
 
         {/* KOMBI-xx Integrations */}
@@ -1322,19 +1285,42 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                             {isEdit && (
                               <button
                                 type="button"
-                                onClick={() => setAddingMicroForVer(ver.versionKey)}
-                                className="inline-flex items-center gap-0.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-900 hover:bg-blue-200"
+                                onClick={() =>
+                                  setAddingMicro((prev) =>
+                                    prev?.placement === 'inline' &&
+                                    prev.versionKey === ver.versionKey
+                                      ? null
+                                      : { versionKey: ver.versionKey, placement: 'inline' }
+                                  )
+                                }
+                                className="inline-flex items-center gap-0.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-900 hover:bg-blue-200 dark:bg-blue-900/60 dark:text-blue-200"
                               >
                                 <Plus className="h-2.5 w-2.5" /> Hinzufügen
                               </button>
                             )}
                           </div>
 
+                          {/* Directly Inline Add Form inside THIS version's Mikro-Iterationen box */}
+                          {isEdit &&
+                            addingMicro?.placement === 'inline' &&
+                            addingMicro.versionKey === ver.versionKey && (
+                              <MicroIterationAddForm
+                                rseId={rse.rseId}
+                                dataset={dataset}
+                                initialVersionKey={ver.versionKey}
+                                defaultDetailBox={
+                                  verMicros[verMicros.length - 1]?.detailBox || defaultMicroBox
+                                }
+                                lang={lang}
+                                onSubmit={handleSubmitNewMicro}
+                                onCancel={() => setAddingMicro(null)}
+                              />
+                            )}
+
                           {verMicros.length > 0 && (
                             <ol className="relative mt-2 space-y-2.5 pl-4 before:absolute before:bottom-1 before:left-[5px] before:top-1 before:w-[2px] before:bg-blue-200 dark:before:bg-blue-800/80">
                               {verMicros.map((m) => {
                                 const isEditingMicro = editingMicroId === m.id;
-                                const mRefKey = m.mediaRef || `micro:${m.id}`;
                                 return (
                                   <li
                                     key={m.id}
@@ -1471,16 +1457,16 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                     )}
 
                                     <div className="mt-2">
-                                      <MediaDropzone
-                                        refKey={mRefKey}
-                                        mediaRefLabel={m.mediaRef}
-                                        title={`${m.subVersionId} (${m.detailBox})`}
-                                        attachment={
-                                          (m.mediaRef ? mediaMap[m.mediaRef] : undefined) ??
-                                          mediaMap[`micro:${m.id}`]
-                                        }
+                                      <EventMediaCarousel
+                                        eventId={m.id}
+                                        baseRefKey={`micro:${m.id}`}
+                                        mediaRef={m.mediaRef}
+                                        title={`${m.subVersionId || m.id} (${m.detailBox})`}
+                                        emptyLabel="Foto(s) zu dieser Mikro-Iteration hinzufügen"
+                                        mediaMap={mediaMap}
                                         appMode={appMode}
-                                        compact
+                                        compact={!isPopup}
+                                        galleryGrid={isPopup}
                                         onUploadFile={onUploadMedia}
                                         onUpdateCaption={onUpdateMediaCaption}
                                         onDelete={onDeleteMedia}

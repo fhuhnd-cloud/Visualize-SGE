@@ -36,6 +36,7 @@ import {
   RseReferenceLink,
   SgeDataset,
   SgeVariationFilterGroup,
+  SgeVariationKind,
   StatusCode,
   StatusColorGroup,
   SystemDomainId,
@@ -155,6 +156,17 @@ interface Swimlane2DGraphViewProps {
     patch: Partial<Omit<RseReferenceLink, 'id'>>
   ) => void;
   onDeleteEventReference: (eventId: string, refId: string) => void;
+  onAddMicroIteration?: (input: {
+    id?: string;
+    rseId: string;
+    versionKey: string;
+    detailBox: string;
+    subVersionId: string;
+    variationType?: SgeVariationKind;
+    change: string;
+    result: string;
+    evaluation: string;
+  }) => void;
   onOpenModal: (modal: ModalState) => void;
   onUploadMedia: (refKey: string, file: File) => void;
   onUpdateMediaCaption: (refKey: string, caption: string) => void;
@@ -252,6 +264,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   onAddEventReference,
   onUpdateEventReference,
   onDeleteEventReference,
+  onAddMicroIteration,
   onOpenModal,
   onUploadMedia,
   onUpdateMediaCaption,
@@ -4028,6 +4041,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       {syncedStage3Focus && (
         <SgeStage3DetailPanel
           focus={syncedStage3Focus}
+          dataset={dataset}
           appMode={appMode}
           lang={lang}
           mediaMap={mediaMap}
@@ -4037,6 +4051,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           onClose={() => setStage3Focus(null)}
           onOpenFullRseDrawer={(rseId) => onSelectRse(rseId)}
           onOpenModal={onOpenModal}
+          onAddMicroIteration={onAddMicroIteration}
           onUploadMedia={onUploadMedia}
           onUpdateMediaCaption={onUpdateMediaCaption}
           onDeleteMedia={onDeleteMedia}

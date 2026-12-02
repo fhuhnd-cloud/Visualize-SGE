@@ -10,6 +10,7 @@ import {
   FlaskConical,
   Gauge,
   Lightbulb,
+  Plus,
   RefreshCw,
   X,
 } from 'lucide-react';
@@ -24,6 +25,8 @@ import {
   PhaseVersionConfig,
   RseMaster,
   RsePhaseEvent,
+  SgeDataset,
+  SgeVariationKind,
 } from '../types/sge';
 import { extractMetricTilesFromText } from '../utils/sgeAnalytics';
 import {
@@ -36,6 +39,10 @@ import {
 import { ModalState } from './EntityEditModals';
 import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
+import {
+  MicroIterationAddForm,
+  MicroIterationSubmitPayload,
+} from './MicroIterationAddForm';
 import { ScrollToTopButton } from './ScrollToTopButton';
 
 /** Renders SGE codes like G_1, E_{2,1}^{R3.1}, ME G_1 with crisp, line-height-safe typographic indices */
@@ -87,6 +94,7 @@ export interface Stage3FocusContext {
 
 interface SgeStage3DetailPanelProps {
   focus: Stage3FocusContext;
+  dataset: SgeDataset;
   appMode: AppMode;
   lang: NomenclatureLang;
   mediaMap: Record<string, MediaAttachment>;
@@ -94,6 +102,17 @@ interface SgeStage3DetailPanelProps {
   onClose: () => void;
   onOpenFullRseDrawer: (rseId: string) => void;
   onOpenModal: (modal: ModalState) => void;
+  onAddMicroIteration?: (input: {
+    id?: string;
+    rseId: string;
+    versionKey: string;
+    detailBox: string;
+    subVersionId: string;
+    variationType?: SgeVariationKind;
+    change: string;
+    result: string;
+    evaluation: string;
+  }) => void;
   onUploadMedia: (refKey: string, file: File) => void;
   onUpdateMediaCaption: (refKey: string, caption: string) => void;
   onDeleteMedia: (refKey: string) => void;
@@ -102,6 +121,7 @@ interface SgeStage3DetailPanelProps {
 
 export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
   focus,
+  dataset,
   appMode,
   lang,
   mediaMap,
@@ -109,6 +129,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
   onClose,
   onOpenFullRseDrawer,
   onOpenModal,
+  onAddMicroIteration,
   onUploadMedia,
   onUpdateMediaCaption,
   onDeleteMedia,
@@ -116,7 +137,25 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
 }) => {
   const isEdit = appMode === 'edit';
   const [expandedLearningId, setExpandedLearningId] = useState<string | null>(null);
+  const [addingMicro, setAddingMicro] = useState(false);
   const panelScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setAddingMicro(false);
+  }, [focus.nodeKey]);
+
+  const handleSubmitNewMicro = (
+    payload: MicroIterationSubmitPayload,
+    attachedPhotos: File[]
+  ) => {
+    if (!onAddMicroIteration) return;
+    onAddMicroIteration(payload);
+    attachedPhotos.forEach((file, idx) => {
+      const refKey = idx === 0 ? `micro:${payload.id}` : `micro:${payload.id}::${idx + 1}`;
+      onUploadMedia(refKey, file);
+    });
+    setAddingMicro(false);
+  };
 
   const totalItems = Math.max(1, focus.causes.length);
   const safeIndex = Math.min(Math.max(0, focus.activeIndex), totalItems - 1);
@@ -488,57 +527,101 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
               onOpenLightbox={onOpenLightbox}
             />
 
-            {focus.micros.length > 0 && (
+            {(focus.micros.length > 0 || (isEdit && Boolean(onAddMicroIteration))) && (
               <div className="rounded-xl border border-blue-200/80 bg-blue-50/40 p-3 dark:border-blue-900/60 dark:bg-blue-950/20">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
-                  <FlaskConical className="h-3.5 w-3.5" />
-                  <span>Mikro-Iterationen & Versuche ({focus.micros.length})</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
+                    <FlaskConical className="h-3.5 w-3.5" />
+                    <span>Mikro-Iterationen &amp; Versuche ({focus.micros.length})</span>
+                  </div>
+                  {isEdit && onAddMicroIteration && (
+                    <button
+                      type="button"
+                      onClick={() => setAddingMicro((p) => !p)}
+                      className="inline-flex items-center gap-0.5 rounded bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-900 hover:bg-blue-200 dark:bg-blue-900/60 dark:text-blue-200"
+                    >
+                      <Plus className="h-2.5 w-2.5" /> Hinzufügen
+                    </button>
+                  )}
                 </div>
-                <div className="mt-2 space-y-2">
-                  {focus.micros.map((m) => {
-                    const vCol = VARIATION_MARKER_COLORS[m.variationType ?? 'AV'];
-                    return (
-                      <div
-                        key={m.id}
-                        className="rounded-lg border border-slate-200 bg-white p-2.5 text-xs dark:border-slate-700 dark:bg-slate-900"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1.5">
-                            <RefreshCw className="h-3 w-3 text-blue-600" />
-                            <span className="font-mono font-bold text-slate-900 dark:text-white">
-                              {m.subVersionId || m.id}
-                            </span>
-                            <span
-                              style={{
-                                backgroundColor: vCol.bg,
-                                borderColor: vCol.border,
-                                color: vCol.text,
-                              }}
-                              className="rounded border px-1 py-0.2 font-mono text-[9.5px] font-bold"
-                            >
-                              {formatVariationCode(m.variationType ?? 'AV', lang)}
-                            </span>
+
+                {isEdit && addingMicro && onAddMicroIteration && (
+                  <MicroIterationAddForm
+                    rseId={focus.rse.rseId}
+                    dataset={dataset}
+                    initialVersionKey={focus.version.versionKey}
+                    defaultDetailBox={
+                      focus.micros[focus.micros.length - 1]?.detailBox || 'Box Manuell'
+                    }
+                    lang={lang}
+                    onSubmit={handleSubmitNewMicro}
+                    onCancel={() => setAddingMicro(false)}
+                  />
+                )}
+
+                {focus.micros.length > 0 && (
+                  <div className="mt-2 space-y-2">
+                    {focus.micros.map((m) => {
+                      const vCol = VARIATION_MARKER_COLORS[m.variationType ?? 'AV'];
+                      return (
+                        <div
+                          key={m.id}
+                          className="rounded-lg border border-slate-200 bg-white p-2.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <RefreshCw className="h-3 w-3 text-blue-600" />
+                              <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                {m.subVersionId || m.id}
+                              </span>
+                              <span
+                                style={{
+                                  backgroundColor: vCol.bg,
+                                  borderColor: vCol.border,
+                                  color: vCol.text,
+                                }}
+                                className="rounded border px-1 py-0.2 font-mono text-[9.5px] font-bold"
+                              >
+                                {formatVariationCode(m.variationType ?? 'AV', lang)}
+                              </span>
+                            </div>
+                            {m.evaluation && (
+                              <span className="text-[10.5px] font-semibold text-slate-500">
+                                {m.evaluation}
+                              </span>
+                            )}
                           </div>
-                          {m.evaluation && (
-                            <span className="text-[10.5px] font-semibold text-slate-500">
-                              {m.evaluation}
-                            </span>
+                          {m.change && (
+                            <p className="mt-1 text-[11.5px] text-slate-700 dark:text-slate-300">
+                              <strong className="text-slate-500">Änderung:</strong> {m.change}
+                            </p>
                           )}
+                          {m.result && (
+                            <p className="mt-0.5 text-[11.5px] text-slate-600 dark:text-slate-400">
+                              <strong className="text-slate-500">Ergebnis:</strong> {m.result}
+                            </p>
+                          )}
+                          <div className="mt-2">
+                            <EventMediaCarousel
+                              eventId={m.id}
+                              baseRefKey={`micro:${m.id}`}
+                              mediaRef={m.mediaRef}
+                              title={`${m.subVersionId || m.id} (${m.detailBox})`}
+                              emptyLabel="Foto(s) zu dieser Mikro-Iteration hinzufügen"
+                              mediaMap={mediaMap}
+                              appMode={appMode}
+                              compact
+                              onUploadFile={onUploadMedia}
+                              onUpdateCaption={onUpdateMediaCaption}
+                              onDelete={onDeleteMedia}
+                              onOpenLightbox={onOpenLightbox}
+                            />
+                          </div>
                         </div>
-                        {m.change && (
-                          <p className="mt-1 text-[11.5px] text-slate-700 dark:text-slate-300">
-                            <strong className="text-slate-500">Änderung:</strong> {m.change}
-                          </p>
-                        )}
-                        {m.result && (
-                          <p className="mt-0.5 text-[11.5px] text-slate-600 dark:text-slate-400">
-                            <strong className="text-slate-500">Ergebnis:</strong> {m.result}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </section>

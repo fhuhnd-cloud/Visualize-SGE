@@ -907,6 +907,12 @@ export default function App() {
                     'Referenz entfernt'
                   )
                 }
+                onAddMicroIteration={(input) =>
+                  mutateDataset(
+                    (prev) => addMicroIteration(prev, input),
+                    `Mikro-Iteration für ${input.rseId} hinzugefügt`
+                  )
+                }
                 onOpenModal={setModal}
                 onUploadMedia={handleUploadMedia}
                 onUpdateMediaCaption={handleUpdateMediaCaption}
