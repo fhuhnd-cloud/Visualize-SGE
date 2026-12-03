@@ -44,7 +44,7 @@ export type LabelDisplayMode = 'kennung' | 'laufnummer';
 export type DrawerDisplayMode = 'sidebar' | 'popup';
 
 /** Global application typography scale (persisted in localStorage) */
-export type FontScale = 'sm' | 'md' | 'lg' | 'xl';
+export type FontScale = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
 
 /** Target section inside Detail Drawer when jumping from a card's top count tags */
 export type DrawerFocusSection = 'overview' | 'micros' | 'kombi' | 'causes' | 'learnings' | 'refs';

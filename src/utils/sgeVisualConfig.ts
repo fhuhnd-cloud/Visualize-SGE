@@ -804,50 +804,209 @@ export interface ArrowBoxRect {
   cy: number;
 }
 
+export interface ArrowGeometryOptions {
+  sameNode?: boolean;
+  sameColumn?: boolean;
+  yOffsetSrc?: number;
+  yOffsetDst?: number;
+  /** Lateral curve offset in px for separating overlapping / parallel paths */
+  lateralOffset?: number;
+  /** Vertical arch in px for multi-column same-row jumps to avoid overlapping row arrows */
+  archOffset?: number;
+  /** Arrowhead length along arrival tangent (default 8.5px) */
+  headLength?: number;
+  /** Half-width of the arrowhead base perpendicular to arrival tangent (default 3.8px) */
+  headHalfWidth?: number;
+}
+
+export interface ArrowGeometryResult {
+  /** SVG path stopping cleanly at the exact midpoint of the arrowhead base */
+  path: string;
+  /** Full SVG path reaching the tip (for hit-testing) */
+  hitPath: string;
+  /** Explicit SVG `<polygon points="...">` triangle whose base is strictly 90° to the arrival tangent */
+  headPoints: string;
+  tipX: number;
+  tipY: number;
+}
+
+function fmtCoord(n: number): string {
+  return Number(n.toFixed(2)).toString();
+}
+
+function buildPerpendicularHead(
+  tipX: number,
+  tipY: number,
+  ux: number,
+  uy: number,
+  headLength: number,
+  headHalfWidth: number
+): { baseX: number; baseY: number; headPoints: string } {
+  const baseX = tipX - ux * headLength;
+  const baseY = tipY - uy * headLength;
+  // Unit perpendicular vector (exact 90° to incoming arrow line)
+  const px = -uy;
+  const py = ux;
+  const b1X = baseX + px * headHalfWidth;
+  const b1Y = baseY + py * headHalfWidth;
+  const b2X = baseX - px * headHalfWidth;
+  const b2Y = baseY - py * headHalfWidth;
+  return {
+    baseX,
+    baseY,
+    headPoints: `${fmtCoord(tipX)},${fmtCoord(tipY)} ${fmtCoord(b1X)},${fmtCoord(b1Y)} ${fmtCoord(b2X)},${fmtCoord(b2Y)}`,
+  };
+}
+
+function buildCubicWithPerpendicularHead(
+  p0x: number,
+  p0y: number,
+  p1x: number,
+  p1y: number,
+  p2x: number,
+  p2y: number,
+  p3x: number,
+  p3y: number,
+  headLength: number,
+  headHalfWidth: number
+): ArrowGeometryResult {
+  let tx = p3x - p2x;
+  let ty = p3y - p2y;
+  let len = Math.hypot(tx, ty);
+  if (len < 0.01) {
+    tx = p3x - p0x;
+    ty = p3y - p0y;
+    len = Math.hypot(tx, ty) || 1;
+  }
+  const ux = tx / len;
+  const uy = ty / len;
+  const { baseX, baseY, headPoints } = buildPerpendicularHead(
+    p3x,
+    p3y,
+    ux,
+    uy,
+    headLength,
+    headHalfWidth
+  );
+  // Keep final control point strictly collinear behind base so the curve enters the base at exact 90°
+  const adjLen = Math.max(8, len - headLength);
+  const p2AdjX = baseX - ux * adjLen;
+  const p2AdjY = baseY - uy * adjLen;
+
+  const path = `M ${fmtCoord(p0x)} ${fmtCoord(p0y)} C ${fmtCoord(p1x)} ${fmtCoord(p1y)}, ${fmtCoord(p2AdjX)} ${fmtCoord(p2AdjY)}, ${fmtCoord(baseX)} ${fmtCoord(baseY)}`;
+  const hitPath = `M ${fmtCoord(p0x)} ${fmtCoord(p0y)} C ${fmtCoord(p1x)} ${fmtCoord(p1y)}, ${fmtCoord(p2x)} ${fmtCoord(p2y)}, ${fmtCoord(p3x)} ${fmtCoord(p3y)}`;
+  return { path, hitPath, headPoints, tipX: p3x, tipY: p3y };
+}
+
 /**
- * Computes a smooth cubic Bezier arrow path between two node rects.
- * When arrows arrive steeply onto a tile, the incoming control point is gently angled
- * toward the arrival direction so SVG auto-oriented arrowheads angle naturally instead
- * of snapping awkwardly flat.
+ * Computes exact SVG arrow geometry with:
+ * - Same-column S-curve routing (exits RIGHT edge -> sweeps smoothly left -> enters LEFT edge)
+ * - Parallel / arch offsets to prevent overlapping arrows
+ * - Explicit arrowhead polygon whose base is mathematically 90° perpendicular to the arrival tangent
  */
-export function computeArrowBezierPath(
+export function computeArrowGeometry(
   src: ArrowBoxRect,
   dst: ArrowBoxRect,
-  sameNode: boolean,
-  sameColumn: boolean,
-  yOffsetSrc = 0,
-  yOffsetDst = 0
-): string {
+  options: ArrowGeometryOptions = {}
+): ArrowGeometryResult {
+  const {
+    sameNode = false,
+    sameColumn = false,
+    yOffsetSrc = 0,
+    yOffsetDst = 0,
+    lateralOffset = 0,
+    archOffset = 0,
+    headLength = 8.5,
+    headHalfWidth = 3.8,
+  } = options;
+
+  const clampSrcY = Math.max(
+    -Math.min(18, src.height * 0.34),
+    Math.min(Math.min(18, src.height * 0.34), yOffsetSrc)
+  );
+  const clampDstY = Math.max(
+    -Math.min(18, dst.height * 0.34),
+    Math.min(Math.min(18, dst.height * 0.34), yOffsetDst)
+  );
+
   if (sameNode) {
-    const x1 = src.left + src.width * 0.28;
-    const x2 = src.left + src.width * 0.72;
+    const x1 = src.left + src.width * 0.28 + lateralOffset * 0.35;
+    const x2 = src.left + src.width * 0.72 + lateralOffset * 0.35;
     const y = src.top;
-    return `M ${x1} ${y} C ${x1} ${y - 24}, ${x2} ${y - 24}, ${x2} ${y - 2}`;
+    const loopH = 24 + Math.abs(lateralOffset);
+    return buildCubicWithPerpendicularHead(
+      x1,
+      y,
+      x1,
+      y - loopH,
+      x2,
+      y - loopH,
+      x2,
+      y,
+      headLength,
+      headHalfWidth
+    );
   }
 
+  // Same-column S-curve: exits RIGHT of src -> sweeps left around the middle -> enters LEFT of dst!
   if (sameColumn) {
     const x1 = src.right;
-    const y1 = src.cy + yOffsetSrc;
-    const x2 = dst.right;
-    const y2 = dst.cy + yOffsetDst;
-    const dy = y2 - y1;
-    const dist = Math.abs(dy);
-    const bow = Math.min(76, Math.max(28, dist * 0.16));
-    // Angle arrival subtly along the vertical approach direction
-    const arrivalShift = Math.sign(dy) * Math.min(22, dist * 0.16);
-    const departShift = Math.sign(dy) * Math.min(14, dist * 0.1);
-    return `M ${x1} ${y1} C ${x1 + bow} ${y1 + departShift}, ${x2 + bow} ${y2 - arrivalShift}, ${x2 + 2} ${y2}`;
+    const y1 = src.cy + clampSrcY;
+    const x2 = dst.left;
+    const y2 = dst.cy + clampDstY;
+    const swing = Math.max(18, 24 + lateralOffset);
+    const xRight = Math.max(src.right, dst.right) + swing;
+    const xLeft = Math.min(src.left, dst.left) - swing;
+    const midY = (y1 + y2) / 2 + lateralOffset * 0.35;
+    const midX = (xLeft + xRight) / 2;
+
+    // Arrival at dst.left is strictly horizontal rightward (+1, 0), so base is exact 90° vertical
+    const { baseX, baseY, headPoints } = buildPerpendicularHead(
+      x2,
+      y2,
+      1,
+      0,
+      headLength,
+      headHalfWidth
+    );
+    const ctrlRight = xRight + 14;
+    const ctrlLeft = Math.min(xLeft - 14, baseX - 14);
+
+    const seg1 = `M ${fmtCoord(x1)} ${fmtCoord(y1)} C ${fmtCoord(ctrlRight)} ${fmtCoord(y1)}, ${fmtCoord(ctrlRight)} ${fmtCoord(midY)}, ${fmtCoord(midX)} ${fmtCoord(midY)}`;
+    const path = `${seg1} C ${fmtCoord(ctrlLeft)} ${fmtCoord(midY)}, ${fmtCoord(ctrlLeft)} ${fmtCoord(baseY)}, ${fmtCoord(baseX)} ${fmtCoord(baseY)}`;
+    const hitPath = `${seg1} C ${fmtCoord(ctrlLeft)} ${fmtCoord(midY)}, ${fmtCoord(ctrlLeft)} ${fmtCoord(y2)}, ${fmtCoord(x2)} ${fmtCoord(y2)}`;
+    return { path, hitPath, headPoints, tipX: x2, tipY: y2 };
   }
 
   const goingRight = src.cx <= dst.cx;
   const x1 = goingRight ? src.right : src.left;
-  const y1 = src.cy + yOffsetSrc;
+  const y1 = src.cy + clampSrcY;
   const x2 = goingRight ? dst.left : dst.right;
-  const y2 = dst.cy + yOffsetDst;
+  const y2 = dst.cy + clampDstY;
   const horiz = Math.abs(x2 - x1);
   const dy = y2 - y1;
   const absDy = Math.abs(dy);
-  const dx = Math.max(38, horiz * 0.45);
+
+  // Multi-column same-row arch so long horizontal jumps never sit directly on top of intermediate row arrows
+  if (Math.abs(archOffset) > 0.5 && absDy < 14) {
+    const dxArch = Math.max(40, horiz * 0.34);
+    const p1x = goingRight ? x1 + dxArch : x1 - dxArch;
+    const p2x = goingRight ? x2 - dxArch : x2 + dxArch;
+    return buildCubicWithPerpendicularHead(
+      x1,
+      y1,
+      p1x,
+      y1 + archOffset,
+      p2x,
+      y2 + archOffset,
+      x2,
+      y2,
+      headLength,
+      headHalfWidth
+    );
+  }
+
+  const dx = Math.max(38, horiz * 0.45 + lateralOffset);
   const steepness = absDy / Math.max(1, horiz);
 
   // When arriving steeply (steepness > 0.55), angle the incoming tangent smoothly up to ~24°
@@ -863,10 +1022,37 @@ export function computeArrowBezierPath(
   }
 
   const endY = y2 - targetYAdjust;
-  if (goingRight) {
-    return `M ${x1} ${y1} C ${x1 + dx} ${y1 + departYOffset}, ${x2 - dx} ${endY - arrivalYOffset}, ${x2 - 2} ${endY}`;
-  }
-  return `M ${x1} ${y1} C ${x1 - dx} ${y1 + departYOffset}, ${x2 + dx} ${endY - arrivalYOffset}, ${x2 + 2} ${endY}`;
+  const p1x = goingRight ? x1 + dx : x1 - dx;
+  const p2x = goingRight ? x2 - dx : x2 + dx;
+  return buildCubicWithPerpendicularHead(
+    x1,
+    y1,
+    p1x,
+    y1 + departYOffset,
+    p2x,
+    endY - arrivalYOffset,
+    x2,
+    endY,
+    headLength,
+    headHalfWidth
+  );
+}
+
+/** Backward-compatible path helper delegating to computeArrowGeometry */
+export function computeArrowBezierPath(
+  src: ArrowBoxRect,
+  dst: ArrowBoxRect,
+  sameNode: boolean,
+  sameColumn: boolean,
+  yOffsetSrc = 0,
+  yOffsetDst = 0
+): string {
+  return computeArrowGeometry(src, dst, {
+    sameNode,
+    sameColumn,
+    yOffsetSrc,
+    yOffsetDst,
+  }).hitPath;
 }
 
 /** Builds a clean non-overlapping layered outline shadow for 1 or multiple KOMBI highlight colors */

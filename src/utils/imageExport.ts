@@ -11,7 +11,7 @@
  *   via SVG foreignObject -> high-DPI Canvas -> PNG download.
  */
 
-import { computeArrowBezierPath } from './sgeVisualConfig';
+import { computeArrowGeometry } from './sgeVisualConfig';
 
 export interface ExportVisualizationOptions {
   fileName: string;
@@ -206,17 +206,30 @@ function tightenSwimlaneExportColumns(
     }
   });
 
-  // Re-route all exported SVG arrows using the new tight tile boxes + angled arrowheads
-  contentClone.querySelectorAll<SVGPathElement>('path[data-export-arrow-from]').forEach((p) => {
-    const fromKey = p.dataset.exportArrowFrom;
-    const toKey = p.dataset.exportArrowTo;
+  // Re-route all exported SVG arrows (paths + exact 90° perpendicular arrowhead polygons) using the new tight tile boxes
+  contentClone.querySelectorAll<SVGGElement>('g[data-export-arrow-group="true"]').forEach((g) => {
+    const fromKey = g.dataset.exportArrowFrom;
+    const toKey = g.dataset.exportArrowTo;
     if (!fromKey || !toKey) return;
     const src = boxMap.get(fromKey);
     const dst = boxMap.get(toKey);
     if (!src || !dst) return;
-    const sameNode = p.dataset.exportArrowSameNode === '1';
-    const sameCol = p.dataset.exportArrowSameCol === '1';
-    p.setAttribute('d', computeArrowBezierPath(src, dst, sameNode, sameCol));
+    const geom = computeArrowGeometry(src, dst, {
+      sameNode: g.dataset.exportArrowSameNode === '1',
+      sameColumn: g.dataset.exportArrowSameCol === '1',
+      yOffsetSrc: Number(g.dataset.exportArrowYsrc || '0') || 0,
+      yOffsetDst: Number(g.dataset.exportArrowYdst || '0') || 0,
+      lateralOffset: Number(g.dataset.exportArrowLat || '0') || 0,
+      archOffset: Number(g.dataset.exportArrowArch || '0') || 0,
+      headLength: Number(g.dataset.exportArrowHlen || '8.5') || 8.5,
+      headHalfWidth: Number(g.dataset.exportArrowHhw || '3.8') || 3.8,
+    });
+    const hitEl = g.querySelector<SVGPathElement>('path[data-export-arrow-hit="true"]');
+    const strokeEl = g.querySelector<SVGPathElement>('path[data-export-arrow-stroke="true"]');
+    const headEl = g.querySelector<SVGPolygonElement>('polygon[data-export-arrow-head="true"]');
+    if (hitEl) hitEl.setAttribute('d', geom.hitPath);
+    if (strokeEl) strokeEl.setAttribute('d', geom.path);
+    if (headEl) headEl.setAttribute('points', geom.headPoints);
   });
 
   // Re-align exported KOMBI vertical dashed lines and Ansatz-Markierungen

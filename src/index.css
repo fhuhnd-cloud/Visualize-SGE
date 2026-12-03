@@ -26,6 +26,14 @@ html[data-font-scale="xl"] {
   --sge-font-scale: 1.28;
 }
 
+html[data-font-scale="2xl"] {
+  --sge-font-scale: 1.42;
+}
+
+html[data-font-scale="3xl"] {
+  --sge-font-scale: 1.56;
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);

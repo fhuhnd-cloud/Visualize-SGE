@@ -32,11 +32,10 @@ import {
   isEventFinalState,
 } from '../utils/sgeAnalytics';
 import {
-  ALL_EDGE_CATEGORIES,
   EDGE_STYLES,
   VARIATION_MARKER_COLORS,
   buildKombiColorMap,
-  computeArrowBezierPath,
+  computeArrowGeometry,
   formatVariationCode,
   getCardBorderStyle,
   getKombiColor,
@@ -288,7 +287,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
     return () => obs.disconnect();
   }, [measureBoxes]);
 
-  // Compute smoothly angled Bezier connector paths from Incoming -> Center and Center -> Outgoing
+  // Compute smoothly angled Bezier connector paths with mathematically 90° perpendicular arrowheads
   const connectorEdges = useMemo(() => {
     const centerBox = rects.get('center');
     if (!centerBox) return [];
@@ -297,21 +296,42 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
       key: string;
       arrow: ConnectionArrow;
       d: string;
+      hitD: string;
+      headPoints: string;
+      isMutedCarriedOver: boolean;
     }[] = [];
 
     incoming.forEach((item, idx) => {
       const box = rects.get(`in::${item.node.nodeKey}`);
       if (!box) return;
       const count = item.arrows.length;
+      const isAdjacentSameRow =
+        item.node.rse.rseId === centerNode.rse.rseId &&
+        Math.abs(centerNode.versionIndex - item.node.versionIndex) === 1;
       item.arrows.forEach((arrow, aIdx) => {
         const yOff = count > 1 ? (aIdx - (count - 1) / 2) * 10 : 0;
         const dstOff =
           Math.max(-28, Math.min(28, (idx - (incoming.length - 1) / 2) * 12)) + yOff;
-        const d = computeArrowBezierPath(box, centerBox, false, false, yOff, dstOff);
+        const isMutedCarriedOver = arrow.category === 'carriedOver' && isAdjacentSameRow;
+        const st = EDGE_STYLES[arrow.category];
+        const effW = Math.max(1.8, isMutedCarriedOver ? EDGE_STYLES.revised.strokeWidth : st.strokeWidth);
+        const headLength = 6.5 + effW * 1.05;
+        const geom = computeArrowGeometry(box, centerBox, {
+          sameNode: false,
+          sameColumn: false,
+          yOffsetSrc: yOff,
+          yOffsetDst: dstOff,
+          lateralOffset: count > 1 ? (aIdx - (count - 1) / 2) * 8 : 0,
+          headLength,
+          headHalfWidth: headLength * 0.44,
+        });
         paths.push({
           key: `in-${item.node.nodeKey}-${arrow.id}-${aIdx}`,
           arrow,
-          d,
+          d: geom.path,
+          hitD: geom.hitPath,
+          headPoints: geom.headPoints,
+          isMutedCarriedOver,
         });
       });
     });
@@ -320,21 +340,39 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
       const box = rects.get(`out::${item.node.nodeKey}`);
       if (!box) return;
       const count = item.arrows.length;
+      const isAdjacentSameRow =
+        item.node.rse.rseId === centerNode.rse.rseId &&
+        Math.abs(item.node.versionIndex - centerNode.versionIndex) === 1;
       item.arrows.forEach((arrow, aIdx) => {
         const yOff = count > 1 ? (aIdx - (count - 1) / 2) * 10 : 0;
         const srcOff =
           Math.max(-28, Math.min(28, (idx - (outgoing.length - 1) / 2) * 12)) + yOff;
-        const d = computeArrowBezierPath(centerBox, box, false, false, srcOff, yOff);
+        const isMutedCarriedOver = arrow.category === 'carriedOver' && isAdjacentSameRow;
+        const st = EDGE_STYLES[arrow.category];
+        const effW = Math.max(1.8, isMutedCarriedOver ? EDGE_STYLES.revised.strokeWidth : st.strokeWidth);
+        const headLength = 6.5 + effW * 1.05;
+        const geom = computeArrowGeometry(centerBox, box, {
+          sameNode: false,
+          sameColumn: false,
+          yOffsetSrc: srcOff,
+          yOffsetDst: yOff,
+          lateralOffset: count > 1 ? (aIdx - (count - 1) / 2) * 8 : 0,
+          headLength,
+          headHalfWidth: headLength * 0.44,
+        });
         paths.push({
           key: `out-${item.node.nodeKey}-${arrow.id}-${aIdx}`,
           arrow,
-          d,
+          d: geom.path,
+          hitD: geom.hitPath,
+          headPoints: geom.headPoints,
+          isMutedCarriedOver,
         });
       });
     });
 
     return paths;
-  }, [rects, incoming, outgoing]);
+  }, [rects, incoming, outgoing, centerNode]);
 
   const renderTileCard = (
     node: FocusNodeDescriptor,
@@ -787,7 +825,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
             {centerNode.rse.rseId} · {centerNode.rse.name}
           </span>
           <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
-            ({incoming.length} eingehend · {outgoing.length} ausgehend · Fokus Stufe 3 / Nachbarn Stufe 2)
+            ({incoming.length} eingehend · {outgoing.length} ausgehend)
           </span>
         </div>
 
@@ -810,36 +848,27 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
           ref={canvasRef}
           className="pointer-events-auto relative m-auto rounded-2xl border border-slate-300/80 bg-white/88 p-4 shadow-2xl backdrop-blur-[3px] dark:border-slate-700/80 dark:bg-slate-900/88"
         >
-          {/* SVG Direct Connector Arrows (with naturally angled arrowheads for steep arrivals) */}
+          {/* SVG Direct Connector Arrows (with mathematically 90° perpendicular arrowheads) */}
           {connectorEdges.length > 0 && (
             <svg
               width={canvasSize.width}
               height={canvasSize.height}
               className="pointer-events-none absolute left-0 top-0 z-[5] overflow-visible"
             >
-              <defs>
-                {ALL_EDGE_CATEGORIES.map((cat) => {
-                  const st = EDGE_STYLES[cat];
-                  const fill = darkMode ? st.strokeDark : st.strokeLight;
-                  return (
-                    <marker
-                      key={`focus-arrow-${cat}`}
-                      id={`focus-arrow-${cat}`}
-                      viewBox="0 0 10 10"
-                      refX="8.5"
-                      refY="5"
-                      markerWidth="6"
-                      markerHeight="6"
-                      orient="auto-start-reverse"
-                    >
-                      <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill={fill} />
-                    </marker>
-                  );
-                })}
-              </defs>
               {connectorEdges.map((edge) => {
                 const st = EDGE_STYLES[edge.arrow.category];
-                const stroke = darkMode ? st.strokeDark : st.strokeLight;
+                const muted = EDGE_STYLES.revised;
+                const stroke = edge.isMutedCarriedOver
+                  ? darkMode
+                    ? muted.strokeDark
+                    : muted.strokeLight
+                  : darkMode
+                    ? st.strokeDark
+                    : st.strokeLight;
+                const strokeW = Math.max(
+                  1.8,
+                  edge.isMutedCarriedOver ? muted.strokeWidth : st.strokeWidth
+                );
                 return (
                   <g
                     key={edge.key}
@@ -849,16 +878,20 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                       onSelectArrow(edge.arrow.id);
                     }}
                   >
-                    <path d={edge.d} fill="none" stroke="transparent" strokeWidth={12} />
+                    <path d={edge.hitD} fill="none" stroke="transparent" strokeWidth={12} />
                     <path
                       d={edge.d}
                       fill="none"
                       stroke={stroke}
-                      strokeWidth={Math.max(1.8, st.strokeWidth)}
+                      strokeWidth={strokeW}
                       strokeDasharray={st.dashArray}
-                      strokeLinecap="round"
-                      markerEnd={`url(#focus-arrow-${edge.arrow.category})`}
-                      opacity={0.92}
+                      strokeLinecap="butt"
+                      opacity={edge.isMutedCarriedOver ? 0.72 : 0.92}
+                    />
+                    <polygon
+                      points={edge.headPoints}
+                      fill={stroke}
+                      opacity={edge.isMutedCarriedOver ? 0.72 : 0.92}
                     />
                   </g>
                 );
@@ -889,10 +922,10 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
               </div>
             )}
 
-            {/* Column 2: Clicked Center Tile (ALWAYS Level 3 Deep Dive) + "Kombiniert mit:" list */}
+            {/* Column 2: Clicked Center Tile + "Kombiniert mit:" list */}
             <div className="flex flex-col items-center">
               <div className="mb-2 rounded-full bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-800 dark:bg-blue-950/70 dark:text-blue-200">
-                Ausgewählt (Stufe 3)
+                Ausgewählt
               </div>
               {renderTileCard(centerNode, 'center', 'center')}
 

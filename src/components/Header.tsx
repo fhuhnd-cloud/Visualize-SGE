@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Archive,
   BarChart2,
   BarChart3,
   Camera,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   ChevronsDownUp,
@@ -33,6 +35,7 @@ import {
   Pencil,
   RotateCcw,
   Scan,
+  Settings,
   Sun,
   Table2,
   Tag,
@@ -108,6 +111,9 @@ interface HeaderProps {
   onToggleDarkMode: () => void;
   fontScale: FontScale;
   onChangeFontScale: (scale: FontScale) => void;
+  importErrorCount: number;
+  importWarningCount: number;
+  onOpenImportStatus: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -166,14 +172,23 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleDarkMode,
   fontScale,
   onChangeFontScale,
+  importErrorCount,
+  importWarningCount,
+  onOpenImportStatus,
 }) => {
   const headerRef = useRef<HTMLElement>(null);
   const excelInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const exportBtnRef = useRef<HTMLButtonElement>(null);
+  const settingsMenuRef = useRef<HTMLDivElement>(null);
+  const settingsBtnRef = useRef<HTMLButtonElement>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportMenuPos, setExportMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsMenuPos, setSettingsMenuPos] = useState<{ top: number; right: number } | null>(
+    null
+  );
   const [headerWidth, setHeaderWidth] = useState<number>(
     typeof window !== 'undefined' ? window.innerWidth : 1440
   );
@@ -201,17 +216,51 @@ export const Header: React.FC<HeaderProps> = ({
       ) {
         setExportOpen(false);
       }
+      if (
+        settingsMenuRef.current &&
+        !settingsMenuRef.current.contains(target) &&
+        settingsBtnRef.current &&
+        !settingsBtnRef.current.contains(target)
+      ) {
+        setSettingsOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setExportOpen(false);
+        setSettingsOpen(false);
+      }
     };
     document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   const toggleExportMenu = () => {
+    setSettingsOpen(false);
     setExportOpen((prev) => {
       const next = !prev;
       if (next && exportBtnRef.current) {
         const rect = exportBtnRef.current.getBoundingClientRect();
         setExportMenuPos({
+          top: rect.bottom + 6,
+          right: Math.max(8, window.innerWidth - rect.right),
+        });
+      }
+      return next;
+    });
+  };
+
+  const toggleSettingsMenu = () => {
+    setExportOpen(false);
+    setSettingsOpen((prev) => {
+      const next = !prev;
+      if (next && settingsBtnRef.current) {
+        const rect = settingsBtnRef.current.getBoundingClientRect();
+        setSettingsMenuPos({
           top: rect.bottom + 6,
           right: Math.max(8, window.innerWidth - rect.right),
         });
@@ -280,60 +329,17 @@ export const Header: React.FC<HeaderProps> = ({
 
   const isAllArrowsActive = arrowMode === 'all' || arrowMode === 'causal' || arrowMode === 'flow';
 
-  const FONT_STEPS: { id: FontScale; label: string }[] = [
-    { id: 'sm', label: 'Klein (88 %)' },
-    { id: 'md', label: 'Normal (100 %)' },
-    { id: 'lg', label: 'Groß (114 %)' },
-    { id: 'xl', label: 'Sehr groß (128 %)' },
+  const FONT_STEPS: { id: FontScale; pct: string; label: string }[] = [
+    { id: 'sm', pct: '88 %', label: 'Klein (88 %)' },
+    { id: 'md', pct: '100 %', label: 'Normal (100 %)' },
+    { id: 'lg', pct: '114 %', label: 'Groß (114 %)' },
+    { id: 'xl', pct: '128 %', label: 'Sehr groß (128 %)' },
+    { id: '2xl', pct: '142 %', label: 'Extra groß (142 %)' },
+    { id: '3xl', pct: '156 %', label: 'Maximal (156 %)' },
   ];
   const fontIdx = Math.max(0, FONT_STEPS.findIndex((f) => f.id === fontScale));
   const currentFontLabel = FONT_STEPS[fontIdx]?.label ?? 'Normal (100 %)';
-
-  /** Compact tile font-size switcher (A- / A / A+, persisted in localStorage) */
-  const renderFontSizeControl = () => (
-    <div
-      role="group"
-      aria-label="Kachel-Schriftgröße"
-      title={`Kachel-Schriftgröße: ${currentFontLabel}`}
-      className="inline-flex h-7 shrink-0 items-center rounded-lg border border-slate-300 bg-white p-0.5 text-[10.5px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-    >
-      <button
-        type="button"
-        disabled={fontIdx <= 0}
-        onClick={() => onChangeFontScale(FONT_STEPS[Math.max(0, fontIdx - 1)].id)}
-        title="Schriftgröße verkleinern"
-        aria-label="Schriftgröße verkleinern"
-        className="rounded px-1 py-0.5 leading-none transition-colors hover:bg-slate-100 disabled:opacity-35 dark:hover:bg-slate-700"
-      >
-        A-
-      </button>
-      <button
-        type="button"
-        onClick={() => onChangeFontScale('md')}
-        title={`Aktuell: ${currentFontLabel} – Klicken zum Zurücksetzen auf Normal`}
-        aria-label={`Schriftgröße zurücksetzen (${currentFontLabel})`}
-        className={`rounded px-1 py-0.5 leading-none transition-colors ${
-          fontScale !== 'md'
-            ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-            : 'text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-700'
-        }`}
-      >
-        A
-      </button>
-      <button
-        type="button"
-        disabled={fontIdx >= FONT_STEPS.length - 1}
-        onClick={() =>
-          onChangeFontScale(FONT_STEPS[Math.min(FONT_STEPS.length - 1, fontIdx + 1)].id)
-        }
-        title="Schriftgröße vergrößern"
-        aria-label="Schriftgröße vergrößern"
-        className="rounded px-1 py-0.5 leading-none transition-colors hover:bg-slate-100 disabled:opacity-35 dark:hover:bg-slate-700"
-      >
-        A+
-      </button>
-    </div>
-  );
+  const showDirectPngButton = isSwimlane && detailLevel === 0;
 
   /** Zoom widget: full (-, slider, %, +, Fit) or compact (-, %, +, icon-only Fit) once all menu texts are already collapsed */
   const renderZoomControl = (compactZoom = false) => (
@@ -638,223 +644,111 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           )}
 
-          {/* F) Collapsed Bar: ALL Row 2 controls with icons + responsive labels (never wraps) */}
-          {collapsed && (
+          {/* F) Collapsed Bar: Swimlane quick controls + View 0 PNG export (Settings are cleanly in Einstellungen dropdown) */}
+          {collapsed && isSwimlane && (
             <>
               <div className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
 
-              {/* Kennung / Laufnummer */}
-              <div
-                role="group"
-                aria-label="Anzeigeformat Kennung oder Laufnummer"
-                className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
-              >
+              {/* Direkter Bildexport in Swimlane Ansicht 0 */}
+              {showDirectPngButton && (
                 <button
                   type="button"
-                  onClick={() => onChangeLabelMode('kennung')}
-                  aria-pressed={labelMode === 'kennung'}
-                  title="SGE-Kennung anzeigen (z. B. E₂,₁^3.1)"
-                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
-                    labelMode === 'kennung'
-                      ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-                  }`}
+                  disabled={isExportingPng}
+                  onClick={onExportPng}
+                  title="Ansicht 0 als sauberes PNG-Bild ohne Schaltflächen-Symbole exportieren"
+                  aria-label="Als Bild (PNG) exportieren"
+                  className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-1.5 text-[10.5px] font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 whitespace-nowrap"
                 >
-                  <Tag className="h-3 w-3 shrink-0" />
-                  {showCollapsedExtraText && <span>Kennung</span>}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeLabelMode('laufnummer')}
-                  aria-pressed={labelMode === 'laufnummer'}
-                  title="Spaltenweise Laufnummer anzeigen (1, 2, 3...)"
-                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
-                    labelMode === 'laufnummer'
-                      ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-                  }`}
-                >
-                  <Hash className="h-3 w-3 shrink-0" />
-                  {showCollapsedExtraText && <span>Laufnummer</span>}
-                </button>
-              </div>
-
-              {/* Rand / Pop-up */}
-              <div
-                role="group"
-                aria-label="Standard-Öffnungsmodus für Detailinfos"
-                className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
-              >
-                <button
-                  type="button"
-                  onClick={() => onChangeDefaultDrawerMode('sidebar')}
-                  aria-pressed={defaultDrawerMode === 'sidebar'}
-                  title="Details am rechten Rand öffnen"
-                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
-                    defaultDrawerMode === 'sidebar'
-                      ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-                  }`}
-                >
-                  <PanelRight className="h-3 w-3 shrink-0" />
-                  {showCollapsedExtraText && <span>Rand</span>}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeDefaultDrawerMode('popup')}
-                  aria-pressed={defaultDrawerMode === 'popup'}
-                  title="Details als Fast-Vollbild-Pop-up öffnen"
-                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
-                    defaultDrawerMode === 'popup'
-                      ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-                  }`}
-                >
-                  <Maximize2 className="h-3 w-3 shrink-0" />
-                  {showCollapsedExtraText && <span>Pop-up</span>}
-                </button>
-              </div>
-
-              {/* Optionale senkrechte gestrichelte KOMBI-Linien (in jeder Ansicht verfügbar) */}
-              {showKombiLinesToggle && (
-                <button
-                  type="button"
-                  onClick={onToggleShowKombiLines}
-                  aria-pressed={showKombiLines}
-                  title={
-                    showKombiLines
-                      ? 'Senkrechte gestrichelte KOMBI-Verbindungslinien ausblenden'
-                      : 'Senkrechte gestrichelte KOMBI-Verbindungslinien mit Ansatz-Markierung einblenden'
-                  }
-                  className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
-                    showKombiLines
-                      ? 'border-teal-500 bg-teal-50 text-teal-800 dark:border-teal-600 dark:bg-teal-950/60 dark:text-teal-200'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
-                >
-                  <GitCommitVertical className="h-3 w-3 shrink-0" />
-                  {showCollapsedExtraText && <span>Kombi-Linien</span>}
+                  {isExportingPng ? (
+                    <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                  ) : (
+                    <ImageDown className="h-3 w-3 shrink-0" />
+                  )}
+                  {showCollapsedExtraText && <span>Bild (PNG)</span>}
                 </button>
               )}
 
-              {/* Direkter Bildexport (PNG ohne UI-Symbole) */}
+              {/* Filter */}
               <button
                 type="button"
-                disabled={isExportingPng}
-                onClick={onExportPng}
-                title="Aktuelle Visualisierung als sauberes PNG-Bild ohne Schaltflächen-Symbole exportieren"
-                aria-label="Als Bild (PNG) exportieren"
-                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap"
+                onClick={onToggleFiltersOpen}
+                aria-pressed={filtersOpen}
+                title="Filterzeilen ein-/ausblenden (Pfeile & ISEM/SGE)"
+                className={`relative inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
+                  filtersOpen || activeFilterCount > 0
+                    ? 'border-blue-400 bg-blue-50 text-blue-800 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
               >
-                {isExportingPng ? (
-                  <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
-                ) : (
-                  <ImageDown className="h-3 w-3 shrink-0" />
+                <Filter className="h-3 w-3 shrink-0" />
+                {showCollapsedExtraText && <span>Filter</span>}
+                {activeFilterCount > 0 && (
+                  <span className="rounded-full bg-blue-600 px-1 font-mono text-[8.5px] font-bold text-white">
+                    {activeFilterCount}
+                  </span>
                 )}
-                {showCollapsedExtraText && <span>PNG</span>}
               </button>
 
-              {isSwimlane && (
-                <>
-                  {/* Filter */}
-                  <button
-                    type="button"
-                    onClick={onToggleFiltersOpen}
-                    aria-pressed={filtersOpen}
-                    title="Filterzeilen ein-/ausblenden (Pfeile & ISEM/SGE)"
-                    className={`relative inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
-                      filtersOpen || activeFilterCount > 0
-                        ? 'border-blue-400 bg-blue-50 text-blue-800 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    <Filter className="h-3 w-3 shrink-0" />
-                    {showCollapsedExtraText && <span>Filter</span>}
-                    {activeFilterCount > 0 && (
-                      <span className="rounded-full bg-blue-600 px-1 font-mono text-[8.5px] font-bold text-white">
-                        {activeFilterCount}
-                      </span>
-                    )}
-                  </button>
+              {/* Spur-Zusammenfassung */}
+              <button
+                type="button"
+                onClick={onToggleShowLaneSummary}
+                aria-pressed={showLaneSummary}
+                title={
+                  showLaneSummary
+                    ? 'Spur-Zusammenfassung ausblenden'
+                    : 'Spur-Zusammenfassung anzeigen'
+                }
+                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
+                  showLaneSummary
+                    ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                <ListChecks className="h-3 w-3 shrink-0" />
+                {showCollapsedExtraText && <span>Spur-Zusammenfassung</span>}
+              </button>
 
-                  {/* CV-Kacheln */}
-                  <button
-                    type="button"
-                    onClick={onToggleShowCvCards}
-                    aria-pressed={showCvCards}
-                    title={showCvCards ? 'CV-Kacheln ausblenden' : 'CV-Kacheln anzeigen'}
-                    className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
-                      showCvCards
-                        ? 'border-blue-400 bg-blue-50 text-blue-800 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    <Layers className="h-3 w-3 shrink-0" />
-                    {showCollapsedExtraText && <span>CV-Kacheln</span>}
-                  </button>
+              {/* Balkendiagramm */}
+              <button
+                type="button"
+                onClick={onToggleShowVariationBars}
+                aria-pressed={showVariationBars}
+                title={
+                  showVariationBars
+                    ? 'Balkendiagramm ausblenden'
+                    : 'Balkendiagramm anzeigen'
+                }
+                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
+                  showVariationBars
+                    ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                <BarChart2 className="h-3 w-3 shrink-0" />
+                {showCollapsedExtraText && <span>Balkendiagramm</span>}
+              </button>
 
-                  {/* Spur-Zusammenfassung */}
-                  <button
-                    type="button"
-                    onClick={onToggleShowLaneSummary}
-                    aria-pressed={showLaneSummary}
-                    title={
-                      showLaneSummary
-                        ? 'Spur-Zusammenfassung ausblenden'
-                        : 'Spur-Zusammenfassung anzeigen'
-                    }
-                    className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
-                      showLaneSummary
-                        ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    <ListChecks className="h-3 w-3 shrink-0" />
-                    {showCollapsedExtraText && <span>Spur-Zusammenfassung</span>}
-                  </button>
-
-                  {/* Balkendiagramm */}
-                  <button
-                    type="button"
-                    onClick={onToggleShowVariationBars}
-                    aria-pressed={showVariationBars}
-                    title={
-                      showVariationBars
-                        ? 'Balkendiagramm ausblenden'
-                        : 'Balkendiagramm anzeigen'
-                    }
-                    className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
-                      showVariationBars
-                        ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    <BarChart2 className="h-3 w-3 shrink-0" />
-                    {showCollapsedExtraText && <span>Balkendiagramm</span>}
-                  </button>
-
-                  {/* Alle Spuren ein-/ausklappen */}
-                  <button
-                    type="button"
-                    onClick={onToggleAllLanes}
-                    title={
-                      allLanesCollapsed
-                        ? 'Alle Systemspuren ausklappen'
-                        : 'Alle Systemspuren einklappen'
-                    }
-                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap"
-                  >
-                    {allLanesCollapsed ? (
-                      <ChevronsUpDown className="h-3 w-3 shrink-0" />
-                    ) : (
-                      <ChevronsDownUp className="h-3 w-3 shrink-0" />
-                    )}
-                    {showCollapsedExtraText && (
-                      <span>{allLanesCollapsed ? 'Alle Spuren auf' : 'Alle Spuren zu'}</span>
-                    )}
-                  </button>
-                </>
-              )}
+              {/* Alle Spuren ein-/ausklappen */}
+              <button
+                type="button"
+                onClick={onToggleAllLanes}
+                title={
+                  allLanesCollapsed
+                    ? 'Alle Systemspuren ausklappen'
+                    : 'Alle Systemspuren einklappen'
+                }
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap"
+              >
+                {allLanesCollapsed ? (
+                  <ChevronsUpDown className="h-3 w-3 shrink-0" />
+                ) : (
+                  <ChevronsDownUp className="h-3 w-3 shrink-0" />
+                )}
+                {showCollapsedExtraText && (
+                  <span>{allLanesCollapsed ? 'Alle Spuren auf' : 'Alle Spuren zu'}</span>
+                )}
+              </button>
             </>
           )}
         </div>
@@ -1103,18 +997,263 @@ export const Header: React.FC<HeaderProps> = ({
             }}
           />
 
-          {/* Global Font Size Switcher (A- / A / A+) */}
-          {renderFontSizeControl()}
+          {/* Einstellungen Dropdown (Gear Icon: Kennung/Laufnummer, Rand/Pop-up, Kombi-Linien, CV-Kacheln, Schriftgröße, Dark Mode, Excel-Importstatus) */}
+          <div className="relative shrink-0">
+            <button
+              ref={settingsBtnRef}
+              type="button"
+              onClick={toggleSettingsMenu}
+              aria-expanded={settingsOpen}
+              title="Einstellungen (Anzeige, Kombi-Linien, CV-Kacheln, Schriftgröße, Dark Mode, Importstatus)"
+              aria-label="Einstellungen"
+              className={`relative inline-flex h-7 items-center gap-1 rounded-lg border px-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                settingsOpen
+                  ? 'border-blue-500 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-100'
+                  : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700'
+              }`}
+            >
+              <Settings className="h-3.5 w-3.5 shrink-0" />
+              {showPrimaryText && <span>Einstellungen</span>}
+              <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
+              {importErrorCount > 0 && (
+                <span
+                  title={`${importErrorCount} Excel-Importfehler`}
+                  className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-600 ring-2 ring-white dark:ring-slate-900"
+                />
+              )}
+            </button>
 
-          <button
-            type="button"
-            onClick={onToggleDarkMode}
-            title={darkMode ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren'}
-            aria-label={darkMode ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren'}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-          >
-            {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-          </button>
+            {settingsOpen && (
+              <div
+                ref={settingsMenuRef}
+                style={
+                  settingsMenuPos
+                    ? { top: `${settingsMenuPos.top}px`, right: `${settingsMenuPos.right}px` }
+                    : undefined
+                }
+                className="fixed z-50 w-80 rounded-xl border border-slate-200 bg-white p-2.5 text-left whitespace-normal shadow-xl dark:border-slate-700 dark:bg-slate-900"
+              >
+                <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5 dark:border-slate-800">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Einstellungen
+                  </span>
+                </div>
+
+                <div className="space-y-2.5 text-xs">
+                  {/* 1) Kennung / Laufnummer */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">
+                      Kachel-Beschriftung
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Anzeigeformat Kennung oder Laufnummer"
+                      className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onChangeLabelMode('kennung')}
+                        aria-pressed={labelMode === 'kennung'}
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition-colors ${
+                          labelMode === 'kennung'
+                            ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        <Tag className="h-3 w-3 shrink-0" />
+                        <span>Kennung</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onChangeLabelMode('laufnummer')}
+                        aria-pressed={labelMode === 'laufnummer'}
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition-colors ${
+                          labelMode === 'laufnummer'
+                            ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        <Hash className="h-3 w-3 shrink-0" />
+                        <span>Laufnr.</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 2) Rand / Pop-up */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">
+                      Detailansicht
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Standard-Öffnungsmodus für Detailinfos"
+                      className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onChangeDefaultDrawerMode('sidebar')}
+                        aria-pressed={defaultDrawerMode === 'sidebar'}
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition-colors ${
+                          defaultDrawerMode === 'sidebar'
+                            ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        <PanelRight className="h-3 w-3 shrink-0" />
+                        <span>Rand</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onChangeDefaultDrawerMode('popup')}
+                        aria-pressed={defaultDrawerMode === 'popup'}
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition-colors ${
+                          defaultDrawerMode === 'popup'
+                            ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        <Maximize2 className="h-3 w-3 shrink-0" />
+                        <span>Pop-up</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 3) Kombi-Linien */}
+                  {showKombiLinesToggle && (
+                    <button
+                      type="button"
+                      onClick={onToggleShowKombiLines}
+                      aria-pressed={showKombiLines}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <span className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
+                        <GitCommitVertical className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                        <span>Kombi-Linien</span>
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          showKombiLines
+                            ? 'bg-teal-600 text-white'
+                            : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {showKombiLines ? 'An' : 'Aus'}
+                      </span>
+                    </button>
+                  )}
+
+                  {/* 4) CV-Kacheln */}
+                  <button
+                    type="button"
+                    onClick={onToggleShowCvCards}
+                    aria-pressed={showCvCards}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <span className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
+                      <Layers className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                      <span>CV-Kacheln (Carryover)</span>
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        showCvCards
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {showCvCards ? 'An' : 'Aus'}
+                    </span>
+                  </button>
+
+                  {/* 5) Schriftgröße (erweiterte Skala bis 156 %) */}
+                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 p-2 dark:border-slate-800 dark:bg-slate-950/60">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                        Schriftgröße
+                      </span>
+                      <span className="font-mono text-[10.5px] font-bold text-blue-700 dark:text-blue-300">
+                        {currentFontLabel}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-6 gap-1">
+                      {FONT_STEPS.map((step) => (
+                        <button
+                          key={step.id}
+                          type="button"
+                          onClick={() => onChangeFontScale(step.id)}
+                          aria-pressed={fontScale === step.id}
+                          title={step.label}
+                          className={`rounded-md border px-1 py-1 font-mono text-[10px] font-bold transition-colors ${
+                            fontScale === step.id
+                              ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {step.pct.replace(' ', '')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 6) Dark Mode */}
+                  <button
+                    type="button"
+                    onClick={onToggleDarkMode}
+                    aria-pressed={darkMode}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <span className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
+                      {darkMode ? (
+                        <Sun className="h-3.5 w-3.5 text-amber-500" />
+                      ) : (
+                        <Moon className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" />
+                      )}
+                      <span>Dark Mode</span>
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        darkMode
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {darkMode ? 'An' : 'Aus'}
+                    </span>
+                  </button>
+
+                  <div className="border-t border-slate-100 pt-2 dark:border-slate-800">
+                    {/* 7) Excel-Importstatus jederzeit wieder öffnen */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettingsOpen(false);
+                        onOpenImportStatus();
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <span className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
+                        <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Excel-Importstatus</span>
+                      </span>
+                      {importErrorCount > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-red-700 dark:bg-red-950/70 dark:text-red-300">
+                          <AlertCircle className="h-3 w-3" />
+                          {importErrorCount} Fehler
+                        </span>
+                      ) : importWarningCount > 0 ? (
+                        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                          {importWarningCount} Hinweise
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+                          <CheckCircle2 className="h-3 w-3" />0 Fehler
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           <input
             ref={excelInputRef}
@@ -1155,220 +1294,107 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* ROW 2 (Expanded Menu Bar): 1) Kennung/Laufnr., 2) Rand/Pop-up, 3) Filter, 4) CV-Kacheln, 5) Spur-Zusammenfassung, 6) Balkendiagramm, 7) Alle Spuren | Right: [Deep Dives einklappen] + Zoom */}
-      {!collapsed && (
+      {/* ROW 2 (Expanded Menu Bar): Clean Swimlane workspace controls + dedicated PNG button in View 0 */}
+      {!collapsed && isSwimlane && (
         <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-200/80 bg-slate-50/70 px-2.5 py-1 text-[10.5px] whitespace-nowrap dark:border-slate-800 dark:bg-slate-900/80">
-          {/* 1) Kennung / Laufnummer (1, 2, 3...) */}
-          <div
-            role="group"
-            aria-label="Anzeigeformat Kennung oder Laufnummer"
-            title="Zwischen SGE-Kennung (z. B. E₂,₁^3.1) und spaltenweiser Laufnummer (1, 2, 3...) umschalten"
-            className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeLabelMode('kennung')}
-              aria-pressed={labelMode === 'kennung'}
-              title="SGE-Kennung anzeigen (z. B. E₂,₁^3.1)"
-              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
-                labelMode === 'kennung'
-                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-              }`}
-            >
-              <Tag className="h-3 w-3 shrink-0" />
-              <span>Kennung</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeLabelMode('laufnummer')}
-              aria-pressed={labelMode === 'laufnummer'}
-              title="Spaltenweise Laufnummer anzeigen (1, 2, 3...)"
-              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
-                labelMode === 'laufnummer'
-                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-              }`}
-            >
-              <Hash className="h-3 w-3 shrink-0" />
-              <span>Laufnummer</span>
-            </button>
-          </div>
-
-          {/* 2) Rand / Pop-up */}
-          <div
-            role="group"
-            aria-label="Standard-Öffnungsmodus für Detailinfos"
-            title="Festlegen, ob Detailinfos standardmäßig am rechten Rand oder als Fast-Vollbild-Pop-up öffnen"
-            className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeDefaultDrawerMode('sidebar')}
-              aria-pressed={defaultDrawerMode === 'sidebar'}
-              title="Details am rechten Rand öffnen"
-              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
-                defaultDrawerMode === 'sidebar'
-                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-              }`}
-            >
-              <PanelRight className="h-3 w-3 shrink-0" />
-              <span>Rand</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeDefaultDrawerMode('popup')}
-              aria-pressed={defaultDrawerMode === 'popup'}
-              title="Details als Fast-Vollbild-Pop-up öffnen"
-              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
-                defaultDrawerMode === 'popup'
-                  ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-              }`}
-            >
-              <Maximize2 className="h-3 w-3 shrink-0" />
-              <span>Pop-up</span>
-            </button>
-          </div>
-
-          {/* 2b) Optionale senkrechte gestrichelte KOMBI-Verbindungslinien (in jeder Ansicht verfügbar) */}
-          {showKombiLinesToggle && (
-            <button
-              type="button"
-              onClick={onToggleShowKombiLines}
-              aria-pressed={showKombiLines}
-              title={
-                showKombiLines
-                  ? 'Senkrechte gestrichelte KOMBI-Verbindungslinien ausblenden'
-                  : 'Dezente senkrechte gestrichelte KOMBI-Verbindungslinien mit Ansatz-Markierung einblenden'
-              }
-              className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
-                showKombiLines
-                  ? 'border-teal-500 bg-teal-50 text-teal-800 dark:border-teal-600 dark:bg-teal-950/60 dark:text-teal-200'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
-              }`}
-            >
-              <GitCommitVertical className="h-3 w-3 shrink-0" />
-              <span>Kombi-Linien</span>
-            </button>
-          )}
-
-          {/* 2c) Bildexport (PNG ohne UI-Symbole) */}
-          <button
-            type="button"
-            disabled={isExportingPng}
-            onClick={onExportPng}
-            title="Aktuelle Visualisierung als sauberes Bild (PNG) ohne Schaltflächen-Symbole exportieren"
-            className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
-          >
-            {isExportingPng ? (
-              <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
-            ) : (
-              <ImageDown className="h-3 w-3 shrink-0" />
-            )}
-            <span>Bild (PNG)</span>
-          </button>
-
-          {isSwimlane && (
+          {/* Dedicated PNG Export button in Swimlane Ansicht 0 */}
+          {showDirectPngButton && (
             <>
-              <div className="h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
-
-              {/* 3) Filter */}
               <button
                 type="button"
-                onClick={onToggleFiltersOpen}
-                aria-pressed={filtersOpen}
-                title="Filterzeilen (Pfeilfilter & ISEM/SGE-Kategorien) ein- oder ausblenden"
-                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
-                  filtersOpen || activeFilterCount > 0
-                    ? 'border-blue-400 bg-blue-50 text-blue-800 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
-                }`}
+                disabled={isExportingPng}
+                onClick={onExportPng}
+                title="Ansicht 0 als sauberes Bild (PNG) ohne Schaltflächen-Symbole exportieren"
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2 font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60 whitespace-nowrap"
               >
-                <Filter className="h-3 w-3 shrink-0" />
-                <span>Filter</span>
-                {activeFilterCount > 0 && (
-                  <span className="rounded-full bg-blue-600 px-1.5 font-mono text-[9px] font-bold text-white">
-                    {activeFilterCount}
-                  </span>
-                )}
-              </button>
-
-              {/* 4) CV-Kacheln */}
-              <button
-                type="button"
-                onClick={onToggleShowCvCards}
-                aria-pressed={showCvCards}
-                title="Unveränderte Carryover-Kacheln (CV) ein- oder ausblenden"
-                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
-                  showCvCards
-                    ? 'border-blue-400 bg-blue-50 text-blue-800 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Layers className="h-3 w-3 shrink-0" />
-                <span>CV-Kacheln</span>
-              </button>
-
-              {/* 5) Spur-Zusammenfassung */}
-              <button
-                type="button"
-                onClick={onToggleShowLaneSummary}
-                aria-pressed={showLaneSummary}
-                title="Spur-Zusammenfassungen direkt in der Spur-Überschriftszeile ein- oder ausblenden"
-                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
-                  showLaneSummary
-                    ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                <ListChecks className="h-3 w-3 shrink-0" />
-                <span>Spur-Zusammenfassung</span>
-              </button>
-
-              {/* 6) Balkendiagramm */}
-              <button
-                type="button"
-                onClick={onToggleShowVariationBars}
-                aria-pressed={showVariationBars}
-                title="Gestapelte Variations-Balkendiagramme ein- oder ausblenden"
-                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
-                  showVariationBars
-                    ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                <BarChart2 className="h-3 w-3 shrink-0" />
-                <span>Balkendiagramm</span>
-              </button>
-
-              {/* 7) Alle Spuren ein-/ausklappen */}
-              <button
-                type="button"
-                onClick={onToggleAllLanes}
-                title={
-                  allLanesCollapsed
-                    ? 'Alle Systemspuren ausklappen'
-                    : 'Alle Systemspuren einklappen'
-                }
-                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
-              >
-                {allLanesCollapsed ? (
-                  <ChevronsUpDown className="h-3 w-3 shrink-0" />
+                {isExportingPng ? (
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
                 ) : (
-                  <ChevronsDownUp className="h-3 w-3 shrink-0" />
+                  <ImageDown className="h-3 w-3 shrink-0" />
                 )}
-                <span>{allLanesCollapsed ? 'Alle Spuren ausklappen' : 'Alle Spuren einklappen'}</span>
+                <span>Bild (PNG)</span>
               </button>
-
-              {/* Right-aligned: [Alle Deep Dives einklappen] directly left of Zoom Controls */}
-              <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                {renderCollapseDeepDivesButton(false)}
-                {renderZoomControl()}
-              </div>
+              <div className="h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
             </>
           )}
+
+          {/* Filter */}
+          <button
+            type="button"
+            onClick={onToggleFiltersOpen}
+            aria-pressed={filtersOpen}
+            title="Filterzeilen (Pfeilfilter & ISEM/SGE-Kategorien) ein- oder ausblenden"
+            className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
+              filtersOpen || activeFilterCount > 0
+                ? 'border-blue-400 bg-blue-50 text-blue-800 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            <Filter className="h-3 w-3 shrink-0" />
+            <span>Filter</span>
+            {activeFilterCount > 0 && (
+              <span className="rounded-full bg-blue-600 px-1.5 font-mono text-[9px] font-bold text-white">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          {/* Spur-Zusammenfassung */}
+          <button
+            type="button"
+            onClick={onToggleShowLaneSummary}
+            aria-pressed={showLaneSummary}
+            title="Spur-Zusammenfassungen direkt in der Spur-Überschriftszeile ein- oder ausblenden"
+            className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
+              showLaneSummary
+                ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            <ListChecks className="h-3 w-3 shrink-0" />
+            <span>Spur-Zusammenfassung</span>
+          </button>
+
+          {/* Balkendiagramm */}
+          <button
+            type="button"
+            onClick={onToggleShowVariationBars}
+            aria-pressed={showVariationBars}
+            title="Gestapelte Variations-Balkendiagramme ein- oder ausblenden"
+            className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
+              showVariationBars
+                ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            <BarChart2 className="h-3 w-3 shrink-0" />
+            <span>Balkendiagramm</span>
+          </button>
+
+          {/* Alle Spuren ein-/ausklappen */}
+          <button
+            type="button"
+            onClick={onToggleAllLanes}
+            title={
+              allLanesCollapsed
+                ? 'Alle Systemspuren ausklappen'
+                : 'Alle Systemspuren einklappen'
+            }
+            className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+          >
+            {allLanesCollapsed ? (
+              <ChevronsUpDown className="h-3 w-3 shrink-0" />
+            ) : (
+              <ChevronsDownUp className="h-3 w-3 shrink-0" />
+            )}
+            <span>{allLanesCollapsed ? 'Alle Spuren ausklappen' : 'Alle Spuren einklappen'}</span>
+          </button>
+
+          {/* Right-aligned: [Alle Deep Dives einklappen] directly left of Zoom Controls */}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {renderCollapseDeepDivesButton(false)}
+            {renderZoomControl()}
+          </div>
         </div>
       )}
 

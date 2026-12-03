@@ -142,7 +142,16 @@ export default function App() {
   const [fontScale, setFontScale] = useState<FontScale>(() => {
     try {
       const saved = window.localStorage.getItem('sge_font_scale_v1');
-      if (saved === 'sm' || saved === 'md' || saved === 'lg' || saved === 'xl') return saved;
+      if (
+        saved === 'sm' ||
+        saved === 'md' ||
+        saved === 'lg' ||
+        saved === 'xl' ||
+        saved === '2xl' ||
+        saved === '3xl'
+      ) {
+        return saved;
+      }
     } catch {
       // Ignore storage errors
     }
@@ -160,6 +169,8 @@ export default function App() {
 
   const [integrityOpen, setIntegrityOpen] = useState(false);
   const [integrityDismissed, setIntegrityDismissed] = useState(false);
+  const [integrityManualOpen, setIntegrityManualOpen] = useState(false);
+  const [integrityTriggerNonce, setIntegrityTriggerNonce] = useState(0);
   const [topMenuCollapsed, setTopMenuCollapsed] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
@@ -181,8 +192,9 @@ export default function App() {
 
   // Shared 2D-Swimlane toolbar controls lifted to Header Row 1 + Row 2 + Collapsed Bar
   // Default arrow mode: 'focus' for detailLevel >= 1, automatically 'all' for detailLevel === 0
+  // Filter rows are visible by default on startup (toggleable via Filter button)
   const [arrowMode, setArrowMode] = useState<ArrowDisplayMode>('focus');
-  const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
+  const [filtersOpen, setFiltersOpen] = useState<boolean>(true);
   const [filtersOpenNonce, setFiltersOpenNonce] = useState<number>(0);
   const [activeArrowFilterCount, setActiveArrowFilterCount] = useState<number>(0);
   const [showCvCards, setShowCvCards] = useState<boolean>(false);
@@ -402,6 +414,9 @@ export default function App() {
           setDataset({ ...persisted.dataset, arrows: migratedArrows });
           setChangeCount(persisted.changeCount ?? 0);
           setSelectedVersionIndex(Math.max(0, persisted.dataset.versions.length - 1));
+          setIntegrityDismissed(false);
+          setIntegrityManualOpen(false);
+          setIntegrityTriggerNonce((n) => n + 1);
           setLoading(false);
           return;
         }
@@ -426,7 +441,10 @@ export default function App() {
       setDataset(parsed);
       setChangeCount(0);
       setSelectedVersionIndex(Math.max(0, parsed.versions.length - 1));
+      setIntegrityDismissed(false);
+      setIntegrityManualOpen(false);
       setIntegrityOpen(nextReport.errorCount > 0);
+      setIntegrityTriggerNonce((n) => n + 1);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unbekannter Ladefehler';
       setImportError(
@@ -460,6 +478,18 @@ export default function App() {
   );
 
   const report = useMemo(() => (dataset ? validateSgeDataset(dataset) : null), [dataset]);
+
+  // Auto-close Excel import status banner after 4s when 0 errors (permanent when errors > 0 or manually opened)
+  useEffect(() => {
+    if (!report || integrityTriggerNonce === 0) return;
+    if (report.errorCount > 0 || integrityManualOpen || integrityOpen || integrityDismissed) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setIntegrityDismissed(true);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [report, integrityTriggerNonce, integrityManualOpen, integrityOpen, integrityDismissed]);
 
   const selectedVersion = useMemo(() => {
     if (!dataset || dataset.versions.length === 0) return null;
@@ -560,7 +590,9 @@ export default function App() {
         setActiveVariationFilters([]);
         setSearchQuery('');
         setIntegrityDismissed(false);
-        setIntegrityOpen(nextReport.errorCount > 0 || nextReport.warningCount > 0);
+        setIntegrityManualOpen(false);
+        setIntegrityOpen(nextReport.errorCount > 0);
+        setIntegrityTriggerNonce((n) => n + 1);
         showToast(
           `Importiert: ${parsed.rseList.length} RSE, ${parsed.events.length} Events (${nextReport.errorCount} Fehler)`
         );
@@ -820,6 +852,13 @@ export default function App() {
           onToggleDarkMode={() => setDarkMode((p) => !p)}
           fontScale={fontScale}
           onChangeFontScale={setFontScale}
+          importErrorCount={report.errorCount}
+          importWarningCount={report.warningCount}
+          onOpenImportStatus={() => {
+            setIntegrityDismissed(false);
+            setIntegrityManualOpen(true);
+            setIntegrityOpen(true);
+          }}
         />
       )}
 
@@ -836,15 +875,21 @@ export default function App() {
         </div>
       )}
 
-      {report && dataset && !integrityDismissed && !topMenuCollapsed && (
+      {report && dataset && !integrityDismissed && (!topMenuCollapsed || integrityManualOpen) && (
         <IntegrityBanner
           sourceName={dataset.sourceName}
           isBundledDefault={dataset.isBundledDefault && changeCount === 0}
           report={report}
           isExpanded={integrityOpen}
-          onToggleExpand={() => setIntegrityOpen((p) => !p)}
+          onToggleExpand={() => {
+            setIntegrityManualOpen(true);
+            setIntegrityOpen((p) => !p);
+          }}
           onReloadDefault={handleResetLocalChanges}
-          onDismiss={() => setIntegrityDismissed(true)}
+          onDismiss={() => {
+            setIntegrityDismissed(true);
+            setIntegrityManualOpen(false);
+          }}
           onJumpToRse={(rseId) => {
             setSelectedArrowId(null);
             setSelectedRseId(rseId);

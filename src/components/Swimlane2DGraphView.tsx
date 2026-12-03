@@ -67,7 +67,7 @@ import {
   VARIATION_MARKER_COLORS,
   buildKombiColorMap,
   buildKombiOutlineBoxShadow,
-  computeArrowBezierPath,
+  computeArrowGeometry,
   formatLaneCodeAndLabel,
   formatSgeCodeUnicode,
   formatStatusCodeDisplay,
@@ -220,10 +220,16 @@ interface ResolvedArrow {
   toKey: string;
   fromRseId: string;
   toRseId: string;
+  fromColId: string;
+  toColId: string;
   fromLabel: string;
   toLabel: string;
   sameColumn: boolean;
   sameNode: boolean;
+  sameRow: boolean;
+  colSpan: number;
+  /** True when a 'carriedOver' (übernommen) arrow connects two directly adjacent tiles in the same RSE row -> styled gray like 'revised' */
+  isMutedCarriedOver: boolean;
 }
 
 const MIN_ZOOM = 0.35;
@@ -519,10 +525,10 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           isCondensedGen: true,
           versions: grp.versions,
           primaryVersion: lastVer,
-          labelTop: grp.generationId,
-          labelSub: grp.generationName,
-          milestoneLabel: grp.milestoneLabel,
-          isMilestone: Boolean(grp.milestoneLabel),
+          labelTop: lastVer.engineeringGenId || grp.generationId,
+          labelSub: stripVersionPrefix(lastVer.phaseName) || grp.generationName,
+          milestoneLabel: lastVer.milestoneLabel || lastVer.milestoneBadge || grp.milestoneLabel,
+          isMilestone: Boolean(lastVer.isMilestone || grp.milestoneLabel),
         });
       } else {
         for (const ver of grp.versions) {
@@ -549,6 +555,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     for (const col of visibleColumns) {
       for (const v of col.versions) map.set(v.versionKey, col.colId);
     }
+    return map;
+  }, [visibleColumns]);
+
+  const colMetaById = useMemo(() => {
+    const map = new Map<string, { col: VisibleColumn; index: number }>();
+    visibleColumns.forEach((col, index) => map.set(col.colId, { col, index }));
     return map;
   }, [visibleColumns]);
 
@@ -672,6 +684,106 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     return map;
   }, [dataset.lanes, dashboardBySpur]);
 
+  // Unified cell-event resolver for both expanded columns and collapsed generations (representing final E_{n,last}, e.g., E_2,6)
+  const resolveCellForColumn = useCallback(
+    (
+      rse: SgeDataset['rseList'][number],
+      col: VisibleColumn
+    ): { activeEv: RsePhaseEvent | null; isSyntheticCv: boolean; hasAnyChangeInGen: boolean } => {
+      const colNonCvEvents = col.versions
+        .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
+        .filter((e): e is RsePhaseEvent => e !== undefined && e.statusCode !== 'CV');
+
+      const hasAnyChangeInGen = col.versions.some((v) => {
+        const ev = eventByVerKey.get(`${rse.rseId}::${v.versionKey}`);
+        if (ev && ev.statusCode !== 'CV' && ev.statusCode !== 'BASE') return true;
+        const ms = matrixByRse.get(rse.rseId)?.statusByVersionKey[v.versionKey] ?? '';
+        return Boolean(ms && ms !== 'CV' && ms !== 'BASE');
+      });
+
+      const buildSyntheticCv = (): RsePhaseEvent => ({
+        eventId: `CV_${rse.rseId}_${col.colId}`,
+        rseId: rse.rseId,
+        spur: rse.spur,
+        version: col.primaryVersion.phaseName,
+        versionNr: col.primaryVersion.sortOrder,
+        lookupKey: `${rse.rseId}|${col.primaryVersion.sortOrder}`,
+        statusCode: 'CV',
+        sgeVariation: 'CV',
+        isPlanned: true,
+        planningCategoryFig2: 'Carryover Variation (Blau)',
+        variationType: 'CV (Carryover Variation)',
+        kombiPartIdRaw: rse.currentKombiIdRaw,
+        kombiPartIds: rse.currentKombiIds,
+        stateDescription: `Unveränderte Übernahme (CV) · ${rse.name}`,
+        rationale: '',
+        causeIdRaw: '',
+        causeIds: [],
+        stepIdRaw: '',
+        stepIds: [],
+        reviewStatus: '',
+        mediaRef: '',
+        references: [
+          {
+            id: `cv_ref_${rse.rseId}_${col.colId}`,
+            refRseId: rse.rseId,
+            refName: rse.name,
+            originGeneration: col.generationId,
+            variationType: 'CV',
+            rationale: 'Unveränderte Übernahme',
+          },
+        ],
+        rowIndex: 0,
+      });
+
+      if (col.isCondensedGen) {
+        // Collapsed generation (e.g. G_2 -> E_2,6): represent the final development generation's state
+        const evAtLast = eventByVerKey.get(`${rse.rseId}::${col.primaryVersion.versionKey}`);
+        if (evAtLast && evAtLast.statusCode !== 'CV') {
+          return { activeEv: evAtLast, isSyntheticCv: false, hasAnyChangeInGen };
+        }
+        if (colNonCvEvents.length > 0) {
+          return {
+            activeEv: colNonCvEvents[colNonCvEvents.length - 1],
+            isSyntheticCv: false,
+            hasAnyChangeInGen,
+          };
+        }
+        // Unchanged throughout the entire generation (e.g. R2.2): still show final E_2,6 CV state so G_1 -> E_2,6 connects via 'übernommen'
+        if (evAtLast) {
+          return { activeEv: evAtLast, isSyntheticCv: false, hasAnyChangeInGen: false };
+        }
+        const matAtLast =
+          matrixByRse.get(rse.rseId)?.statusByVersionKey[col.primaryVersion.versionKey] ?? '';
+        if (matAtLast === 'CV') {
+          return { activeEv: buildSyntheticCv(), isSyntheticCv: true, hasAnyChangeInGen: false };
+        }
+        return { activeEv: null, isSyntheticCv: false, hasAnyChangeInGen };
+      }
+
+      // Expanded column: standard active event or optional CV tile when showCvCards is ON
+      const activeNonCv = colNonCvEvents[colNonCvEvents.length - 1] ?? null;
+      if (activeNonCv) {
+        return { activeEv: activeNonCv, isSyntheticCv: false, hasAnyChangeInGen };
+      }
+      if (showCvCards) {
+        const explicitCv = col.versions
+          .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
+          .find((e): e is RsePhaseEvent => e?.statusCode === 'CV');
+        if (explicitCv) {
+          return { activeEv: explicitCv, isSyntheticCv: false, hasAnyChangeInGen };
+        }
+        const matStatus =
+          matrixByRse.get(rse.rseId)?.statusByVersionKey[col.primaryVersion.versionKey] ?? '';
+        if (matStatus === 'CV') {
+          return { activeEv: buildSyntheticCv(), isSyntheticCv: true, hasAnyChangeInGen };
+        }
+      }
+      return { activeEv: null, isSyntheticCv: false, hasAnyChangeInGen };
+    },
+    [eventByVerKey, matrixByRse, showCvCards]
+  );
+
   // Resolve explicit + derived two-layer arrows onto visible column IDs
   const resolvedArrows = useMemo<ResolvedArrow[]>(() => {
     const stepMap = new Map(dataset.steps.map((s) => [s.id, s]));
@@ -712,11 +824,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       return null;
     };
 
-    // 1. Explicit arrows from Verbindungen_Pfeile (direct Von_RSE_ID/Von_Version -> Nach_RSE_ID/Nach_Version first, fallback to steps)
-    // NOTE: KOMBI ('combinedWith') relations are NEVER rendered as arrows anymore (handled via hover outlines, Kompakt menu & optional vertical dashed lines).
+    // 1. Explicit arrows from Verbindungen_Pfeile
+    // - KOMBI ('combinedWith') relations are NEVER rendered as arrows.
+    // - When a generation is collapsed (isCondensedGen, e.g., G_2 -> E_2,6), ONLY keep arrows whose endpoints
+    //   belong directly to the representative final version (e.g., G_1 <-> E_2,6 or same-column within G_1 / E_2,6).
     for (const arrow of dataset.arrows) {
       if (arrow.category === 'combinedWith') continue;
-      if (arrow.category === 'carriedOver' && !showCvCards) continue;
       if (!enabledArrowTypes.includes(arrow.category)) continue;
       const sFrom = arrow.from ? stepMap.get(arrow.from) : undefined;
       const sTo = arrow.to ? stepMap.get(arrow.to) : undefined;
@@ -743,11 +856,47 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       const fromCol = resolvedFrom.colId;
       const toCol = resolvedTo.colId;
 
+      const fromColMeta = colMetaById.get(fromCol);
+      const toColMeta = colMetaById.get(toCol);
+      if (!fromColMeta || !toColMeta) continue;
+
+      // Requirement 7: When a generation is collapsed, only keep direct arrows to/from its final representative (e.g. E_2,6)
+      if (
+        fromColMeta.col.isCondensedGen &&
+        fromVerKey !== fromColMeta.col.primaryVersion.versionKey
+      ) {
+        continue;
+      }
+      if (
+        toColMeta.col.isCondensedGen &&
+        toVerKey !== toColMeta.col.primaryVersion.versionKey
+      ) {
+        continue;
+      }
+
       if (isRseCollapsed(fromRseId) || isRseCollapsed(toRseId)) continue;
+
+      // Ensure explicit arrows only connect actually rendered tiles (so arrows into hidden CV tiles stay hidden when showCvCards is OFF,
+      // while cross-row Spur-Transfer 'carriedOver' arrows into visible non-CV tiles remain visible in blue!)
+      const fromRseObj = rseById.get(fromRseId);
+      const toRseObj = rseById.get(toRseId);
+      if (fromRseObj && !resolveCellForColumn(fromRseObj, fromColMeta.col).activeEv) continue;
+      if (toRseObj && !resolveCellForColumn(toRseObj, toColMeta.col).activeEv) continue;
 
       const fromKey = `${fromRseId}::${fromCol}`;
       const toKey = `${toRseId}::${toCol}`;
+      if (
+        fromKey === toKey &&
+        (fromColMeta.col.isCondensedGen || toColMeta.col.isCondensedGen)
+      ) {
+        continue;
+      }
+
       seenPairs.add(`${fromKey}->${toKey}`);
+
+      const sameRow = fromRseId === toRseId;
+      const colSpan = Math.abs(toColMeta.index - fromColMeta.index);
+      const isMutedCarriedOver = arrow.category === 'carriedOver' && sameRow && colSpan === 1;
 
       list.push({
         arrow,
@@ -755,79 +904,82 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         toKey,
         fromRseId,
         toRseId,
+        fromColId: fromCol,
+        toColId: toCol,
         fromLabel: formatSgeCodeUnicode(
           versionByKey.get(fromVerKey)?.engineeringGenId ?? fromVerKey
         ),
         toLabel: formatSgeCodeUnicode(versionByKey.get(toVerKey)?.engineeringGenId ?? toVerKey),
         sameColumn: fromCol === toCol,
         sameNode: fromKey === toKey,
+        sameRow,
+        colSpan,
+        isMutedCarriedOver,
       });
     }
 
     // 2. Derived Layer-A flow arrows between consecutive rendered columns of the same RSE:
-    //    - Entering a non-CV tile => 'revised' (überarbeitet)
-    //    - Entering a visible CV tile (only when showCvCards is ON) => 'carriedOver' (übernommen)
+    //    - Collapsed generation target (e.g. G_1 -> E_2,6): 'revised' if ANY change occurred during the generation,
+    //      else 'carriedOver' (übernommen, e.g., R2.2 with zero changes across the entire course).
+    //    - Expanded column target: 'carriedOver' if visible CV tile, else 'revised'.
+    const hasCondensedCol = visibleColumns.some((c) => c.isCondensedGen);
     if (
       enabledArrowTypes.includes('revised') ||
-      (showCvCards && enabledArrowTypes.includes('carriedOver'))
+      ((showCvCards || hasCondensedCol) && enabledArrowTypes.includes('carriedOver'))
     ) {
       for (const rse of dataset.rseList) {
         if (isRseCollapsed(rse.rseId)) continue;
-        const colSequence: { colId: string; verKey: string; isCv: boolean }[] = [];
-        for (const col of visibleColumns) {
-          const colNonCvEvents = col.versions
-            .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
-            .filter((e): e is RsePhaseEvent => e !== undefined && e.statusCode !== 'CV');
+        const colSequence: {
+          col: VisibleColumn;
+          colIdx: number;
+          verKey: string;
+          isCv: boolean;
+          hasAnyChangeInGen: boolean;
+        }[] = [];
 
-          if (colNonCvEvents.length > 0) {
-            colSequence.push({
-              colId: col.colId,
-              verKey: col.primaryVersion.versionKey,
-              isCv: false,
-            });
-          } else if (showCvCards) {
-            const explicitCv = col.versions
-              .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
-              .find((e): e is RsePhaseEvent => e?.statusCode === 'CV');
-            const matStatus =
-              matrixByRse.get(rse.rseId)?.statusByVersionKey[col.primaryVersion.versionKey] ?? '';
-            if (explicitCv || matStatus === 'CV') {
-              colSequence.push({
-                colId: col.colId,
-                verKey: col.primaryVersion.versionKey,
-                isCv: true,
-              });
-            }
-          }
-        }
+        visibleColumns.forEach((col, colIdx) => {
+          const { activeEv, hasAnyChangeInGen } = resolveCellForColumn(rse, col);
+          if (!activeEv) return;
+          colSequence.push({
+            col,
+            colIdx,
+            verKey: col.primaryVersion.versionKey,
+            isCv: activeEv.statusCode === 'CV',
+            hasAnyChangeInGen,
+          });
+        });
 
         for (let i = 0; i < colSequence.length - 1; i++) {
           const a = colSequence[i];
           const b = colSequence[i + 1];
-          const cat: EdgeCategory = b.isCv ? 'carriedOver' : 'revised';
+          const useCarriedOver = b.col.isCondensedGen ? !b.hasAnyChangeInGen : b.isCv;
+          const cat: EdgeCategory = useCarriedOver ? 'carriedOver' : 'revised';
           if (!enabledArrowTypes.includes(cat)) continue;
 
-          const fromKey = `${rse.rseId}::${a.colId}`;
-          const toKey = `${rse.rseId}::${b.colId}`;
+          const fromKey = `${rse.rseId}::${a.col.colId}`;
+          const toKey = `${rse.rseId}::${b.col.colId}`;
           if (seenPairs.has(`${fromKey}->${toKey}`)) continue;
           seenPairs.add(`${fromKey}->${toKey}`);
 
+          const colSpan = Math.abs(b.colIdx - a.colIdx);
+          const isMutedCarriedOver = cat === 'carriedOver' && colSpan === 1;
+
           const syntheticArrow: ConnectionArrow = {
-            id: b.isCv
-              ? `FLOW_CV_${rse.rseId}_${a.colId}_${b.colId}`
-              : `FLOW_${rse.rseId}_${a.colId}_${b.colId}`,
+            id: useCarriedOver
+              ? `FLOW_CV_${rse.rseId}_${a.col.colId}_${b.col.colId}`
+              : `FLOW_${rse.rseId}_${a.col.colId}_${b.col.colId}`,
             from: fromKey,
             to: toKey,
             fromRseId: rse.rseId,
             fromVersionKey: a.verKey,
             toRseId: rse.rseId,
             toVersionKey: b.verKey,
-            arrowType: b.isCv ? 'übernommen' : 'überarbeitet',
+            arrowType: useCarriedOver ? 'übernommen' : 'überarbeitet',
             category: cat,
             causeIdRaw: '',
             causeIds: [],
             laneRef: rse.spur,
-            rationale: b.isCv
+            rationale: useCarriedOver
               ? `Unveränderte Übernahme (CV) für ${rse.rseId} (${rse.name}).`
               : `Regulärer Iterationsfortschritt für ${rse.rseId} (${rse.name}).`,
             layoutDirection: 'horizontal',
@@ -839,22 +991,23 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             toKey,
             fromRseId: rse.rseId,
             toRseId: rse.rseId,
+            fromColId: a.col.colId,
+            toColId: b.col.colId,
             fromLabel: formatSgeCodeUnicode(
               versionByKey.get(a.verKey)?.engineeringGenId ?? a.verKey
             ),
             toLabel: formatSgeCodeUnicode(
               versionByKey.get(b.verKey)?.engineeringGenId ?? b.verKey
             ),
-            sameColumn: a.colId === b.colId,
+            sameColumn: a.col.colId === b.col.colId,
             sameNode: false,
+            sameRow: true,
+            colSpan,
+            isMutedCarriedOver,
           });
         }
       }
     }
-
-    // NOTE: Derived 'combinedWith' arrows intentionally removed — KOMBI integrations are
-    // represented exclusively by column-scoped colored hover outlines, Kompakt "Kombiniert mit:" menu,
-    // and optional vertical dashed lines with anchor markers.
 
     // Sort so Layer A (flow) paints subtly behind Layer B (causal)
     list.sort((a, b) => {
@@ -869,8 +1022,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     dataset.steps,
     dataset.rseList,
     visibleColumns,
-    eventByVerKey,
-    matrixByRse,
+    colMetaById,
+    resolveCellForColumn,
     showCvCards,
     enabledArrowTypes,
     versionKeyByNr,
@@ -984,51 +1137,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
       visibleColumns.forEach((col, colIdx) => {
         const nodeKey = `${rse.rseId}::${col.colId}`;
-        const colNonCvEvents = col.versions
-          .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
-          .filter((e): e is RsePhaseEvent => e !== undefined && e.statusCode !== 'CV');
-
-        let activeEv: RsePhaseEvent | null = colNonCvEvents[colNonCvEvents.length - 1] ?? null;
-
-        if (!activeEv && showCvCards) {
-          const explicitCv = col.versions
-            .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
-            .find((e): e is RsePhaseEvent => e?.statusCode === 'CV');
-          if (explicitCv) {
-            activeEv = explicitCv;
-          } else {
-            const matStatus =
-              matrixByRse.get(rse.rseId)?.statusByVersionKey[col.primaryVersion.versionKey] ?? '';
-            if (matStatus === 'CV') {
-              activeEv = {
-                eventId: `CV_${rse.rseId}_${col.colId}`,
-                rseId: rse.rseId,
-                spur: rse.spur,
-                version: col.primaryVersion.phaseName,
-                versionNr: col.primaryVersion.sortOrder,
-                lookupKey: `${rse.rseId}|${col.primaryVersion.sortOrder}`,
-                statusCode: 'CV',
-                sgeVariation: 'CV',
-                isPlanned: true,
-                planningCategoryFig2: 'Carryover Variation (Blau)',
-                variationType: 'CV (Carryover Variation)',
-                kombiPartIdRaw: rse.currentKombiIdRaw,
-                kombiPartIds: rse.currentKombiIds,
-                stateDescription: `Unveränderte Übernahme (CV) · ${rse.name}`,
-                rationale: '',
-                causeIdRaw: '',
-                causeIds: [],
-                stepIdRaw: '',
-                stepIds: [],
-                reviewStatus: '',
-                mediaRef: '',
-                references: [],
-                rowIndex: 0,
-              };
-            }
-          }
-        }
-
+        const { activeEv } = resolveCellForColumn(rse, col);
         if (!activeEv) return;
 
         const verIdx = versionIndexByKey.get(col.primaryVersion.versionKey) ?? 0;
@@ -1055,9 +1164,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     collapsedDomains,
     collapsedLanes,
     visibleColumns,
-    eventByVerKey,
-    showCvCards,
-    matrixByRse,
+    resolveCellForColumn,
     versionIndexByKey,
   ]);
 
@@ -1140,15 +1247,144 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
   const computedArrowPaths = useMemo(() => {
     if (visibleArrows.length === 0) return [];
-    const results: { resolved: ResolvedArrow; path: string }[] = [];
+
+    // Filter to arrows whose endpoints currently have measured bounding boxes
+    const measured: { resolved: ResolvedArrow; src: BoxRect; dst: BoxRect }[] = [];
     for (const resolved of visibleArrows) {
       const src = nodeBoxes.get(resolved.fromKey);
       const dst = nodeBoxes.get(resolved.toKey);
-      if (!src || !dst) continue;
-      const path = computeArrowBezierPath(src, dst, resolved.sameNode, resolved.sameColumn);
-      results.push({ resolved, path });
+      if (src && dst) measured.push({ resolved, src, dst });
     }
-    return results;
+    if (measured.length === 0) return [];
+
+    // Group 1: Parallel arrows sharing the same unordered node pair (prevents exact stacking)
+    const pairGroups = new Map<string, number[]>();
+    // Group 2: Same-column arrows in the same column (staggers S-curve loops laterally)
+    const sameColGroups = new Map<string, number[]>();
+    // Group 3: Multi-column same-row jumps along the same RSE row (arches above/below intermediate arrows)
+    const rowJumpGroups = new Map<string, number[]>();
+    // Group 4: Shared source/target edges fan-out so multiple arrows leaving/entering one tile stay distinct
+    const outPortGroups = new Map<string, number[]>();
+    const inPortGroups = new Map<string, number[]>();
+
+    measured.forEach((item, idx) => {
+      const { resolved } = item;
+      const pairKey = [resolved.fromKey, resolved.toKey].sort().join('<->');
+      const pg = pairGroups.get(pairKey) ?? [];
+      pg.push(idx);
+      pairGroups.set(pairKey, pg);
+
+      if (resolved.sameColumn && !resolved.sameNode) {
+        const scg = sameColGroups.get(resolved.fromColId) ?? [];
+        scg.push(idx);
+        sameColGroups.set(resolved.fromColId, scg);
+      }
+      if (resolved.sameRow && !resolved.sameColumn && resolved.colSpan >= 2) {
+        const rjg = rowJumpGroups.get(resolved.fromRseId) ?? [];
+        rjg.push(idx);
+        rowJumpGroups.set(resolved.fromRseId, rjg);
+      }
+      if (!resolved.sameNode) {
+        const og = outPortGroups.get(resolved.fromKey) ?? [];
+        og.push(idx);
+        outPortGroups.set(resolved.fromKey, og);
+        const ig = inPortGroups.get(resolved.toKey) ?? [];
+        ig.push(idx);
+        inPortGroups.set(resolved.toKey, ig);
+      }
+    });
+
+    // Sort outgoing/incoming fan-out groups by opposite node's cy to minimize crossings
+    for (const indices of outPortGroups.values()) {
+      indices.sort((a, b) => measured[a].dst.cy - measured[b].dst.cy);
+    }
+    for (const indices of inPortGroups.values()) {
+      indices.sort((a, b) => measured[a].src.cy - measured[b].src.cy);
+    }
+
+    const pairSlotByIdx = new Map<number, number>();
+    for (const indices of pairGroups.values()) {
+      if (indices.length <= 1) continue;
+      indices.forEach((idx, pos) => pairSlotByIdx.set(idx, pos - (indices.length - 1) / 2));
+    }
+
+    const sameColSlotByIdx = new Map<number, number>();
+    for (const indices of sameColGroups.values()) {
+      if (indices.length <= 1) continue;
+      indices.forEach((idx, pos) => sameColSlotByIdx.set(idx, pos - (indices.length - 1) / 2));
+    }
+
+    const rowJumpSlotByIdx = new Map<number, number>();
+    for (const indices of rowJumpGroups.values()) {
+      indices.forEach((idx, pos) => rowJumpSlotByIdx.set(idx, pos));
+    }
+
+    const outFanByIdx = new Map<number, number>();
+    for (const indices of outPortGroups.values()) {
+      if (indices.length <= 1) continue;
+      indices.forEach((idx, pos) => outFanByIdx.set(idx, pos - (indices.length - 1) / 2));
+    }
+
+    const inFanByIdx = new Map<number, number>();
+    for (const indices of inPortGroups.values()) {
+      if (indices.length <= 1) continue;
+      indices.forEach((idx, pos) => inFanByIdx.set(idx, pos - (indices.length - 1) / 2));
+    }
+
+    return measured.map(({ resolved, src, dst }, idx) => {
+      const pairSlot = pairSlotByIdx.get(idx) ?? 0;
+      const sameColSlot = sameColSlotByIdx.get(idx) ?? 0;
+      const rowJumpPos = rowJumpSlotByIdx.get(idx);
+      const outFan = outFanByIdx.get(idx) ?? 0;
+      const inFan = inFanByIdx.get(idx) ?? 0;
+
+      const isCompactBox = Math.min(src.height, dst.height) < 26;
+      const fanStep = isCompactBox ? 3 : 5.5;
+      const pairStep = isCompactBox ? 4.5 : 8;
+
+      const yOffsetSrc = pairSlot * pairStep + (pairSlot === 0 ? outFan * fanStep : 0) + sameColSlot * 4;
+      const yOffsetDst = pairSlot * pairStep + (pairSlot === 0 ? inFan * fanStep : 0) + sameColSlot * 4;
+      const lateralOffset = pairSlot * 10 + sameColSlot * 11;
+
+      // Multi-column same-row jumps arch cleanly above/below intermediate horizontal flow arrows
+      let archOffset = 0;
+      if (rowJumpPos !== undefined) {
+        const dir = rowJumpPos % 2 === 0 ? -1 : 1;
+        const tier = Math.floor(rowJumpPos / 2);
+        archOffset = dir * ((isCompactBox ? 14 : 24) + tier * 12);
+      }
+
+      const style = EDGE_STYLES[resolved.arrow.category];
+      const effStrokeW = resolved.isMutedCarriedOver
+        ? EDGE_STYLES.revised.strokeWidth
+        : style.strokeWidth;
+      const headLength = 6.2 + effStrokeW * 1.1;
+      const headHalfWidth = headLength * 0.44;
+
+      const geom = computeArrowGeometry(src, dst, {
+        sameNode: resolved.sameNode,
+        sameColumn: resolved.sameColumn,
+        yOffsetSrc,
+        yOffsetDst,
+        lateralOffset,
+        archOffset,
+        headLength,
+        headHalfWidth,
+      });
+
+      return {
+        resolved,
+        path: geom.path,
+        hitPath: geom.hitPath,
+        headPoints: geom.headPoints,
+        yOffsetSrc,
+        yOffsetDst,
+        lateralOffset,
+        archOffset,
+        headLength,
+        headHalfWidth,
+      };
+    });
   }, [visibleArrows, nodeBoxes]);
 
   // Optional subtle vertical dashed KOMBI lines + anchor markers on participating tiles
@@ -2331,108 +2567,120 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               height={contentSize.height}
               className="pointer-events-none absolute left-0 top-0 z-[2] overflow-visible"
             >
-              <defs>
-                {ALL_EDGE_CATEGORIES.map((cat) => {
-                  const st = EDGE_STYLES[cat];
-                  const fill = darkMode ? st.strokeDark : st.strokeLight;
+              {computedArrowPaths.map(
+                ({
+                  resolved,
+                  path,
+                  hitPath,
+                  headPoints,
+                  yOffsetSrc,
+                  yOffsetDst,
+                  lateralOffset,
+                  archOffset,
+                  headLength,
+                  headHalfWidth,
+                }) => {
+                  const { arrow, isMutedCarriedOver } = resolved;
+                  const baseStyle = EDGE_STYLES[arrow.category];
+                  const mutedStyle = EDGE_STYLES.revised;
+                  const stroke = isMutedCarriedOver
+                    ? darkMode
+                      ? mutedStyle.strokeDark
+                      : mutedStyle.strokeLight
+                    : darkMode
+                      ? baseStyle.strokeDark
+                      : baseStyle.strokeLight;
+                  const baseStrokeW = isMutedCarriedOver
+                    ? mutedStyle.strokeWidth
+                    : baseStyle.strokeWidth;
+                  const isSelected = selectedArrowId === arrow.id;
+                  const isHovered = hoveredArrowId === arrow.id;
+                  const isHighlighted = !activeArrowIds || activeArrowIds.has(arrow.id);
+                  const strokeW = isSelected
+                    ? baseStrokeW + 1.4
+                    : isHovered
+                      ? baseStrokeW + 1
+                      : hoveredNodeKey && isHighlighted
+                        ? baseStrokeW + 0.5
+                        : baseStrokeW;
+                  const firstCause =
+                    arrow.causeIds.length > 0 ? causeById.get(arrow.causeIds[0]) : undefined;
+                  const defaultOpacity = isMutedCarriedOver
+                    ? mutedStyle.defaultOpacity
+                    : baseStyle.defaultOpacity;
+                  const baseOpacity =
+                    isSelected || isHovered || (hoveredNodeKey && isHighlighted)
+                      ? 0.96
+                      : defaultOpacity;
+
                   return (
-                    <marker
-                      key={cat}
-                      id={`sge-arrow-${cat}`}
-                      viewBox="0 0 10 10"
-                      refX="8.5"
-                      refY="5"
-                      markerWidth="6"
-                      markerHeight="6"
-                      orient="auto-start-reverse"
+                    <g
+                      key={arrow.id}
+                      data-export-arrow-group="true"
+                      data-export-arrow-from={resolved.fromKey}
+                      data-export-arrow-to={resolved.toKey}
+                      data-export-arrow-same-node={resolved.sameNode ? '1' : '0'}
+                      data-export-arrow-same-col={resolved.sameColumn ? '1' : '0'}
+                      data-export-arrow-ysrc={String(yOffsetSrc)}
+                      data-export-arrow-ydst={String(yOffsetDst)}
+                      data-export-arrow-lat={String(lateralOffset)}
+                      data-export-arrow-arch={String(archOffset)}
+                      data-export-arrow-hlen={String(headLength)}
+                      data-export-arrow-hhw={String(headHalfWidth)}
+                      className="pointer-events-auto cursor-pointer"
+                      style={{
+                        opacity: isHighlighted ? baseOpacity : 0.12,
+                        transition: 'opacity 140ms',
+                      }}
+                      onMouseEnter={(e) => {
+                        setHoveredArrowId(arrow.id);
+                        setTooltip({
+                          x: e.clientX,
+                          y: e.clientY,
+                          badge: arrow.id,
+                          title: `${resolved.fromRseId} (${resolved.fromLabel}) → ${resolved.toRseId} (${resolved.toLabel})`,
+                          subtitle: arrow.arrowType,
+                          rationale: arrow.rationale,
+                          causeLabel: firstCause
+                            ? `${firstCause.id}: ${firstCause.title}`
+                            : arrow.causeIdRaw || undefined,
+                        });
+                      }}
+                      onMouseMove={(e) =>
+                        setTooltip((prev) =>
+                          prev ? { ...prev, x: e.clientX, y: e.clientY } : prev
+                        )
+                      }
+                      onMouseLeave={() => {
+                        setHoveredArrowId(null);
+                        setTooltip(null);
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectArrow(arrow.id);
+                      }}
                     >
-                      <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill={fill} />
-                    </marker>
+                      <path
+                        data-export-arrow-hit="true"
+                        d={hitPath}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth={14}
+                      />
+                      <path
+                        data-export-arrow-stroke="true"
+                        d={path}
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth={strokeW}
+                        strokeDasharray={baseStyle.dashArray}
+                        strokeLinecap="butt"
+                      />
+                      <polygon data-export-arrow-head="true" points={headPoints} fill={stroke} />
+                    </g>
                   );
-                })}
-              </defs>
-
-              {computedArrowPaths.map(({ resolved, path }) => {
-                const { arrow } = resolved;
-                const style = EDGE_STYLES[arrow.category];
-                const stroke = darkMode ? style.strokeDark : style.strokeLight;
-                const isSelected = selectedArrowId === arrow.id;
-                const isHovered = hoveredArrowId === arrow.id;
-                const isHighlighted = !activeArrowIds || activeArrowIds.has(arrow.id);
-                const strokeW = isSelected
-                  ? style.strokeWidth + 1.4
-                  : isHovered
-                    ? style.strokeWidth + 1
-                    : hoveredNodeKey && isHighlighted
-                      ? style.strokeWidth + 0.5
-                      : style.strokeWidth;
-                const firstCause =
-                  arrow.causeIds.length > 0 ? causeById.get(arrow.causeIds[0]) : undefined;
-                const baseOpacity =
-                  isSelected || isHovered || (hoveredNodeKey && isHighlighted)
-                    ? 0.96
-                    : style.defaultOpacity;
-
-                return (
-                  <g
-                    key={arrow.id}
-                    className="pointer-events-auto cursor-pointer"
-                    style={{
-                      opacity: isHighlighted ? baseOpacity : 0.12,
-                      transition: 'opacity 140ms',
-                    }}
-                    onMouseEnter={(e) => {
-                      setHoveredArrowId(arrow.id);
-                      setTooltip({
-                        x: e.clientX,
-                        y: e.clientY,
-                        badge: arrow.id,
-                        title: `${resolved.fromRseId} (${resolved.fromLabel}) → ${resolved.toRseId} (${resolved.toLabel})`,
-                        subtitle: arrow.arrowType,
-                        rationale: arrow.rationale,
-                        causeLabel: firstCause
-                          ? `${firstCause.id}: ${firstCause.title}`
-                          : arrow.causeIdRaw || undefined,
-                      });
-                    }}
-                    onMouseMove={(e) =>
-                      setTooltip((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev))
-                    }
-                    onMouseLeave={() => {
-                      setHoveredArrowId(null);
-                      setTooltip(null);
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectArrow(arrow.id);
-                    }}
-                  >
-                    <path
-                      data-export-arrow-from={resolved.fromKey}
-                      data-export-arrow-to={resolved.toKey}
-                      data-export-arrow-same-node={resolved.sameNode ? '1' : '0'}
-                      data-export-arrow-same-col={resolved.sameColumn ? '1' : '0'}
-                      d={path}
-                      fill="none"
-                      stroke="transparent"
-                      strokeWidth={14}
-                    />
-                    <path
-                      data-export-arrow-from={resolved.fromKey}
-                      data-export-arrow-to={resolved.toKey}
-                      data-export-arrow-same-node={resolved.sameNode ? '1' : '0'}
-                      data-export-arrow-same-col={resolved.sameColumn ? '1' : '0'}
-                      d={path}
-                      fill="none"
-                      stroke={stroke}
-                      strokeWidth={strokeW}
-                      strokeDasharray={style.dashArray}
-                      strokeLinecap="round"
-                      markerEnd={`url(#sge-arrow-${arrow.category})`}
-                    />
-                  </g>
-                );
-              })}
+                }
+              )}
             </svg>
           )}
 
@@ -2522,30 +2770,50 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                   ({ resolved }) =>
                     resolved.arrow.id === hoveredArrowId || resolved.arrow.id === selectedArrowId
                 )
-                .map(({ resolved, path }) => {
-                  const { arrow } = resolved;
-                  const style = EDGE_STYLES[arrow.category];
-                  const stroke = darkMode ? style.strokeDark : style.strokeLight;
+                .map(({ resolved, path, headPoints }) => {
+                  const { arrow, isMutedCarriedOver } = resolved;
+                  const baseStyle = EDGE_STYLES[arrow.category];
+                  const mutedStyle = EDGE_STYLES.revised;
+                  const stroke = isMutedCarriedOver
+                    ? darkMode
+                      ? mutedStyle.strokeDark
+                      : mutedStyle.strokeLight
+                    : darkMode
+                      ? baseStyle.strokeDark
+                      : baseStyle.strokeLight;
+                  const baseStrokeW = isMutedCarriedOver
+                    ? mutedStyle.strokeWidth
+                    : baseStyle.strokeWidth;
                   const isSelected = selectedArrowId === arrow.id;
-                  const strokeW = isSelected ? style.strokeWidth + 1.6 : style.strokeWidth + 1.2;
+                  const strokeW = isSelected ? baseStrokeW + 1.6 : baseStrokeW + 1.2;
+                  const haloStroke = darkMode
+                    ? 'rgba(15, 23, 42, 0.85)'
+                    : 'rgba(255, 255, 255, 0.92)';
 
                   return (
                     <g key={`fg-${arrow.id}`}>
                       <path
                         d={path}
                         fill="none"
-                        stroke={darkMode ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.92)'}
+                        stroke={haloStroke}
                         strokeWidth={strokeW + 3.5}
-                        strokeLinecap="round"
+                        strokeLinecap="butt"
                       />
                       <path
                         d={path}
                         fill="none"
                         stroke={stroke}
                         strokeWidth={strokeW}
-                        strokeDasharray={style.dashArray}
-                        strokeLinecap="round"
-                        markerEnd={`url(#sge-arrow-${arrow.category})`}
+                        strokeDasharray={baseStyle.dashArray}
+                        strokeLinecap="butt"
+                      />
+                      <polygon
+                        points={headPoints}
+                        fill={stroke}
+                        stroke={haloStroke}
+                        strokeWidth={1.2}
+                        strokeLinejoin="round"
+                        paintOrder="stroke"
                       />
                     </g>
                   );
@@ -3213,76 +3481,16 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         </div>
                                       </div>
 
-                                      {/* Version / Generation Cells: optional CV cards when showCvCards is ON */}
+                                      {/* Version / Generation Cells: optional CV cards when showCvCards is ON; final E_{n,last} when generation collapsed */}
                                       {visibleColumns.map((col, colIdx) => {
                                         const isFirstCol = colIdx === 0;
                                         const nodeKey = `${rse.rseId}::${col.colId}`;
+                                        const { activeEv, isSyntheticCv } = resolveCellForColumn(
+                                          rse,
+                                          col
+                                        );
 
-                                        const colNonCvEvents = col.versions
-                                          .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
-                                          .filter(
-                                            (e): e is RsePhaseEvent =>
-                                              e !== undefined && e.statusCode !== 'CV'
-                                          );
-
-                                        let activeEv: RsePhaseEvent | null =
-                                          colNonCvEvents[colNonCvEvents.length - 1] ?? null;
-                                        let isSyntheticCv = false;
-
-                                        if (!activeEv && showCvCards) {
-                                          const explicitCv = col.versions
-                                            .map((v) =>
-                                              eventByVerKey.get(`${rse.rseId}::${v.versionKey}`)
-                                            )
-                                            .find((e): e is RsePhaseEvent => e?.statusCode === 'CV');
-                                          if (explicitCv) {
-                                            activeEv = explicitCv;
-                                          } else {
-                                            const matStatus =
-                                              matrixByRse.get(rse.rseId)?.statusByVersionKey[
-                                                col.primaryVersion.versionKey
-                                              ] ?? '';
-                                            if (matStatus === 'CV') {
-                                              isSyntheticCv = true;
-                                              activeEv = {
-                                                eventId: `CV_${rse.rseId}_${col.colId}`,
-                                                rseId: rse.rseId,
-                                                spur: rse.spur,
-                                                version: col.primaryVersion.phaseName,
-                                                versionNr: col.primaryVersion.sortOrder,
-                                                lookupKey: `${rse.rseId}|${col.primaryVersion.sortOrder}`,
-                                                statusCode: 'CV',
-                                                sgeVariation: 'CV',
-                                                isPlanned: true,
-                                                planningCategoryFig2: 'Carryover Variation (Blau)',
-                                                variationType: 'CV (Carryover Variation)',
-                                                kombiPartIdRaw: rse.currentKombiIdRaw,
-                                                kombiPartIds: rse.currentKombiIds,
-                                                stateDescription: `Unveränderte Übernahme (CV) · ${rse.name}`,
-                                                rationale: '',
-                                                causeIdRaw: '',
-                                                causeIds: [],
-                                                stepIdRaw: '',
-                                                stepIds: [],
-                                                reviewStatus: '',
-                                                mediaRef: '',
-                                                references: [
-                                                  {
-                                                    id: `cv_ref_${rse.rseId}_${col.colId}`,
-                                                    refRseId: rse.rseId,
-                                                    refName: rse.name,
-                                                    originGeneration: col.generationId,
-                                                    variationType: 'CV',
-                                                    rationale: 'Unveränderte Übernahme',
-                                                  },
-                                                ],
-                                                rowIndex: 0,
-                                              };
-                                            }
-                                          }
-                                        }
-
-                                        // Pure CV (when toggle OFF) or inactive -> CLEAN EMPTY CELL!
+                                        // Pure CV (when toggle OFF in expanded view) or inactive -> CLEAN EMPTY CELL!
                                         if (!activeEv) {
                                           return (
                                             <div
