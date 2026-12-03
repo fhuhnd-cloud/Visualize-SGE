@@ -165,6 +165,20 @@ export async function deleteMediaFromIndexedDb(refKey: string): Promise<void> {
   });
 }
 
+export async function clearAllMediaInIndexedDb(): Promise<void> {
+  try {
+    const db = await openAppDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(MEDIA_STORE, 'readwrite');
+      tx.objectStore(MEDIA_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore storage errors gracefully
+  }
+}
+
 /**
  * Returns all MediaAttachments belonging specifically to an entity (event, micro-iteration, kombi, etc.)
  * via `mediaRef` (single or comma-separated), `baseKey`, and multi-photo keys `baseKey::2`, `baseKey::3`, ...

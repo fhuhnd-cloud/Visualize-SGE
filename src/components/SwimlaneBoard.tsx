@@ -1,6 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Camera,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -103,7 +102,6 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   detailLevel,
   labelMode = 'kennung',
   tileNumberByNodeKey,
-  showPhotos = true,
   showMinimalColors = true,
   lang,
   activeColorFilters,
@@ -112,7 +110,6 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   palette,
   searchQuery,
   selectedRseId,
-  mediaMap,
   onSelectRse,
   onQuickStatusChange,
   onAddEventReference,
@@ -132,6 +129,44 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   const [hoveredKombiIds, setHoveredKombiIds] = useState<string[]>([]);
   const [kombiMenuRseId, setKombiMenuRseId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollRatioYRef = useRef<number>(0);
+  const prevDetailLevelRef = useRef<DetailLevel>(detailLevel);
+  const pendingScrollRatioRef = useRef<number | null>(null);
+  const isRestoringScrollRef = useRef<boolean>(false);
+
+  if (prevDetailLevelRef.current !== detailLevel) {
+    pendingScrollRatioRef.current = scrollRatioYRef.current;
+    prevDetailLevelRef.current = detailLevel;
+  }
+
+  useLayoutEffect(() => {
+    const ratio = pendingScrollRatioRef.current;
+    if (ratio === null) return;
+    const apply = () => {
+      const el = scrollRef.current;
+      if (!el) return;
+      isRestoringScrollRef.current = true;
+      const maxY = Math.max(0, el.scrollHeight - el.clientHeight);
+      el.scrollTop = Math.round(ratio * maxY);
+      scrollRatioYRef.current = ratio;
+      window.requestAnimationFrame(() => {
+        isRestoringScrollRef.current = false;
+      });
+    };
+    apply();
+    const raf = window.requestAnimationFrame(() => {
+      apply();
+      window.requestAnimationFrame(apply);
+    });
+    const timer = window.setTimeout(() => {
+      apply();
+      pendingScrollRatioRef.current = null;
+    }, 180);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [detailLevel]);
 
   const kombiColorMap = useMemo(() => {
     const allIds: string[] = [];
@@ -186,28 +221,6 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
       return next;
     });
   };
-
-  const photoInfoByRse = useMemo(() => {
-    const countMap = new Map<string, number>();
-    const previewMap = new Map<string, string>();
-    const addPhoto = (rseId: string, url: string) => {
-      countMap.set(rseId, (countMap.get(rseId) ?? 0) + 1);
-      if (!previewMap.has(rseId)) previewMap.set(rseId, url);
-    };
-    for (const r of dataset.rseList) {
-      const att = mediaMap[`rse:${r.rseId}`];
-      if (att?.dataUrl) addPhoto(r.rseId, att.dataUrl);
-    }
-    for (const ev of dataset.events) {
-      const att = (ev.mediaRef ? mediaMap[ev.mediaRef] : undefined) ?? mediaMap[`event:${ev.eventId}`];
-      if (att?.dataUrl) addPhoto(ev.rseId, att.dataUrl);
-    }
-    for (const m of dataset.microIterations) {
-      const att = (m.mediaRef ? mediaMap[m.mediaRef] : undefined) ?? mediaMap[`micro:${m.id}`];
-      if (att?.dataUrl) addPhoto(m.rseId, att.dataUrl);
-    }
-    return { countMap, previewMap };
-  }, [dataset.rseList, dataset.events, dataset.microIterations, mediaMap]);
 
   const searchMatchesRse = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -316,8 +329,6 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     const perspMarker = effectiveCode
       ? getPerspectiveMarker(effectiveCode, colorMode, palette)
       : null;
-    const photoCount = photoInfoByRse.countMap.get(rse.rseId) ?? 0;
-    const previewImg = photoInfoByRse.previewMap.get(rse.rseId);
     const activeEvent = eventAtVersion ?? latestEventUpToVersion;
     const activeDescription = activeEvent?.stateDescription || rse.functionSummary;
 
@@ -360,7 +371,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
       laufnr: string;
       kombiId: string;
     }[] = [];
-    if (isCompact && cardKombiIds.length > 0) {
+    if (cardKombiIds.length > 0) {
       const seen = new Set<string>();
       for (const kId of cardKombiIds) {
         for (const [otherId, otherSt] of rseStates.entries()) {
@@ -392,7 +403,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
         role="button"
         tabIndex={0}
         onClick={() => {
-          if (isCompact && boardKombiPartners.length > 0) {
+          if (boardKombiPartners.length > 0) {
             setKombiMenuRseId((prev) => (prev === rse.rseId ? null : rse.rseId));
           } else {
             setKombiMenuRseId(null);
@@ -402,7 +413,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            if (isCompact && boardKombiPartners.length > 0) {
+            if (boardKombiPartners.length > 0) {
               setKombiMenuRseId((prev) => (prev === rse.rseId ? null : rse.rseId));
             } else {
               setKombiMenuRseId(null);
@@ -424,7 +435,6 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             description: activeDescription,
             rationale: activeEvent?.rationale || undefined,
             causeLabel: c0 ? `${c0.id}: ${c0.title}` : undefined,
-            previewImageUrl: previewImg,
           });
         }}
         onMouseMove={(e) =>
@@ -512,28 +522,26 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                   )}
                 </div>
               </div>
-              {showPhotos && previewImg && (
-                <div className="mt-1.5 flex justify-center rounded border border-black/10 bg-white/85 p-1">
-                  <img src={previewImg} alt={rse.name} className="max-h-20 w-full object-contain" />
-                </div>
-              )}
               {kombiIdsAtVersion.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                  {kombiIdsAtVersion.map((kId) => (
-                    <span
-                      key={kId}
-                      style={{
-                        backgroundColor: palette.KOMBI.bg,
-                        borderColor: palette.KOMBI.border,
-                        color: palette.KOMBI.text,
-                      }}
-                      title={`Funktionsintegration ${kId}`}
-                      className="inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9px] font-bold"
-                    >
-                      <Link2 className="h-2.5 w-2.5" />
-                      <span>{kId}</span>
-                    </span>
-                  ))}
+                  {kombiIdsAtVersion.map((kId) => {
+                    const kCol = getKombiColor(kId, kombiColorMap);
+                    return (
+                      <span
+                        key={kId}
+                        style={{
+                          backgroundColor: kCol.bg,
+                          borderColor: kCol.stroke,
+                          color: kCol.text,
+                        }}
+                        title={`Funktionsintegration ${kId}`}
+                        className="inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9px] font-bold"
+                      >
+                        <Link2 className="h-2.5 w-2.5" />
+                        <span>{kId}</span>
+                      </span>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -582,15 +590,6 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             </div>
 
             <div className="flex items-center gap-1 pr-2 pt-1.5 shrink-0">
-              {photoCount > 0 && (
-                <span
-                  title={`${photoCount} Foto(s)`}
-                  className="inline-flex items-center gap-0.5 rounded bg-white/80 px-1 py-0.5 font-mono text-[10px] font-semibold text-slate-700"
-                >
-                  <Camera className="h-2.5 w-2.5" />
-                  {photoCount}
-                </span>
-              )}
               {isEdit && (
                 <button
                   type="button"
@@ -625,17 +624,6 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             >
               {activeDescription}
             </p>
-          )}
-
-          {/* Optional Photos across Detail Levels 1–3 when "Fotos anzeigen" is ON */}
-          {showPhotos && detailLevel >= 1 && previewImg && (
-            <div className="mt-1.5 flex justify-center rounded border border-black/10 bg-white/85 p-1">
-              <img
-                src={previewImg}
-                alt={rse.name}
-                className="max-h-24 w-full object-contain"
-              />
-            </div>
           )}
 
           {/* Stufe 3 (Deep Dive): Inline Causes, Micro-Iterations & Learnings */}
@@ -770,7 +758,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
         )}
       </article>
 
-      {isCompact && kombiMenuRseId === rse.rseId && boardKombiPartners.length > 0 && (
+      {kombiMenuRseId === rse.rseId && boardKombiPartners.length > 0 && (
         <div
           data-interactive-node="true"
           onClick={(e) => e.stopPropagation()}
@@ -835,6 +823,12 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
       ref={scrollRef}
       data-main-scroll-container="true"
       data-export-root="true"
+      onScroll={() => {
+        const el = scrollRef.current;
+        if (!el || isRestoringScrollRef.current) return;
+        const maxY = Math.max(0, el.scrollHeight - el.clientHeight);
+        scrollRatioYRef.current = maxY > 0 ? Math.min(1, Math.max(0, el.scrollTop / maxY)) : 0;
+      }}
       className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4"
     >
       {/* Overall System Header Frame ("Wasch- und Sortieranlage") */}

@@ -74,12 +74,12 @@ import {
   upsertRseEvent,
 } from './utils/sgeMutations';
 import {
+  clearAllMediaInIndexedDb,
   clearPersistedDatasetInIndexedDb,
   createEmptyEdits,
   deleteMediaFromIndexedDb,
   downloadProjectJsonBackup,
   downloadProjectZipPackage,
-  loadAllMediaFromIndexedDb,
   loadPaletteFromLocalStorage,
   loadPersistedDatasetFromIndexedDb,
   parseProjectJsonBackup,
@@ -90,8 +90,40 @@ import {
 } from './utils/storage';
 import { exportVisualizationAsPng } from './utils/imageExport';
 
-const DEFAULT_XLSX_URL = '/Duckomat_Entwicklungsdatenbank_SGE_v15.xlsx';
-const FALLBACK_XLSX_URL = '/Duckomat_Entwicklungsdatenbank_v14.xlsx';
+interface PublicXlsxCandidate {
+  url: string;
+  fileName: string;
+  mtimeMs: number;
+}
+
+const FALLBACK_PUBLIC_XLSX: PublicXlsxCandidate[] = [
+  {
+    url: '/SGE_Entwicklungsdatenbank_Befuellt.xlsx',
+    fileName: 'SGE_Entwicklungsdatenbank_Befuellt.xlsx',
+    mtimeMs: 0,
+  },
+  {
+    url: '/Duckomat_Entwicklungsdatenbank_SGE_v15.xlsx',
+    fileName: 'Duckomat_Entwicklungsdatenbank_SGE_v15.xlsx',
+    mtimeMs: 0,
+  },
+];
+
+async function discoverNewestPublicXlsxCandidates(): Promise<PublicXlsxCandidate[]> {
+  try {
+    const res = await fetch('/__public-xlsx-manifest.json', { cache: 'no-store' });
+    if (res.ok) {
+      const parsed = (await res.json()) as PublicXlsxCandidate[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // Fallback to build-time injected manifest
+  }
+  if (typeof __PUBLIC_XLSX_FILES__ !== 'undefined' && __PUBLIC_XLSX_FILES__.length > 0) {
+    return __PUBLIC_XLSX_FILES__;
+  }
+  return FALLBACK_PUBLIC_XLSX;
+}
 
 export default function App() {
   const [dataset, setDataset] = useState<SgeDataset | null>(null);
@@ -140,7 +172,7 @@ export default function App() {
   const [defaultDrawerMode, setDefaultDrawerMode] = useState<DrawerDisplayMode>('sidebar');
   const [drawerDisplayMode, setDrawerDisplayMode] = useState<DrawerDisplayMode>('sidebar');
   const [drawerFocusRequest, setDrawerFocusRequest] = useState<DrawerFocusRequest | null>(null);
-  const [showPhotos, setShowPhotos] = useState<boolean>(true);
+  const [showPhotos, setShowPhotos] = useState<boolean>(false);
   const [showMinimalColors, setShowMinimalColors] = useState<boolean>(true);
   const [showKombiLines, setShowKombiLines] = useState<boolean>(false);
   const [isExportingPng, setIsExportingPng] = useState<boolean>(false);
@@ -326,6 +358,9 @@ export default function App() {
     setLoading(true);
     setImportError(null);
     try {
+      const candidates = await discoverNewestPublicXlsxCandidates();
+      const newestCandidate = candidates[0];
+
       if (!ignoreSaved) {
         const persisted = await loadPersistedDatasetFromIndexedDb();
         // Verify schema has modern G_n hierarchy (auto-migrate legacy G_0 workbooks, keep user-added G_3+)
@@ -337,15 +372,19 @@ export default function App() {
           !hasLegacyGen &&
           Boolean(persisted?.dataset?.rseList?.[0]?.systemDomain) &&
           Array.isArray(persisted?.dataset?.events?.[0]?.references);
-        const shouldUpgradeUneditedV14 =
-          persisted?.dataset?.isBundledDefault &&
-          (persisted.changeCount ?? 0) === 0 &&
-          !persisted.dataset.sourceName.includes('v15');
+        const persistedSavedMs = persisted?.savedAt ? Date.parse(persisted.savedAt) : 0;
+        const shouldUpgradeToNewestPublic =
+          Boolean(persisted?.dataset?.isBundledDefault) &&
+          Boolean(newestCandidate) &&
+          ((persisted?.changeCount ?? 0) === 0 ||
+            persisted?.dataset?.sourceName !== newestCandidate.fileName ||
+            (newestCandidate.mtimeMs > 0 && newestCandidate.mtimeMs > persistedSavedMs));
+
         if (
           persisted?.dataset &&
           persisted.dataset.rseList.length > 0 &&
           hasNewSchema &&
-          !shouldUpgradeUneditedV14
+          !shouldUpgradeToNewestPublic
         ) {
           // Auto-migrate any legacy EdgeCategory strings in persisted IndexedDB arrows
           const validEdgeCats = new Set<EdgeCategory>([
@@ -368,11 +407,16 @@ export default function App() {
         }
       }
 
-      const loaded =
-        (await fetchWorkbookBuffer(DEFAULT_XLSX_URL)) ??
-        (await fetchWorkbookBuffer(FALLBACK_XLSX_URL));
+      let loaded: { buffer: ArrayBuffer; fileName: string } | null = null;
+      for (const cand of candidates) {
+        const res = await fetchWorkbookBuffer(cand.url);
+        if (res) {
+          loaded = { buffer: res.buffer, fileName: cand.fileName };
+          break;
+        }
+      }
       if (!loaded) {
-        throw new Error(`Weder ${DEFAULT_XLSX_URL} noch ${FALLBACK_XLSX_URL} gefunden`);
+        throw new Error('Keine gültige .xlsx-Datenbank im Ordner public/ gefunden');
       }
       const { dataset: parsed, report: nextReport } = parseExcelBuffer(
         loaded.buffer,
@@ -386,7 +430,7 @@ export default function App() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unbekannter Ladefehler';
       setImportError(
-        `Standard-Datenbank (${DEFAULT_XLSX_URL}) konnte nicht geladen werden: ${msg}. Ziehen Sie eine .xlsx-Datei ins Fenster.`
+        `Standard-Datenbank aus public/ konnte nicht geladen werden: ${msg}. Ziehen Sie eine .xlsx-Datei ins Fenster.`
       );
     } finally {
       setLoading(false);
@@ -394,7 +438,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    loadAllMediaFromIndexedDb().then((loaded) => setMediaMap(loaded));
+    // Purge all previously cached photos/attachments cleanly and load the newest Excel from public/
+    clearAllMediaInIndexedDb().then(() => setMediaMap({}));
     loadBundledDefault(false);
   }, [loadBundledDefault]);
 

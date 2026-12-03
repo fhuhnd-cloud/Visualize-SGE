@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Box,
   Edit3,
   FlaskConical,
   GitBranch,
@@ -35,14 +36,17 @@ import {
   getKombisForRse,
   getLearningsForEvent,
   getMicroIterationsForRse,
+  getRseTabCountsForEvent,
 } from '../utils/sgeAnalytics';
 import {
   ALL_STATUS_CODES,
   EDGE_STYLES,
   VARIATION_MARKER_COLORS,
+  buildKombiColorMap,
   formatSgeCodeUnicode,
   formatStatusCodeDisplay,
   formatVariationCode,
+  getKombiColor,
   getLaneDisplayName,
   getSwatchForStatus,
   getVariationShortLabel,
@@ -50,9 +54,7 @@ import {
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
-import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
-import { MediaDropzone } from './MediaDropzone';
 import {
   MicroIterationAddForm,
   MicroIterationSubmitPayload,
@@ -130,7 +132,6 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   onChangeDisplayMode,
   focusRequest,
   palette,
-  mediaMap,
   onClose,
   onSelectRse,
   onSelectVersionIndex,
@@ -142,10 +143,6 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   onEditMicroIteration,
   onDeleteMicroIteration,
   onOpenModal,
-  onUploadMedia,
-  onUpdateMediaCaption,
-  onDeleteMedia,
-  onOpenLightbox,
 }) => {
   const isEdit = appMode === 'edit';
   const isPopup = displayMode === 'popup';
@@ -259,6 +256,14 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
     () => new Map(dataset.steps.map((s) => [s.id, s])),
     [dataset.steps]
   );
+  const kombiColorMap = useMemo(() => {
+    const allIds: string[] = [];
+    for (const k of dataset.kombis) allIds.push(k.kombiId);
+    for (const ev of dataset.events) {
+      for (const id of ev.kombiPartIds) allIds.push(id);
+    }
+    return buildKombiColorMap(allIds);
+  }, [dataset.kombis, dataset.events]);
 
   // MODE A: Causal Arrow Inspector (when user clicks an SVG arrow in 2D-Swimlanes)
   const selectedArrow = useMemo(
@@ -486,17 +491,89 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   });
 
   const activeOverviewVerKey = activeJumpVerKey ?? selectedVersion.versionKey;
+  const activeVerObj =
+    dataset.versions.find((v) => v.versionKey === activeOverviewVerKey) ?? selectedVersion;
+  const activeEv = rseEvents.find((e) => e.versionNr === activeVerObj.sortOrder) ?? null;
+  const activeRseTab = activeEv ? getRseTabCountsForEvent(activeEv, dataset) : null;
+  const activeVerMicros = microByVersionNr.get(activeVerObj.sortOrder) ?? [];
+  const activeVerCauses = activeEv ? getCausesForEvent(activeEv, dataset) : [];
+  const activeVerLearnings = activeEv ? getLearningsForEvent(activeEv, dataset) : [];
+
+  const totalCausesCount = rseEvents.reduce(
+    (sum, ev) => sum + getCausesForEvent(ev, dataset).length,
+    0
+  );
+  const totalLearningsCount = rseEvents.reduce(
+    (sum, ev) => sum + getLearningsForEvent(ev, dataset).length,
+    0
+  );
+
+  const firstMicroVerKey =
+    activeVerMicros.length > 0
+      ? activeVerObj.versionKey
+      : timelineVersions.find((v) => (microByVersionNr.get(v.sortOrder)?.length ?? 0) > 0)
+          ?.versionKey ?? null;
+  const firstCauseVerKey =
+    activeVerCauses.length > 0
+      ? activeVerObj.versionKey
+      : timelineVersions.find((v) => {
+          const ev = rseEvents.find((e) => e.versionNr === v.sortOrder);
+          return ev ? getCausesForEvent(ev, dataset).length > 0 : false;
+        })?.versionKey ?? null;
+  const firstLearningVerKey =
+    activeVerLearnings.length > 0
+      ? activeVerObj.versionKey
+      : timelineVersions.find((v) => {
+          const ev = rseEvents.find((e) => e.versionNr === v.sortOrder);
+          return ev ? getLearningsForEvent(ev, dataset).length > 0 : false;
+        })?.versionKey ?? null;
+
+  const quickKombiIds: string[] =
+    activeEv && activeEv.kombiPartIds.length > 0
+      ? activeEv.kombiPartIds
+      : kombis.map((k) => k.kombiId);
+
+  const jumpToTarget = (
+    section: 'overview' | 'micros' | 'causes' | 'learnings' | 'kombi',
+    targetVerKey?: string | null
+  ) => {
+    if (section === 'kombi') {
+      if (kombiSectionRef.current) {
+        kombiSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        triggerHighlight(null, 'kombi');
+      }
+      return;
+    }
+    const verKey = targetVerKey ?? activeOverviewVerKey;
+    if (!verKey) return;
+    setActiveJumpVerKey(verKey);
+    if (section === 'micros' && microsSectionRefs.current[verKey]) {
+      microsSectionRefs.current[verKey]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      triggerHighlight(verKey, `micros:${verKey}`);
+      return;
+    }
+    if (section === 'causes' && causesSectionRefs.current[verKey]) {
+      causesSectionRefs.current[verKey]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      triggerHighlight(verKey, `causes:${verKey}`);
+      return;
+    }
+    if (section === 'learnings' && learningsSectionRefs.current[verKey]) {
+      learningsSectionRefs.current[verKey]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      triggerHighlight(verKey, `learnings:${verKey}`);
+      return;
+    }
+    if (versionSectionRefs.current[verKey]) {
+      versionSectionRefs.current[verKey]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      triggerHighlight(verKey, null);
+    } else if (drawerBodyRef.current) {
+      drawerBodyRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const defaultMicroBox = microIterations[microIterations.length - 1]?.detailBox || 'Box Manuell';
 
-  const handleSubmitNewMicro = (
-    payload: MicroIterationSubmitPayload,
-    attachedPhotos: File[]
-  ) => {
+  const handleSubmitNewMicro = (payload: MicroIterationSubmitPayload) => {
     onAddMicroIteration(payload);
-    attachedPhotos.forEach((file, idx) => {
-      const refKey = idx === 0 ? `micro:${payload.id}` : `micro:${payload.id}::${idx + 1}`;
-      onUploadMedia(refKey, file);
-    });
     setAddingMicro(null);
   };
 
@@ -586,6 +663,94 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
           </div>
         </div>
 
+        {/* Quick-Jump Buttons mirroring all upper tile tags (above the Entwicklungsleiste) */}
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => jumpToTarget('overview', activeOverviewVerKey)}
+            title={
+              activeRseTab
+                ? `${activeRseTab.totalRse} betroffene Systemelemente — zum Generationsabschnitt springen`
+                : 'Zum aktiven Generationsabschnitt springen'
+            }
+            className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-900 shadow-2xs transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+          >
+            <Box className="h-3 w-3 shrink-0" />
+            <span>
+              {activeRseTab ? `${activeRseTab.totalRse} RSE` : '1 RSE'}
+            </span>
+          </button>
+
+          {(activeVerMicros.length > 0 || microIterations.length > 0) && (
+            <button
+              type="button"
+              onClick={() => jumpToTarget('micros', firstMicroVerKey)}
+              title={`${activeVerMicros.length > 0 ? activeVerMicros.length : microIterations.length} Mikro-Iteration(en) — direkt dorthin springen`}
+              className="inline-flex items-center gap-1 rounded-md border border-blue-300 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-900 shadow-2xs transition-colors hover:bg-blue-100 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-900/60"
+            >
+              <RefreshCw className="h-3 w-3 shrink-0" />
+              <span>
+                {activeVerMicros.length > 0
+                  ? `${activeVerMicros.length} Mikro-It.`
+                  : `${microIterations.length} Mikro-It. (ges.)`}
+              </span>
+            </button>
+          )}
+
+          {(activeVerCauses.length > 0 || totalCausesCount > 0) && (
+            <button
+              type="button"
+              onClick={() => jumpToTarget('causes', firstCauseVerKey)}
+              title={`${activeVerCauses.length > 0 ? activeVerCauses.length : totalCausesCount} Test-/Ursachen-Befund(e) — direkt dorthin springen`}
+              className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900 shadow-2xs transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
+            >
+              <FlaskConical className="h-3 w-3 shrink-0" />
+              <span>
+                {activeVerCauses.length > 0
+                  ? `${activeVerCauses.length} Befunde`
+                  : `${totalCausesCount} Befunde (ges.)`}
+              </span>
+            </button>
+          )}
+
+          {(activeVerLearnings.length > 0 || totalLearningsCount > 0) && (
+            <button
+              type="button"
+              onClick={() => jumpToTarget('learnings', firstLearningVerKey)}
+              title={`${activeVerLearnings.length > 0 ? activeVerLearnings.length : totalLearningsCount} Learning(s) — direkt dorthin springen`}
+              className="inline-flex items-center gap-1 rounded-md border border-purple-300 bg-purple-50 px-2 py-0.5 text-[10px] font-bold text-purple-900 shadow-2xs transition-colors hover:bg-purple-100 dark:border-purple-700 dark:bg-purple-950/60 dark:text-purple-200 dark:hover:bg-purple-900/60"
+            >
+              <Lightbulb className="h-3 w-3 shrink-0" />
+              <span>
+                {activeVerLearnings.length > 0
+                  ? `${activeVerLearnings.length} Learnings`
+                  : `${totalLearningsCount} Learnings (ges.)`}
+              </span>
+            </button>
+          )}
+
+          {quickKombiIds.map((kId) => {
+            const kColor = getKombiColor(kId, kombiColorMap);
+            return (
+              <button
+                key={kId}
+                type="button"
+                onClick={() => jumpToTarget('kombi')}
+                title={`Funktionsintegration ${kId} — direkt dorthin springen`}
+                style={{
+                  backgroundColor: kColor.bg,
+                  borderColor: kColor.stroke,
+                  color: kColor.text,
+                }}
+                className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold shadow-2xs transition-all hover:brightness-95"
+              >
+                <Link2 className="h-3 w-3 shrink-0" />
+                <span>{kId}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Mini Version Status Strip (adapts dynamically to added/removed columns & labelMode) */}
         <div
           style={{
@@ -671,7 +836,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
 
       {/* Scrollable Body */}
       <div ref={drawerBodyRef} className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
-        {/* Function Summary + RSE-level Photo */}
+        {/* Function Summary */}
         <section className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/50">
           <div>
             <div className="font-semibold text-slate-700 dark:text-slate-300">
@@ -686,19 +851,6 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
               </div>
             )}
           </div>
-
-          <MediaDropzone
-            refKey={`rse:${rse.rseId}`}
-            mediaRefLabel={`media/${rse.rseId.replace('.', '_')}_Uebersicht.png`}
-            title={`${rse.rseId} – ${rse.name}`}
-            attachment={mediaMap[`rse:${rse.rseId}`]}
-            appMode={appMode}
-            compact
-            onUploadFile={onUploadMedia}
-            onUpdateCaption={onUpdateMediaCaption}
-            onDelete={onDeleteMedia}
-            onOpenLightbox={onOpenLightbox}
-          />
         </section>
 
         {/* Edit Mode Quick Creation Bar */}
@@ -791,20 +943,23 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             </div>
 
             {kombis.map((kombi) => {
-              const refKey = kombi.mediaRef || `kombi:${kombi.kombiId}`;
+              const kColor = getKombiColor(kombi.kombiId, kombiColorMap);
               return (
                 <div
                   key={kombi.kombiId}
                   style={{
-                    backgroundColor: palette.KOMBI.bg,
-                    borderColor: palette.KOMBI.border,
-                    color: palette.KOMBI.text,
+                    backgroundColor: kColor.bg,
+                    borderColor: kColor.stroke,
+                    color: kColor.text,
                   }}
                   className="rounded-xl border-2 p-3 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="rounded bg-teal-800 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white">
+                      <span
+                        style={{ backgroundColor: kColor.stroke }}
+                        className="rounded px-1.5 py-0.5 font-mono text-[11px] font-bold text-white"
+                      >
                         {kombi.kombiId}
                       </span>
                       <span className="font-semibold">{kombi.variationType}</span>
@@ -836,10 +991,22 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                           key={otherId}
                           type="button"
                           onClick={() => !isSelf && onSelectRse(otherId)}
+                          style={
+                            isSelf
+                              ? {
+                                  backgroundColor: kColor.stroke,
+                                  borderColor: kColor.stroke,
+                                  color: '#ffffff',
+                                }
+                              : {
+                                  borderColor: kColor.stroke,
+                                  color: kColor.text,
+                                }
+                          }
                           className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] ${
                             isSelf
-                              ? 'border-teal-800 bg-teal-800 font-bold text-white cursor-default'
-                              : 'border-teal-700/40 bg-white/85 font-medium text-teal-950 hover:bg-white'
+                              ? 'font-bold cursor-default'
+                              : 'bg-white/85 font-medium hover:bg-white'
                           }`}
                         >
                           <span className="font-mono font-bold">{otherId}</span>
@@ -847,21 +1014,6 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                         </button>
                       );
                     })}
-                  </div>
-
-                  <div className="mt-3">
-                    <MediaDropzone
-                      refKey={refKey}
-                      mediaRefLabel={kombi.mediaRef}
-                      title={`${kombi.kombiId}: ${kombi.partName}`}
-                      attachment={mediaMap[refKey] ?? mediaMap[`kombi:${kombi.kombiId}`]}
-                      appMode={appMode}
-                      compact
-                      onUploadFile={onUploadMedia}
-                      onUpdateCaption={onUpdateMediaCaption}
-                      onDelete={onDeleteMedia}
-                      onOpenLightbox={onOpenLightbox}
-                    />
                   </div>
                 </div>
               );
@@ -1245,21 +1397,6 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                             onDeleteReference={onDeleteEventReference}
                             onSelectRse={onSelectRse}
                           />
-
-                          {/* Event Photos Carousel (multi-photo per step; side-by-side grid in near-fullscreen Pop-up) */}
-                          <EventMediaCarousel
-                            eventId={ev.eventId}
-                            mediaRef={ev.mediaRef}
-                            title={`${rse.rseId} (${ver.versionKey}) – ${ev.eventId}`}
-                            mediaMap={mediaMap}
-                            appMode={appMode}
-                            compact={!isPopup}
-                            galleryGrid={isPopup}
-                            onUploadFile={onUploadMedia}
-                            onUpdateCaption={onUpdateMediaCaption}
-                            onDelete={onDeleteMedia}
-                            onOpenLightbox={onOpenLightbox}
-                          />
                         </>
                       )}
 
@@ -1455,24 +1592,6 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                         </p>
                                       </div>
                                     )}
-
-                                    <div className="mt-2">
-                                      <EventMediaCarousel
-                                        eventId={m.id}
-                                        baseRefKey={`micro:${m.id}`}
-                                        mediaRef={m.mediaRef}
-                                        title={`${m.subVersionId || m.id} (${m.detailBox})`}
-                                        emptyLabel="Foto(s) zu dieser Mikro-Iteration hinzufügen"
-                                        mediaMap={mediaMap}
-                                        appMode={appMode}
-                                        compact={!isPopup}
-                                        galleryGrid={isPopup}
-                                        onUploadFile={onUploadMedia}
-                                        onUpdateCaption={onUpdateMediaCaption}
-                                        onDelete={onDeleteMedia}
-                                        onOpenLightbox={onOpenLightbox}
-                                      />
-                                    </div>
                                   </li>
                                 );
                               })}

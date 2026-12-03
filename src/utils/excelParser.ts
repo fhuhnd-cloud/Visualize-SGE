@@ -33,6 +33,7 @@ import {
   normalizeSgeCodeKey,
   resolveLaneSystemDomain,
   statusCodeToVariationKind,
+  stripModelFromRseHeading,
 } from './sgeVisualConfig';
 
 function normalizeKey(value: string): string {
@@ -268,7 +269,7 @@ function inferDefaultGenerationMeta(
   if (vk === 'g_1' || vk === 'v0.0' || sortOrder === 1) {
     return {
       generationId: 'G_1',
-      generationName: 'GSD-Abschlusspräsentation (Referenzsystem)',
+      generationName: 'GSD-Abschluss',
       engineeringGenId: 'G_1',
       milestoneLabel: 'ME G_1',
     };
@@ -954,10 +955,16 @@ export function parseExcelBuffer(
         (sheetHasLegacyG0 && isCanonicalDuckomatKey);
 
       const generationId = isLegacyRow ? inferred.generationId : rawGenId;
+      const rawGenName = acc.get(['Generation_Name']);
+      const normalizedGenName =
+        normalizeSgeCodeKey(generationId) === 'g_1' &&
+        (!rawGenName || /gsd-abschlusspr[aä]sentation/i.test(rawGenName))
+          ? 'GSD-Abschluss'
+          : rawGenName;
       const generationName =
-        !acc.get(['Generation_Name']) || isLegacyRow
+        !normalizedGenName || isLegacyRow
           ? inferred.generationName
-          : acc.get(['Generation_Name']);
+          : normalizedGenName;
       const engineeringGenId =
         !rawEngGen || isLegacyRow || /^G_?[03]$/i.test(rawEngGen) || /E_?\{?3,/i.test(rawEngGen)
           ? inferred.engineeringGenId
@@ -1061,7 +1068,7 @@ export function parseExcelBuffer(
         rseId,
         spur: resolvedSpur,
         systemDomain: resolveLaneSystemDomain(resolvedSpur, rawDomain),
-        name: acc.get(['RSE_Bezeichnung']),
+        name: stripModelFromRseHeading(acc.get(['RSE_Bezeichnung'])),
         origin: acc.get(['Herkunft']),
         firstVersion: firstVerRaw,
         firstVersionNr: firstVerNrRaw,
@@ -1140,7 +1147,7 @@ export function parseExcelBuffer(
         stepIdRaw,
         stepIds: parseIdList(stepIdRaw),
         reviewStatus: acc.get(['Pruefstatus_Inhalt']),
-        mediaRef: acc.get(['Medien_Ref']),
+        mediaRef: '',
         metricLabel: acc.get(['Kennwert_Label', 'Kennwert']),
         plannedValue: acc.get(['Soll_Wert', 'Soll_Planungswert', 'Planungswert']),
         actualValue: acc.get(['Ist_Wert', 'Ist_Messwert', 'Messwert']),
@@ -1166,7 +1173,9 @@ export function parseExcelBuffer(
       list.push({
         id: acc.get(['Ref_ID']) || `${eventId}_ref_${list.length + 1}`,
         refRseId,
-        refName: acc.get(['Ref_Bezeichnung', 'RSE_Bezeichnung']) || rseById.get(refRseId)?.name || refRseId,
+        refName: stripModelFromRseHeading(
+          acc.get(['Ref_Bezeichnung', 'RSE_Bezeichnung']) || rseById.get(refRseId)?.name || refRseId
+        ),
         originGeneration: rawOrigin.replace(/\bG_0\b/g, 'G_1').replace(/\bG_3\b/g, 'G_2'),
         variationType: parseVariationKind(acc.get(['Variationsart', 'SGE_Variationsart']) || 'CV'),
         rationale: acc.get(['Begruendung', 'Anpassungs_Begruendung']),
@@ -1235,7 +1244,7 @@ export function parseExcelBuffer(
       matrix.push({
         rseId,
         spur: resolveCanonicalLane(acc.get(['Spur']) || master?.spur || ''),
-        name: acc.get(['RSE_Bezeichnung']) || master?.name || '',
+        name: stripModelFromRseHeading(acc.get(['RSE_Bezeichnung']) || master?.name || ''),
         kombiIdRaw,
         kombiIds: parseIdList(kombiIdRaw),
         statusByVersionKey: finalStatuses,
@@ -1280,7 +1289,7 @@ export function parseExcelBuffer(
         involvedLanes: acc.get(['Beteiligte_Spuren']),
         variationType: rawVar,
         rationale: acc.get(['Begruendung_Funktionsintegration']),
-        mediaRef: acc.get(['Medien_Ref']),
+        mediaRef: '',
         rowIndex: row.rowIndex,
       });
     }
@@ -1323,7 +1332,7 @@ export function parseExcelBuffer(
         change,
         result: acc.get(['Beobachtetes Ergebnis']),
         evaluation,
-        mediaRef: acc.get(['Medien_Ref']),
+        mediaRef: '',
         isPlaceholder,
         rowIndex: row.rowIndex,
       });
@@ -2012,8 +2021,39 @@ export function buildUpdatedWorkbookBytes(
     'Vorab_Dimensionierung'
   );
 
+  applyAutoFitWorkbookColumnWidths(wb);
   const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   return new Uint8Array(out as ArrayBuffer);
+}
+
+/**
+ * Computes tight, content-fitted column widths (`!cols`) for every sheet in an exported workbook
+ * so tables occupy only the minimum readable column width without excessive empty columns.
+ */
+function applyAutoFitWorkbookColumnWidths(wb: XLSX.WorkBook): void {
+  for (const sheetName of wb.SheetNames) {
+    const ws = wb.Sheets[sheetName];
+    if (!ws || !ws['!ref']) continue;
+    const range = XLSX.utils.decode_range(ws['!ref']);
+    const cols: { wch: number }[] = [];
+    for (let c = range.s.c; c <= range.e.c; c++) {
+      let maxLen = 6;
+      for (let r = range.s.r; r <= range.e.r; r++) {
+        const cell = ws[XLSX.utils.encode_cell({ r, c })];
+        if (!cell || cell.v === undefined || cell.v === null) continue;
+        const text = String(cell.v);
+        const lines = text.split(/\r?\n/);
+        for (const line of lines) {
+          const len = line.trim().length;
+          // Keep headers readable in full; cap long prose body cells cleanly so columns stay compact
+          const effective = r === range.s.r ? Math.min(len, 44) : Math.min(len, 56);
+          if (effective > maxLen) maxLen = effective;
+        }
+      }
+      cols.push({ wch: Math.max(6, Math.min(58, maxLen + 2)) });
+    }
+    ws['!cols'] = cols;
+  }
 }
 
 function triggerXlsxDownload(bytes: Uint8Array, fileName: string): void {
@@ -2165,7 +2205,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
         Version_Key: 'G_1',
         Sortier_Nr: 1,
         Generation_ID: 'G_1',
-        Generation_Name: 'GSD-Abschlusspräsentation (Referenzsystem)',
+        Generation_Name: 'GSD-Abschluss',
         Engineering_Gen_ID: 'G_1',
         Phasen_Name: 'G_1 Vorgängersystem',
         Meilenstein_Label: 'ME G_1',
@@ -2503,6 +2543,7 @@ export function buildEmptySgeTemplateBytes(): Uint8Array {
     'SGE_Auswertung'
   );
 
+  applyAutoFitWorkbookColumnWidths(wb);
   const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   return new Uint8Array(out as ArrayBuffer);
 }

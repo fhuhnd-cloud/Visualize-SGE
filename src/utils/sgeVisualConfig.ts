@@ -396,7 +396,7 @@ export const MODEL_SGE_LEGEND_ITEMS: ModelSgeLegendItemMeta[] = [
     group: 'BASE',
     codeLabel: 'G₁ Referenz',
     title: 'Referenzsystem',
-    subtitle: 'Referenzsystem G₁ (GSD-Abschlussstand)',
+    subtitle: 'Referenzsystem G₁ (GSD-Abschluss)',
   },
   {
     group: 'CV',
@@ -775,6 +775,98 @@ export function getKombiColor(
     hash = (hash * 31 + kombiId.charCodeAt(i)) >>> 0;
   }
   return KOMBI_DISTINCT_COLORS[hash % KOMBI_DISTINCT_COLORS.length];
+}
+
+/**
+ * Removes specific hardware/model designations from RSE headings while preserving functional titles.
+ * (Model designations remain allowed inside descriptions, just not in RSE headings.)
+ */
+export function stripModelFromRseHeading(raw: string): string {
+  let out = raw.trim();
+  // Remove model-specific parenthetical clauses at the end of RSE headings
+  out = out
+    .replace(/\s*\((?:Modelcraft\s+RB\d+|PN532(?:,\s*I2C\s*0x[0-9A-Fa-f]+)?|MASTER\s+DS\d+\s*TG|Arduino\s+Nano|Raspberry\s+Pi|L298N|Nano\s*[↔<>-]+\s*Pi\s*\/\s*Laptop|Pi\s*\/\s*Laptop)\)\s*$/i, '')
+    .replace(/\(\s*HC-SR04\s*,\s*/i, '(')
+    .replace(/\s*\(\s*HC-SR04\s*\)\s*/i, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return out || raw.trim();
+}
+
+export interface ArrowBoxRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  right: number;
+  bottom: number;
+  cx: number;
+  cy: number;
+}
+
+/**
+ * Computes a smooth cubic Bezier arrow path between two node rects.
+ * When arrows arrive steeply onto a tile, the incoming control point is gently angled
+ * toward the arrival direction so SVG auto-oriented arrowheads angle naturally instead
+ * of snapping awkwardly flat.
+ */
+export function computeArrowBezierPath(
+  src: ArrowBoxRect,
+  dst: ArrowBoxRect,
+  sameNode: boolean,
+  sameColumn: boolean,
+  yOffsetSrc = 0,
+  yOffsetDst = 0
+): string {
+  if (sameNode) {
+    const x1 = src.left + src.width * 0.28;
+    const x2 = src.left + src.width * 0.72;
+    const y = src.top;
+    return `M ${x1} ${y} C ${x1} ${y - 24}, ${x2} ${y - 24}, ${x2} ${y - 2}`;
+  }
+
+  if (sameColumn) {
+    const x1 = src.right;
+    const y1 = src.cy + yOffsetSrc;
+    const x2 = dst.right;
+    const y2 = dst.cy + yOffsetDst;
+    const dy = y2 - y1;
+    const dist = Math.abs(dy);
+    const bow = Math.min(76, Math.max(28, dist * 0.16));
+    // Angle arrival subtly along the vertical approach direction
+    const arrivalShift = Math.sign(dy) * Math.min(22, dist * 0.16);
+    const departShift = Math.sign(dy) * Math.min(14, dist * 0.1);
+    return `M ${x1} ${y1} C ${x1 + bow} ${y1 + departShift}, ${x2 + bow} ${y2 - arrivalShift}, ${x2 + 2} ${y2}`;
+  }
+
+  const goingRight = src.cx <= dst.cx;
+  const x1 = goingRight ? src.right : src.left;
+  const y1 = src.cy + yOffsetSrc;
+  const x2 = goingRight ? dst.left : dst.right;
+  const y2 = dst.cy + yOffsetDst;
+  const horiz = Math.abs(x2 - x1);
+  const dy = y2 - y1;
+  const absDy = Math.abs(dy);
+  const dx = Math.max(38, horiz * 0.45);
+  const steepness = absDy / Math.max(1, horiz);
+
+  // When arriving steeply (steepness > 0.55), angle the incoming tangent smoothly up to ~24°
+  let arrivalYOffset = 0;
+  let departYOffset = 0;
+  let targetYAdjust = 0;
+  if (steepness > 0.55) {
+    const t = Math.min(1, (steepness - 0.55) / 2.5);
+    const maxTangentRatio = 0.46; // tan(~24.7°)
+    arrivalYOffset = Math.sign(dy) * Math.min(dx * maxTangentRatio, absDy * (0.14 + 0.18 * t));
+    departYOffset = Math.sign(dy) * Math.min(dx * 0.28, absDy * (0.08 + 0.1 * t));
+    targetYAdjust = Math.sign(dy) * Math.min(Math.max(2, dst.height * 0.18), absDy * 0.03 * t);
+  }
+
+  const endY = y2 - targetYAdjust;
+  if (goingRight) {
+    return `M ${x1} ${y1} C ${x1 + dx} ${y1 + departYOffset}, ${x2 - dx} ${endY - arrivalYOffset}, ${x2 - 2} ${endY}`;
+  }
+  return `M ${x1} ${y1} C ${x1 - dx} ${y1 + departYOffset}, ${x2 + dx} ${endY - arrivalYOffset}, ${x2 + 2} ${endY}`;
 }
 
 /** Builds a clean non-overlapping layered outline shadow for 1 or multiple KOMBI highlight colors */

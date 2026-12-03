@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Box,
-  Camera,
   ChevronDown,
   ChevronRight,
   Edit3,
@@ -67,6 +66,7 @@ import {
   VARIATION_MARKER_COLORS,
   buildKombiColorMap,
   buildKombiOutlineBoxShadow,
+  computeArrowBezierPath,
   formatLaneCodeAndLabel,
   formatSgeCodeUnicode,
   formatStatusCodeDisplay,
@@ -91,9 +91,7 @@ import {
   FocusNodeDescriptor,
 } from './DirectConnectionsStage';
 import { ModalState } from './EntityEditModals';
-import { EventMediaCarousel } from './EventMediaCarousel';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
-import { ImageCropModal } from './ImageCropModal';
 import { LightboxPayload } from './LightboxModal';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { ReferenceBarAndTable } from './ReferenceBarAndTable';
@@ -102,7 +100,6 @@ import {
   SgeStage3DetailPanel,
   Stage3FocusContext,
 } from './SgeStage3DetailPanel';
-import { getEventMediaList, getNextEventMediaRefKey } from '../utils/storage';
 
 interface Swimlane2DGraphViewProps {
   dataset: SgeDataset;
@@ -295,7 +292,6 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const headerTrackRef = useRef<HTMLDivElement>(null);
-  const quickPhotoInputRef = useRef<HTMLInputElement>(null);
 
   // Active Anlagenteil filter in Gesamtsystem bar (Default: only 'sortiermodul')
   const [domainFilter, setDomainFilter] = useState<'all' | 'waschanlage' | 'sortiermodul'>(
@@ -352,14 +348,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const [hoveredKombiIds, setHoveredKombiIds] = useState<string[]>([]);
   // Clicked tile nodeKey (`${rseId}::${colId}`) for right-sidebar DirectConnectionsStage
   const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null);
-  // Clicked combined tile nodeKey in Kompakt-Ansicht (1) for inline "Kombiniert mit:" menu directly beneath the tile
+  // Clicked combined tile nodeKey (all detail levels 0–3) for inline "Kombiniert mit:" menu directly beneath the tile
   const [kombiMenuNodeKey, setKombiMenuNodeKey] = useState<string | null>(null);
-
-  // Quick photo upload directly from any card in Edit Mode (opens Crop + Rotate modal)
-  const [quickPhotoEventId, setQuickPhotoEventId] = useState<string | null>(null);
-  const [pendingQuickCrop, setPendingQuickCrop] = useState<{ eventId: string; file: File } | null>(
-    null
-  );
 
   // Enabled arrow categories (controlled via Filter Row A)
   const [enabledArrowTypes, setEnabledArrowTypes] = useState<EdgeCategory[]>(ALL_EDGE_CATEGORIES);
@@ -386,6 +376,17 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
 
+  // Relative vertical scroll position preservation across detailLevel switches (0 -> 1 -> 2 -> 3)
+  const scrollRatioYRef = useRef<number>(0);
+  const prevDetailLevelRef = useRef<DetailLevel>(detailLevel);
+  const pendingScrollRatioRef = useRef<number | null>(null);
+  const isRestoringScrollRef = useRef<boolean>(false);
+
+  if (prevDetailLevelRef.current !== detailLevel) {
+    pendingScrollRatioRef.current = scrollRatioYRef.current;
+    prevDetailLevelRef.current = detailLevel;
+  }
+
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -401,6 +402,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const syncStickyHeader = useCallback(() => {
     const track = headerTrackRef.current;
     const vp = viewportRef.current;
+    if (vp && !isRestoringScrollRef.current) {
+      const maxScrollY = Math.max(0, vp.scrollHeight - vp.clientHeight);
+      scrollRatioYRef.current =
+        maxScrollY > 0 ? Math.min(1, Math.max(0, vp.scrollTop / maxScrollY)) : 0;
+    }
     if (!track) return;
     const scrollLeft = vp?.scrollLeft ?? 0;
     track.style.transform = `translateX(${-scrollLeft}px)`;
@@ -410,8 +416,38 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     syncStickyHeader();
   }, [syncStickyHeader, zoom, viewportWidth]);
 
+  // Apply preserved relative vertical scroll position whenever detailLevel switches and content height settles
   const [nodeBoxes, setNodeBoxes] = useState<Map<string, BoxRect>>(new Map());
   const [contentSize, setContentSize] = useState({ width: 1800, height: 1200 });
+
+  useLayoutEffect(() => {
+    const ratio = pendingScrollRatioRef.current;
+    if (ratio === null) return;
+    const applyScroll = () => {
+      const vp = viewportRef.current;
+      if (!vp) return;
+      isRestoringScrollRef.current = true;
+      const maxScrollY = Math.max(0, vp.scrollHeight - vp.clientHeight);
+      vp.scrollTop = Math.round(ratio * maxScrollY);
+      scrollRatioYRef.current = ratio;
+      window.requestAnimationFrame(() => {
+        isRestoringScrollRef.current = false;
+      });
+    };
+    applyScroll();
+    const raf1 = window.requestAnimationFrame(() => {
+      applyScroll();
+      window.requestAnimationFrame(applyScroll);
+    });
+    const timer = window.setTimeout(() => {
+      applyScroll();
+      pendingScrollRatioRef.current = null;
+    }, 220);
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.clearTimeout(timer);
+    };
+  }, [detailLevel, contentSize.height, zoom]);
   const [hoveredNodeKey, setHoveredNodeKey] = useState<string | null>(null);
   const [hoveredArrowId, setHoveredArrowId] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
@@ -532,13 +568,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     }
   }, [selectedRseId]);
 
-  useEffect(() => {
-    if (detailLevel !== 1) {
-      setKombiMenuNodeKey(null);
-    }
-  }, [detailLevel]);
-
-  // Close Kompakt "Kombiniert mit:" menu on Escape
+  // Close "Kombiniert mit:" menu on Escape (works across all views 0–3)
   useEffect(() => {
     if (!kombiMenuNodeKey) return;
     const onKey = (e: KeyboardEvent) => {
@@ -675,6 +705,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     // NOTE: KOMBI ('combinedWith') relations are NEVER rendered as arrows anymore (handled via hover outlines, Kompakt menu & optional vertical dashed lines).
     for (const arrow of dataset.arrows) {
       if (arrow.category === 'combinedWith') continue;
+      if (arrow.category === 'carriedOver' && !showCvCards) continue;
       if (!enabledArrowTypes.includes(arrow.category)) continue;
       const sFrom = arrow.from ? stepMap.get(arrow.from) : undefined;
       const sTo = arrow.to ? stepMap.get(arrow.to) : undefined;
@@ -722,44 +753,72 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       });
     }
 
-    // 2. Derived Layer-A 'revised' (überarbeitet) flow arrows between consecutive events of the same RSE
-    if (enabledArrowTypes.includes('revised')) {
+    // 2. Derived Layer-A flow arrows between consecutive rendered columns of the same RSE:
+    //    - Entering a non-CV tile => 'revised' (überarbeitet)
+    //    - Entering a visible CV tile (only when showCvCards is ON) => 'carriedOver' (übernommen)
+    if (
+      enabledArrowTypes.includes('revised') ||
+      (showCvCards && enabledArrowTypes.includes('carriedOver'))
+    ) {
       for (const rse of dataset.rseList) {
         if (isRseCollapsed(rse.rseId)) continue;
-        const rseEvs = (eventsByRseId.get(rse.rseId) ?? []).filter(
-          (e) => showCvCards || e.statusCode !== 'CV'
-        );
-        const colSequence: { colId: string; verKey: string }[] = [];
-        for (const ev of rseEvs) {
-          const vk = versionKeyByNr.get(ev.versionNr);
-          if (!vk) continue;
-          const colId = colIdByVersionKey.get(vk);
-          if (!colId) continue;
-          if (colSequence[colSequence.length - 1]?.colId !== colId) {
-            colSequence.push({ colId, verKey: vk });
+        const colSequence: { colId: string; verKey: string; isCv: boolean }[] = [];
+        for (const col of visibleColumns) {
+          const colNonCvEvents = col.versions
+            .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
+            .filter((e): e is RsePhaseEvent => e !== undefined && e.statusCode !== 'CV');
+
+          if (colNonCvEvents.length > 0) {
+            colSequence.push({
+              colId: col.colId,
+              verKey: col.primaryVersion.versionKey,
+              isCv: false,
+            });
+          } else if (showCvCards) {
+            const explicitCv = col.versions
+              .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
+              .find((e): e is RsePhaseEvent => e?.statusCode === 'CV');
+            const matStatus =
+              matrixByRse.get(rse.rseId)?.statusByVersionKey[col.primaryVersion.versionKey] ?? '';
+            if (explicitCv || matStatus === 'CV') {
+              colSequence.push({
+                colId: col.colId,
+                verKey: col.primaryVersion.versionKey,
+                isCv: true,
+              });
+            }
           }
         }
+
         for (let i = 0; i < colSequence.length - 1; i++) {
           const a = colSequence[i];
           const b = colSequence[i + 1];
+          const cat: EdgeCategory = b.isCv ? 'carriedOver' : 'revised';
+          if (!enabledArrowTypes.includes(cat)) continue;
+
           const fromKey = `${rse.rseId}::${a.colId}`;
           const toKey = `${rse.rseId}::${b.colId}`;
           if (seenPairs.has(`${fromKey}->${toKey}`)) continue;
           seenPairs.add(`${fromKey}->${toKey}`);
+
           const syntheticArrow: ConnectionArrow = {
-            id: `FLOW_${rse.rseId}_${a.colId}_${b.colId}`,
+            id: b.isCv
+              ? `FLOW_CV_${rse.rseId}_${a.colId}_${b.colId}`
+              : `FLOW_${rse.rseId}_${a.colId}_${b.colId}`,
             from: fromKey,
             to: toKey,
             fromRseId: rse.rseId,
             fromVersionKey: a.verKey,
             toRseId: rse.rseId,
             toVersionKey: b.verKey,
-            arrowType: 'überarbeitet',
-            category: 'revised',
+            arrowType: b.isCv ? 'übernommen' : 'überarbeitet',
+            category: cat,
             causeIdRaw: '',
             causeIds: [],
             laneRef: rse.spur,
-            rationale: `Regulärer Iterationsfortschritt für ${rse.rseId} (${rse.name}).`,
+            rationale: b.isCv
+              ? `Unveränderte Übernahme (CV) für ${rse.rseId} (${rse.name}).`
+              : `Regulärer Iterationsfortschritt für ${rse.rseId} (${rse.name}).`,
             layoutDirection: 'horizontal',
             rowIndex: 0,
           };
@@ -798,7 +857,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     dataset.arrows,
     dataset.steps,
     dataset.rseList,
-    eventsByRseId,
+    visibleColumns,
+    eventByVerKey,
+    matrixByRse,
     showCvCards,
     enabledArrowTypes,
     versionKeyByNr,
@@ -1073,36 +1134,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       const src = nodeBoxes.get(resolved.fromKey);
       const dst = nodeBoxes.get(resolved.toKey);
       if (!src || !dst) continue;
-
-      let path = '';
-      if (resolved.sameNode) {
-        const x1 = src.left + src.width * 0.28;
-        const x2 = src.left + src.width * 0.72;
-        const y = src.top;
-        path = `M ${x1} ${y} C ${x1} ${y - 24}, ${x2} ${y - 24}, ${x2} ${y - 2}`;
-      } else if (resolved.sameColumn) {
-        const x1 = src.right;
-        const y1 = src.cy;
-        const x2 = dst.right;
-        const y2 = dst.cy;
-        const dist = Math.abs(y2 - y1);
-        const bow = Math.min(76, Math.max(28, dist * 0.16));
-        path = `M ${x1} ${y1} C ${x1 + bow} ${y1}, ${x2 + bow} ${y2}, ${x2 + 2} ${y2}`;
-      } else if (src.cx <= dst.cx) {
-        const x1 = src.right;
-        const y1 = src.cy;
-        const x2 = dst.left;
-        const y2 = dst.cy;
-        const dx = Math.max(42, (x2 - x1) * 0.45);
-        path = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2 - 2} ${y2}`;
-      } else {
-        const x1 = src.left;
-        const y1 = src.cy;
-        const x2 = dst.right;
-        const y2 = dst.cy;
-        const dx = Math.max(42, (x1 - x2) * 0.45);
-        path = `M ${x1} ${y1} C ${x1 - dx} ${y1}, ${x2 + dx} ${y2}, ${x2 + 2} ${y2}`;
-      }
+      const path = computeArrowBezierPath(src, dst, resolved.sameNode, resolved.sameColumn);
       results.push({ resolved, path });
     }
     return results;
@@ -2254,6 +2286,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           {/* SVG Layer 1 (z-[1]): Optional VERY SUBTLE vertical dashed KOMBI lines behind cards/rows */}
           {showKombiLines && kombiVerticalTracks.length > 0 && (
             <svg
+              data-export-kombi-lines-svg="true"
               width={contentSize.width}
               height={contentSize.height}
               className="pointer-events-none absolute left-0 top-0 z-[1] overflow-visible"
@@ -2263,6 +2296,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                 return (
                   <line
                     key={`kombi-line-${track.trackKey}`}
+                    data-export-kombi-track={track.trackKey}
+                    data-export-kombi-members={track.members.map((m) => m.nodeKey).join(',')}
                     x1={track.railX}
                     y1={track.topY}
                     x2={track.railX}
@@ -2361,8 +2396,21 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                       onSelectArrow(arrow.id);
                     }}
                   >
-                    <path d={path} fill="none" stroke="transparent" strokeWidth={14} />
                     <path
+                      data-export-arrow-from={resolved.fromKey}
+                      data-export-arrow-to={resolved.toKey}
+                      data-export-arrow-same-node={resolved.sameNode ? '1' : '0'}
+                      data-export-arrow-same-col={resolved.sameColumn ? '1' : '0'}
+                      d={path}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth={14}
+                    />
+                    <path
+                      data-export-arrow-from={resolved.fromKey}
+                      data-export-arrow-to={resolved.toKey}
+                      data-export-arrow-same-node={resolved.sameNode ? '1' : '0'}
+                      data-export-arrow-same-col={resolved.sameColumn ? '1' : '0'}
                       d={path}
                       fill="none"
                       stroke={stroke}
@@ -2392,6 +2440,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     {track.members.map((m) => (
                       <g
                         key={`anchor-${track.trackKey}-${m.nodeKey}`}
+                        data-export-kombi-anchor-track={track.trackKey}
+                        data-export-kombi-anchor-node={m.nodeKey}
                         className="pointer-events-auto cursor-pointer"
                         onMouseEnter={(e) => {
                           setHoveredKombiIds([track.trackKey]);
@@ -3290,13 +3340,6 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         const micros = col.versions.flatMap(
                                           (v) => microByVerKey.get(`${rse.rseId}::${v.versionKey}`) ?? []
                                         );
-                                        const eventPhotos = isSyntheticCv
-                                          ? []
-                                          : getEventMediaList(
-                                              activeEv.eventId,
-                                              activeEv.mediaRef,
-                                              mediaMap
-                                            );
                                         const kombisAtNode = activeEv.kombiPartIds;
                                         const scopedKombiKeys = kombisAtNode.map(
                                           (k) => `${col.colId}::${k}`
@@ -3527,7 +3570,10 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         };
 
                                         // DETAIL LEVEL 0 (MINIMAL): Ultra-compact row with Matrix-colored Kennung/Laufnummer badge (toggleable)
+                                        // + uniform "Kombiniert mit:" menu directly below the clicked combined tile (same across all views 0–3)
                                         if (isRowMinimal) {
+                                          const isMinimalKombiMenuOpen =
+                                            kombiMenuNodeKey === nodeKey && kombiPartners.length > 0;
                                           return (
                                             <div
                                               key={col.colId}
@@ -3540,6 +3586,13 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 data-sge-tile="true"
                                                 onClick={() => {
                                                   setSelectedNodeKey(nodeKey);
+                                                  if (kombiPartners.length > 0) {
+                                                    setKombiMenuNodeKey((prev) =>
+                                                      prev === nodeKey ? null : nodeKey
+                                                    );
+                                                  } else {
+                                                    setKombiMenuNodeKey(null);
+                                                  }
                                                   onSelectRse(rse.rseId, verIdx, 'overview');
                                                 }}
                                                 onMouseEnter={(e) => {
@@ -3623,6 +3676,84 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                               >
                                                 {renderKennungOrLaufnr()}
                                               </button>
+                                              {isMinimalKombiMenuOpen && (
+                                                <div
+                                                  data-interactive-node="true"
+                                                  onClick={(e) => e.stopPropagation()}
+                                                  className="absolute left-1/2 top-full z-40 mt-1 min-w-[210px] -translate-x-1/2 rounded-lg border border-slate-300 bg-white/98 p-2 shadow-xl dark:border-slate-600 dark:bg-slate-900/98"
+                                                >
+                                                  <div className="mb-1 flex items-center justify-between gap-1 border-b border-slate-200/80 pb-1 dark:border-slate-700/80">
+                                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-800 dark:text-slate-100">
+                                                      <Link2 className="h-3 w-3 text-teal-600 dark:text-teal-400" />
+                                                      <span>Kombiniert mit:</span>
+                                                    </span>
+                                                    <button
+                                                      type="button"
+                                                      data-export-hide="true"
+                                                      onClick={() => setKombiMenuNodeKey(null)}
+                                                      title="Schließen"
+                                                      className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                                                    >
+                                                      <X className="h-3 w-3" />
+                                                    </button>
+                                                  </div>
+                                                  <div className="flex flex-col gap-1">
+                                                    {kombiPartners.map((partner) => {
+                                                      const pCol = getKombiColor(
+                                                        partner.kombiId,
+                                                        kombiColorMap
+                                                      );
+                                                      return (
+                                                        <button
+                                                          key={`kmenu-min-${partner.kombiId}-${partner.rseId}`}
+                                                          type="button"
+                                                          onMouseEnter={() =>
+                                                            setHoveredKombiIds([
+                                                              `${col.colId}::${partner.kombiId}`,
+                                                            ])
+                                                          }
+                                                          onMouseLeave={() => setHoveredKombiIds([])}
+                                                          onClick={() => {
+                                                            setSelectedNodeKey(
+                                                              `${partner.rseId}::${col.colId}`
+                                                            );
+                                                            onSelectRse(
+                                                              partner.rseId,
+                                                              verIdx,
+                                                              'kombi'
+                                                            );
+                                                          }}
+                                                          className="flex w-full items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/75 px-1.5 py-1 text-left transition-colors hover:border-slate-400 hover:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-800/70 dark:hover:bg-slate-800"
+                                                        >
+                                                          <span
+                                                            style={{
+                                                              backgroundColor: pCol.bg,
+                                                              borderColor: pCol.stroke,
+                                                              color: pCol.text,
+                                                            }}
+                                                            className="shrink-0 rounded border px-1 py-0.5 font-mono text-[8.5px] font-extrabold leading-none"
+                                                          >
+                                                            {partner.kombiId.replace('KOMBI-', 'K')}
+                                                          </span>
+                                                          <span className="shrink-0 font-mono text-[10px] font-extrabold text-slate-900 dark:text-white">
+                                                            {labelMode === 'laufnummer' ? (
+                                                              partner.laufnr
+                                                            ) : (
+                                                              <SgeIndexSpan
+                                                                code={col.labelTop}
+                                                                sup={stripRsePrefix(partner.rseId)}
+                                                              />
+                                                            )}
+                                                          </span>
+                                                          <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-slate-700 dark:text-slate-300">
+                                                            {partner.rseName}
+                                                          </span>
+                                                        </button>
+                                                      );
+                                                    })}
+                                                  </div>
+                                                </div>
+                                              )}
                                             </div>
                                           );
                                         }
@@ -3635,7 +3766,6 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           kombisAtNode.length > 0;
 
                                         const isKombiMenuOpen =
-                                          isRowCompact &&
                                           kombiMenuNodeKey === nodeKey &&
                                           kombiPartners.length > 0;
 
@@ -3662,15 +3792,15 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     : 'opacity-100'
                                               }`}
                                             >
-                                              {/* TOP-EDGE FIXED 5-SLOT TAGS (Views 1–3): z-20 so colored KOMBI borders on card body NEVER overlap tags! */}
+                                              {/* TOP-EDGE COLLISION-FREE TAGS (Views 1–3): left group = RSE/Mikro/Befunde/Learnings, right group = KOMBI tags (never overlaps Learning tag!) */}
                                               {hasAnyTopTag && (
                                                 <div
                                                   data-interactive-node="true"
                                                   onClick={(e) => e.stopPropagation()}
-                                                  className="relative z-20 -mb-[1px] grid grid-cols-5 items-end gap-1 px-1.5 whitespace-nowrap"
+                                                  className="relative z-20 -mb-[1px] flex items-end justify-between gap-1 px-1.5 whitespace-nowrap"
                                                 >
-                                                  {/* Slot 1 (left): Anzahl RSE */}
-                                                  <div className="flex justify-start">
+                                                  <div className="flex min-w-0 items-end gap-1">
+                                                    {/* Slot 1: Anzahl RSE */}
                                                     {rseTab.totalRse > 0 && (
                                                       <button
                                                         type="button"
@@ -3699,10 +3829,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                         )}
                                                       </button>
                                                     )}
-                                                  </div>
 
-                                                  {/* Slot 2: Anzahl Mikro-Iterationen (RefreshCw, sichtbar wenn > 0; Klick öffnet Mikro-Iterationen-Sektion) */}
-                                                  <div className="flex justify-center">
+                                                    {/* Slot 2: Anzahl Mikro-Iterationen */}
                                                     {micros.length > 0 && (
                                                       <button
                                                         type="button"
@@ -3717,10 +3845,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                         <span className="tabular-nums">{micros.length}</span>
                                                       </button>
                                                     )}
-                                                  </div>
 
-                                                  {/* Slot 3: Tests / Ursachen / Befunde (black FlaskConical on white) */}
-                                                  <div className="flex justify-center">
+                                                    {/* Slot 3: Tests / Ursachen / Befunde */}
                                                     {flapCount > 0 && (
                                                       <button
                                                         type="button"
@@ -3735,10 +3861,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                         <span className="tabular-nums">{flapCount}</span>
                                                       </button>
                                                     )}
-                                                  </div>
 
-                                                  {/* Slot 4: Learnings (Lightbulb) */}
-                                                  <div className="flex justify-center">
+                                                    {/* Slot 4: Learnings */}
                                                     {linkedLearnings.length > 0 && (
                                                       <button
                                                         type="button"
@@ -3755,45 +3879,47 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     )}
                                                   </div>
 
-                                                  {/* Slot 5 (right): Kombi (distinct consistent color per KOMBI-xx, column-scoped hover highlight) */}
-                                                  <div className="flex justify-end gap-0.5">
-                                                    {kombisAtNode.map((kId) => {
-                                                      const kCol = getKombiColor(kId, kombiColorMap);
-                                                      return (
-                                                        <button
-                                                          key={kId}
-                                                          type="button"
-                                                          onMouseEnter={() => {
-                                                            setHoveredNodeKey(nodeKey);
-                                                            setHoveredKombiIds([`${col.colId}::${kId}`]);
-                                                          }}
-                                                          onMouseLeave={() => {
-                                                            setHoveredNodeKey(null);
-                                                            setHoveredKombiIds([]);
-                                                          }}
-                                                          onClick={() => {
-                                                            setSelectedNodeKey(nodeKey);
-                                                            if (isRowCompact && kombiPartners.length > 0) {
-                                                              setKombiMenuNodeKey((prev) =>
-                                                                prev === nodeKey ? null : nodeKey
-                                                              );
-                                                            }
-                                                            onSelectRse(rse.rseId, verIdx, 'kombi');
-                                                          }}
-                                                          style={{
-                                                            backgroundColor: kCol.bg,
-                                                            borderColor: kCol.stroke,
-                                                            color: kCol.text,
-                                                          }}
-                                                          title={`${kId} – direkt zur Bauteil-Integration springen`}
-                                                          className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 px-1.5 py-[2.5px] font-mono text-[8.5px] font-extrabold leading-none transition-all hover:brightness-95"
-                                                        >
-                                                          <Link2 className="h-2.5 w-2.5 shrink-0" />
-                                                          <span>{kId.replace('KOMBI-', 'K')}</span>
-                                                        </button>
-                                                      );
-                                                    })}
-                                                  </div>
+                                                  {/* Right group: Kombi tags (distinct consistent color per KOMBI-xx, collision-free) */}
+                                                  {kombisAtNode.length > 0 && (
+                                                    <div className="flex shrink-0 items-end gap-0.5">
+                                                      {kombisAtNode.map((kId) => {
+                                                        const kCol = getKombiColor(kId, kombiColorMap);
+                                                        return (
+                                                          <button
+                                                            key={kId}
+                                                            type="button"
+                                                            onMouseEnter={() => {
+                                                              setHoveredNodeKey(nodeKey);
+                                                              setHoveredKombiIds([`${col.colId}::${kId}`]);
+                                                            }}
+                                                            onMouseLeave={() => {
+                                                              setHoveredNodeKey(null);
+                                                              setHoveredKombiIds([]);
+                                                            }}
+                                                            onClick={() => {
+                                                              setSelectedNodeKey(nodeKey);
+                                                              if (kombiPartners.length > 0) {
+                                                                setKombiMenuNodeKey((prev) =>
+                                                                  prev === nodeKey ? null : nodeKey
+                                                                );
+                                                              }
+                                                              onSelectRse(rse.rseId, verIdx, 'kombi');
+                                                            }}
+                                                            style={{
+                                                              backgroundColor: kCol.bg,
+                                                              borderColor: kCol.stroke,
+                                                              color: kCol.text,
+                                                            }}
+                                                            title={`${kId} – direkt zur Bauteil-Integration springen`}
+                                                            className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 px-1.5 py-[2.5px] font-mono text-[8.5px] font-extrabold leading-none transition-all hover:brightness-95"
+                                                          >
+                                                            <Link2 className="h-2.5 w-2.5 shrink-0" />
+                                                            <span>{kId.replace('KOMBI-', 'K')}</span>
+                                                          </button>
+                                                        );
+                                                      })}
+                                                    </div>
+                                                  )}
                                                 </div>
                                               )}
 
@@ -3805,7 +3931,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 tabIndex={0}
                                                 onClick={() => {
                                                   setSelectedNodeKey(nodeKey);
-                                                  if (isRowCompact && kombiPartners.length > 0) {
+                                                  if (kombiPartners.length > 0) {
                                                     setKombiMenuNodeKey((prev) =>
                                                       prev === nodeKey ? null : nodeKey
                                                     );
@@ -3818,7 +3944,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   if (e.key === 'Enter' || e.key === ' ') {
                                                     e.preventDefault();
                                                     setSelectedNodeKey(nodeKey);
-                                                    if (isRowCompact && kombiPartners.length > 0) {
+                                                    if (kombiPartners.length > 0) {
                                                       setKombiMenuNodeKey((prev) =>
                                                         prev === nodeKey ? null : nodeKey
                                                       );
@@ -3917,37 +4043,23 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                             </button>
                                                           )}
                                                           {isEdit && !isSyntheticCv && (
-                                                            <>
-                                                              <button
-                                                                type="button"
-                                                                onClick={(e) => {
-                                                                  e.stopPropagation();
-                                                                  setQuickPhotoEventId(activeEv.eventId);
-                                                                  quickPhotoInputRef.current?.click();
-                                                                }}
-                                                                title={`Foto zu ${seqLabel} hinzufügen`}
-                                                                className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                                              >
-                                                                <Camera className="h-2.5 w-2.5" />
-                                                              </button>
-                                                              <button
-                                                                type="button"
-                                                                onClick={(e) => {
-                                                                  e.stopPropagation();
-                                                                  onOpenModal({
-                                                                    kind: 'upsert-event',
-                                                                    rseId: rse.rseId,
-                                                                    versionKey:
-                                                                      col.primaryVersion.versionKey,
-                                                                    existing: activeEv,
-                                                                  });
-                                                                }}
-                                                                title="Schritt / Soll-Ist bearbeiten"
-                                                                className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                                              >
-                                                                <Edit3 className="h-2.5 w-2.5" />
-                                                              </button>
-                                                            </>
+                                                            <button
+                                                              type="button"
+                                                              onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                onOpenModal({
+                                                                  kind: 'upsert-event',
+                                                                  rseId: rse.rseId,
+                                                                  versionKey:
+                                                                    col.primaryVersion.versionKey,
+                                                                  existing: activeEv,
+                                                                });
+                                                              }}
+                                                              title="Schritt / Soll-Ist bearbeiten"
+                                                              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                            >
+                                                              <Edit3 className="h-2.5 w-2.5" />
+                                                            </button>
                                                           )}
                                                         </div>
                                                       )}
@@ -4001,47 +4113,24 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                             <Minimize2 className="h-2.5 w-2.5" />
                                                           </button>
                                                         )}
-                                                        {eventPhotos.length > 0 && (
-                                                          <span
-                                                            title={`${eventPhotos.length} Foto(s)`}
-                                                            className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                                          >
-                                                            <Camera className="h-2.5 w-2.5" />
-                                                            {eventPhotos.length}
-                                                          </span>
-                                                        )}
                                                         {isEdit && !isSyntheticCv && (
-                                                          <>
-                                                            <button
-                                                              type="button"
-                                                              onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                setQuickPhotoEventId(activeEv.eventId);
-                                                                quickPhotoInputRef.current?.click();
-                                                              }}
-                                                              title={`Foto zu ${seqLabel} hinzufügen`}
-                                                              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                                            >
-                                                              <Camera className="h-2.5 w-2.5" />
-                                                            </button>
-                                                            <button
-                                                              type="button"
-                                                              onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                onOpenModal({
-                                                                  kind: 'upsert-event',
-                                                                  rseId: rse.rseId,
-                                                                  versionKey:
-                                                                    col.primaryVersion.versionKey,
-                                                                  existing: activeEv,
-                                                                });
-                                                              }}
-                                                              title="Schritt / Soll-Ist bearbeiten"
-                                                              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                                            >
-                                                              <Edit3 className="h-2.5 w-2.5" />
-                                                            </button>
-                                                          </>
+                                                          <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                              e.stopPropagation();
+                                                              onOpenModal({
+                                                                kind: 'upsert-event',
+                                                                rseId: rse.rseId,
+                                                                versionKey:
+                                                                  col.primaryVersion.versionKey,
+                                                                existing: activeEv,
+                                                              });
+                                                            }}
+                                                            title="Schritt / Soll-Ist bearbeiten"
+                                                            className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                          >
+                                                            <Edit3 className="h-2.5 w-2.5" />
+                                                          </button>
                                                         )}
                                                       </div>
                                                     </div>
@@ -4221,27 +4310,6 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     )}
                                                   </>
                                                 )}
-
-                                                {/* OPTIONAL PHOTOS (Detail Levels 1–3 when "Fotos anzeigen" is ON; object-contain) */}
-                                                {showPhotos &&
-                                                  rowDetailLevel >= 1 &&
-                                                  (eventPhotos.length > 0 ||
-                                                    (rowDetailLevel === 3 && isEdit && !isSyntheticCv)) && (
-                                                    <div className="px-2 pb-2 pt-1">
-                                                      <EventMediaCarousel
-                                                        eventId={activeEv.eventId}
-                                                        mediaRef={activeEv.mediaRef}
-                                                        title={`${rse.rseId} (${formatSgeCodeUnicode(col.labelTop)}) – ${fullCardTitle}`}
-                                                        mediaMap={mediaMap}
-                                                        appMode={appMode}
-                                                        compact
-                                                        onUploadFile={onUploadMedia}
-                                                        onUpdateCaption={onUpdateMediaCaption}
-                                                        onDelete={onDeleteMedia}
-                                                        onOpenLightbox={onOpenLightbox}
-                                                      />
-                                                    </div>
-                                                  )}
 
                                                 {/* STAGE 2/3: EXPANDED CARD BODY ("Ref (n)" completely removed!) */}
                                                 {isExpanded && (
@@ -4656,21 +4724,17 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           incoming={sidebarFocusData.incoming}
           outgoing={sidebarFocusData.outgoing}
           dataset={dataset}
-          detailLevel={detailLevel}
           colorMode={colorMode}
           labelMode={labelMode}
           lang={lang}
           palette={palette}
           darkMode={darkMode}
-          showPhotos={showPhotos}
-          showMinimalColors={showMinimalColors}
           tileNumberByNodeKey={tileNumberByNodeKey}
-          mediaMap={mediaMap}
           eventsByRseId={eventsByRseId}
           microByVerKey={microByVerKey}
-          onSelectNode={(node) => {
+          onSelectNode={(node, focusSection) => {
             setSelectedNodeKey(node.nodeKey);
-            onSelectRse(node.rse.rseId, node.versionIndex, 'overview');
+            onSelectRse(node.rse.rseId, node.versionIndex, focusSection ?? 'overview');
           }}
           onSelectArrow={onSelectArrow}
           onClose={() => {
@@ -4702,39 +4766,6 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           onOpenLightbox={onOpenLightbox}
         />
       )}
-
-      {/* Quick Photo Upload Input + Crop/Rotate Modal for individual steps in Edit Mode */}
-      {isEdit && (
-        <input
-          ref={quickPhotoInputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file && quickPhotoEventId && file.type.match(/^image\/(png|jpeg|jpg|webp)$/i)) {
-              setPendingQuickCrop({ eventId: quickPhotoEventId, file });
-            }
-            e.target.value = '';
-          }}
-        />
-      )}
-
-      <ImageCropModal
-        file={pendingQuickCrop?.file ?? null}
-        onCancel={() => {
-          setPendingQuickCrop(null);
-          setQuickPhotoEventId(null);
-        }}
-        onConfirm={(croppedFile) => {
-          if (pendingQuickCrop) {
-            const nextKey = getNextEventMediaRefKey(pendingQuickCrop.eventId, mediaMap);
-            onUploadMedia(nextKey, croppedFile);
-          }
-          setPendingQuickCrop(null);
-          setQuickPhotoEventId(null);
-        }}
-      />
 
       <HoverTooltip data={tooltip} />
     </div>

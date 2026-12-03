@@ -13,9 +13,8 @@ import {
   ColorMode,
   ConnectionArrow,
   CustomPalette,
-  DetailLevel,
+  DrawerFocusSection,
   LabelDisplayMode,
-  MediaAttachment,
   NomenclatureLang,
   PhaseVersionConfig,
   RseMaster,
@@ -36,16 +35,14 @@ import {
   EDGE_STYLES,
   VARIATION_MARKER_COLORS,
   buildKombiColorMap,
-  formatSgeCodeUnicode,
+  computeArrowBezierPath,
   formatVariationCode,
   getCardBorderStyle,
   getKombiColor,
   getLaneDisplayName,
-  getSwatchForStatus,
   makeCompactHeadline,
   stripRsePrefix,
 } from '../utils/sgeVisualConfig';
-import { getEventMediaList } from '../utils/storage';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
 export interface FocusNodeDescriptor {
@@ -69,19 +66,15 @@ interface DirectConnectionsStageProps {
   incoming: FocusConnectionItem[];
   outgoing: FocusConnectionItem[];
   dataset: SgeDataset;
-  detailLevel: DetailLevel;
   colorMode: ColorMode;
   labelMode: LabelDisplayMode;
   lang: NomenclatureLang;
   palette: CustomPalette;
   darkMode: boolean;
-  showPhotos: boolean;
-  showMinimalColors: boolean;
   tileNumberByNodeKey: Map<string, number>;
-  mediaMap: Record<string, MediaAttachment>;
   eventsByRseId: Map<string, RsePhaseEvent[]>;
   microByVerKey: Map<string, SgeDataset['microIterations']>;
-  onSelectNode: (node: FocusNodeDescriptor) => void;
+  onSelectNode: (node: FocusNodeDescriptor, focusSection?: DrawerFocusSection) => void;
   onSelectArrow: (arrowId: string) => void;
   onClose: () => void;
 }
@@ -101,35 +94,30 @@ interface MeasuredRect {
  * Organized direct-connections stage rendered cleanly to the left of the right-hand
  * Detail Drawer when a tile is clicked in "Rand" (sidebar) mode.
  *
- * - Displays all direct incoming & outgoing developments and causal connections around the clicked tile.
- * - Uses Detail Level 0, 1, or 2 (automatically rendering Level 2 Standard when Level 3 Deep Dive is active).
- * - Adapts card widths, column layout, and spacing dynamically to the available viewport area left of the drawer.
- * - Background canvas stays faded and unchanged underneath.
+ * Fixed hierarchy regardless of the global view level (0–3):
+ * - Clicked center tile: ALWAYS Level 3 (Deep Dive / expanded)
+ * - Surrounding arrow-connected tiles (incoming & outgoing): ALWAYS Level 2 (Standard)
+ * - Combined parts (KOMBI): ALWAYS listed cleanly below the clicked center tile as "Kombiniert mit:"
+ * - Top tags: consistent KOMBI colors, zero overlap even with 2+ KOMBI tags + Learning tag,
+ *   and clickable direct section jumps to the right-hand Detail Drawer.
  */
 export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
   centerNode,
   incoming,
   outgoing,
   dataset,
-  detailLevel,
   colorMode,
   labelMode,
   lang,
   palette,
   darkMode,
-  showPhotos,
-  showMinimalColors,
   tileNumberByNodeKey,
-  mediaMap,
   eventsByRseId,
   microByVerKey,
   onSelectNode,
   onSelectArrow,
   onClose,
 }) => {
-  // Rule: Detail level 0, 1, 2 kept as-is; if 3 (Deep Dive) is active, render in View 2 (Standard)!
-  const effectiveLevel: 0 | 1 | 2 = detailLevel === 3 ? 2 : detailLevel;
-
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({ width: 820, height: 640 });
@@ -148,7 +136,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
   }, [dataset.kombis, dataset.events]);
 
   const centerKombiPartners = useMemo(() => {
-    if (effectiveLevel !== 1 || !centerNode.event || centerNode.event.kombiPartIds.length === 0) {
+    if (!centerNode.event || centerNode.event.kombiPartIds.length === 0) {
       return [];
     }
     const rseById = new Map(dataset.rseList.map((r) => [r.rseId, r]));
@@ -188,7 +176,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
       }
     }
     return out;
-  }, [effectiveLevel, centerNode, dataset.rseList, dataset.kombis, dataset.events, tileNumberByNodeKey]);
+  }, [centerNode, dataset.rseList, dataset.kombis, dataset.events, tileNumberByNodeKey]);
 
   // Dynamically measure actual right-hand Detail Drawer width & header bottom so stage sits flush left of drawer & below header
   useEffect(() => {
@@ -237,22 +225,20 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
   const hasOutgoing = outgoing.length > 0;
   const activeColCount = 1 + (hasIncoming ? 1 : 0) + (hasOutgoing ? 1 : 0);
 
-  // Adaptive card width & spacing tailored to available space left of the Detail Drawer
+  // Adaptive card widths: wider Stage 3 Center card + crisp Stage 2 surrounding cards
   const layoutMetrics = useMemo(() => {
-    const usableW = Math.max(300, stageSize.width - 48);
-    const arrowGap = stageSize.width >= 900 ? 64 : stageSize.width >= 680 ? 48 : 34;
+    const usableW = Math.max(320, stageSize.width - 48);
+    const arrowGap = stageSize.width >= 960 ? 64 : stageSize.width >= 720 ? 48 : 34;
     const totalGaps = Math.max(0, activeColCount - 1) * arrowGap;
     const rawColW = Math.floor((usableW - totalGaps) / activeColCount);
 
-    const minCardW = effectiveLevel === 0 ? 150 : effectiveLevel === 1 ? 190 : 210;
-    const maxCardW = effectiveLevel === 0 ? 235 : effectiveLevel === 1 ? 275 : 300;
-    const cardW = Math.max(minCardW, Math.min(maxCardW, rawColW));
-
+    const sideCardW = Math.max(205, Math.min(285, rawColW));
+    const centerCardW = Math.max(240, Math.min(340, activeColCount === 1 ? 360 : rawColW + 24));
     const maxSideCount = Math.max(incoming.length, outgoing.length, 1);
     const compactVertical = maxSideCount >= 4 || stageSize.height < 560;
 
-    return { cardW, arrowGap, compactVertical };
-  }, [stageSize.width, stageSize.height, activeColCount, effectiveLevel, incoming.length, outgoing.length]);
+    return { sideCardW, centerCardW, arrowGap, compactVertical };
+  }, [stageSize.width, stageSize.height, activeColCount, incoming.length, outgoing.length]);
 
   const measureBoxes = useCallback(() => {
     const container = canvasRef.current;
@@ -286,7 +272,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
   useLayoutEffect(() => {
     const raf = requestAnimationFrame(measureBoxes);
     return () => cancelAnimationFrame(raf);
-  }, [measureBoxes, centerNode, incoming, outgoing, effectiveLevel, layoutMetrics, showPhotos, showMinimalColors, colorMode, labelMode]);
+  }, [measureBoxes, centerNode, incoming, outgoing, layoutMetrics, colorMode, labelMode]);
 
   useEffect(() => {
     const el = canvasRef.current;
@@ -296,7 +282,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
     return () => obs.disconnect();
   }, [measureBoxes]);
 
-  // Compute cubic Bezier connector paths from Incoming -> Center and Center -> Outgoing
+  // Compute smoothly angled Bezier connector paths from Incoming -> Center and Center -> Outgoing
   const connectorEdges = useMemo(() => {
     const centerBox = rects.get('center');
     if (!centerBox) return [];
@@ -305,8 +291,6 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
       key: string;
       arrow: ConnectionArrow;
       d: string;
-      labelX: number;
-      labelY: number;
     }[] = [];
 
     incoming.forEach((item, idx) => {
@@ -315,18 +299,13 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
       const count = item.arrows.length;
       item.arrows.forEach((arrow, aIdx) => {
         const yOff = count > 1 ? (aIdx - (count - 1) / 2) * 10 : 0;
-        const x1 = box.right;
-        const y1 = box.cy + yOff;
-        const x2 = centerBox.left;
-        const y2 = centerBox.cy + Math.max(-24, Math.min(24, (idx - (incoming.length - 1) / 2) * 10)) + yOff;
-        const dx = Math.max(26, (x2 - x1) * 0.48);
-        const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2 - 2} ${y2}`;
+        const dstOff =
+          Math.max(-28, Math.min(28, (idx - (incoming.length - 1) / 2) * 12)) + yOff;
+        const d = computeArrowBezierPath(box, centerBox, false, false, yOff, dstOff);
         paths.push({
           key: `in-${item.node.nodeKey}-${arrow.id}-${aIdx}`,
           arrow,
           d,
-          labelX: (x1 + x2) / 2,
-          labelY: (y1 + y2) / 2,
         });
       });
     });
@@ -337,18 +316,13 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
       const count = item.arrows.length;
       item.arrows.forEach((arrow, aIdx) => {
         const yOff = count > 1 ? (aIdx - (count - 1) / 2) * 10 : 0;
-        const x1 = centerBox.right;
-        const y1 = centerBox.cy + Math.max(-24, Math.min(24, (idx - (outgoing.length - 1) / 2) * 10)) + yOff;
-        const x2 = box.left;
-        const y2 = box.cy + yOff;
-        const dx = Math.max(26, (x2 - x1) * 0.48);
-        const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2 - 2} ${y2}`;
+        const srcOff =
+          Math.max(-28, Math.min(28, (idx - (outgoing.length - 1) / 2) * 12)) + yOff;
+        const d = computeArrowBezierPath(centerBox, box, false, false, srcOff, yOff);
         paths.push({
           key: `out-${item.node.nodeKey}-${arrow.id}-${aIdx}`,
           arrow,
           d,
-          labelX: (x1 + x2) / 2,
-          labelY: (y1 + y2) / 2,
         });
       });
     });
@@ -363,6 +337,9 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
     relationArrows: ConnectionArrow[] = []
   ) => {
     const { rse, event, version, colLabelTop, isFirstCol } = node;
+    const isCenter = role === 'center';
+    const cardWidth = isCenter ? layoutMetrics.centerCardW : layoutMetrics.sideCardW;
+
     const allRseEvents = eventsByRseId.get(rse.rseId) ?? [];
     const statusCode = event?.statusCode ?? '';
     const linkedSteps = event ? getStepsForEvent(event, dataset) : [];
@@ -371,7 +348,6 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
       statusCode === 'REM' || (primaryStep?.stand || '').toLowerCase().includes('entfall');
     const isFinal = event ? isEventFinalState(event, allRseEvents, primaryStep) : !isRemoved;
     const borderVisual = getCardBorderStyle(isFinal, isRemoved);
-    const matrixSwatch = getSwatchForStatus(statusCode, colorMode, palette, rse.currentLifecycle);
     const laneName = getLaneDisplayName(rse.spur);
     const tileSeqNum = tileNumberByNodeKey.get(`${rse.rseId}::${version.versionKey}`);
     const seqLabel = tileSeqNum !== undefined ? `#${tileSeqNum}` : stripRsePrefix(rse.rseId);
@@ -379,6 +355,9 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
     const linkedCauses = event ? getCausesForEvent(event, dataset) : [];
     const linkedLearnings = event ? getLearningsForEvent(event, dataset) : [];
     const micros = microByVerKey.get(`${rse.rseId}::${version.versionKey}`) ?? [];
+    const uniqueMicroBoxLabels = Array.from(
+      new Set(micros.map((m) => (m.detailBox || m.subVersionId || m.id).trim()).filter(Boolean))
+    );
     const kombisAtNode = event?.kombiPartIds ?? [];
     const rseTab = event
       ? getRseTabCountsForEvent(event, dataset)
@@ -389,19 +368,18 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
     const refCounts = event
       ? countReferencesByVariation(event.references)
       : { CV: 0, AV: 0, PV: 0, REM: 0, total: 0 };
-    const eventPhotos = event ? getEventMediaList(event.eventId, event.mediaRef, mediaMap) : [];
 
     const explicitShortTitle = event?.shortTitle?.trim() || '';
+    const fullCardTitle =
+      explicitShortTitle || primaryStep?.title || event?.stateDescription || rse.name;
     const compactCardTitle =
       explicitShortTitle ||
-      makeCompactHeadline(
-        primaryStep?.title || event?.stateDescription || rse.name,
-        rse.name
-      );
+      makeCompactHeadline(primaryStep?.title || event?.stateDescription || rse.name, rse.name);
+    const shownHeadline = isCenter ? fullCardTitle : compactCardTitle;
     const descText =
-      event?.stateDescription && event.stateDescription.trim() !== compactCardTitle.trim()
+      event?.stateDescription && event.stateDescription.trim() !== shownHeadline.trim()
         ? event.stateDescription
-        : rse.functionSummary && rse.functionSummary.trim() !== compactCardTitle.trim()
+        : rse.functionSummary && rse.functionSummary.trim() !== shownHeadline.trim()
           ? rse.functionSummary
           : '';
 
@@ -414,9 +392,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
         <SgeIndexSpan code={colLabelTop} sup={stripRsePrefix(rse.rseId)} />
       );
 
-    const isCenter = role === 'center';
-
-    // Relation badges shown cleanly above/below connected tiles so arrow meaning is immediately legible
+    // Relation badges shown cleanly above connected tiles so arrow meaning is immediately legible
     const relationBadges = relationArrows.length > 0 && (
       <div className="mb-1 flex flex-wrap items-center gap-1">
         {relationArrows.map((arr) => {
@@ -445,62 +421,6 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
       </div>
     );
 
-    if (effectiveLevel === 0) {
-      return (
-        <div
-          key={focusCardId}
-          data-interactive-node="true"
-          style={{ width: layoutMetrics.cardW }}
-          className="relative z-10 flex flex-col"
-        >
-          {relationBadges}
-          <button
-            type="button"
-            data-focus-card-id={focusCardId}
-            data-interactive-node="true"
-            data-sge-tile="true"
-            onClick={() => onSelectNode(node)}
-            style={
-              showMinimalColors && statusCode
-                ? {
-                    backgroundColor: matrixSwatch.bg,
-                    borderColor: matrixSwatch.border,
-                    color: matrixSwatch.text,
-                    borderWidth: isCenter ? '2px' : '1.5px',
-                    borderStyle: isRemoved || matrixSwatch.dashed ? 'dashed' : 'solid',
-                  }
-                : {
-                    borderColor: borderVisual.borderColor,
-                    borderWidth: isCenter ? '2px' : '1.5px',
-                    borderStyle: borderVisual.borderStyle,
-                  }
-            }
-            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left shadow-sm transition-all cursor-pointer ${
-              !showMinimalColors || !statusCode
-                ? `${borderVisual.bgClass} text-slate-900 dark:text-white`
-                : ''
-            } ${
-              isCenter
-                ? 'ring-2 ring-blue-600 ring-offset-2 shadow-md dark:ring-blue-400 dark:ring-offset-slate-900'
-                : 'hover:shadow-md hover:brightness-[0.98]'
-            }`}
-          >
-            <span className="inline-flex shrink-0 items-center justify-center rounded border border-black/15 bg-white/85 px-1.5 py-0.5 font-mono text-[10.5px] font-extrabold leading-none text-slate-900">
-              {renderKennungOrLaufnr()}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[10.5px] font-bold leading-tight">
-                {compactCardTitle}
-              </div>
-              <div className="truncate font-mono text-[9px] opacity-80">
-                {rse.rseId} · {formatSgeCodeUnicode(colLabelTop)}
-              </div>
-            </div>
-          </button>
-        </div>
-      );
-    }
-
     const hasAnyTopTag =
       rseTab.totalRse > 0 ||
       micros.length > 0 ||
@@ -513,71 +433,118 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
         key={focusCardId}
         data-interactive-node="true"
         data-sge-tile="true"
-        style={{ width: layoutMetrics.cardW }}
+        style={{ width: cardWidth }}
         className="relative z-10 flex flex-col"
       >
         {relationBadges}
 
-        {/* Top 5-slot count tags */}
+        {/* Collision-free Top Tag Row: flex layout prevents 2+ KOMBI tags from EVER overlapping the Learning tag; every tag jumps directly to its Detail Drawer section! */}
         {hasAnyTopTag && (
-          <div className="relative z-20 -mb-[1px] grid grid-cols-5 items-end gap-1 px-1.5 whitespace-nowrap">
-            <div className="flex justify-start">
+          <div
+            data-interactive-node="true"
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-20 -mb-[1px] flex items-end justify-between gap-1 px-1.5 whitespace-nowrap"
+          >
+            <div className="flex min-w-0 items-end gap-1">
               {rseTab.totalRse > 0 && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-slate-50 px-1.5 py-[2px] font-mono text-[8.5px] font-bold leading-none text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  <Box className="h-2.5 w-2.5 shrink-0 text-slate-500" />
-                  <span>{rseTab.totalRse}</span>
-                </span>
-              )}
-            </div>
-            <div className="flex justify-center">
-              {micros.length > 0 && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-blue-300 bg-blue-50 px-1.5 py-[2px] font-mono text-[8.5px] font-bold leading-none text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
-                  <RefreshCw className="h-2.5 w-2.5 shrink-0" />
-                  <span>{micros.length}</span>
-                </span>
-              )}
-            </div>
-            <div className="flex justify-center">
-              {linkedCauses.length > 0 && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-white px-1.5 py-[2px] font-mono text-[8.5px] font-extrabold leading-none text-slate-950 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
-                  <FlaskConical className="h-2.5 w-2.5 shrink-0" />
-                  <span>{linkedCauses.length}</span>
-                </span>
-              )}
-            </div>
-            <div className="flex justify-center">
-              {linkedLearnings.length > 0 && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-indigo-300 bg-indigo-50 px-1.5 py-[2px] font-mono text-[8.5px] font-bold leading-none text-indigo-800 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">
-                  <Lightbulb className="h-2.5 w-2.5 shrink-0" />
-                  <span>{linkedLearnings.length}</span>
-                </span>
-              )}
-            </div>
-            <div className="flex justify-end gap-0.5">
-              {kombisAtNode.map((kId) => (
-                <span
-                  key={kId}
-                  style={{
-                    backgroundColor: palette.KOMBI.bg,
-                    borderColor: palette.KOMBI.border,
-                    color: palette.KOMBI.text,
-                  }}
-                  className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 px-1 py-[2px] font-mono text-[8.5px] font-extrabold leading-none"
+                <button
+                  type="button"
+                  onClick={() => onSelectNode(node, 'overview')}
+                  title={`${rseTab.totalRse} betroffene Systemelemente – Details öffnen`}
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-slate-50 px-1.5 py-[2.5px] font-mono text-[8.5px] font-bold leading-none text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
-                  <Link2 className="h-2.5 w-2.5 shrink-0" />
-                  <span>{kId.replace('KOMBI-', 'K')}</span>
-                </span>
-              ))}
+                  <Box className="h-2.5 w-2.5 shrink-0 text-slate-600 dark:text-slate-300" />
+                  <span className="tabular-nums">{rseTab.totalRse}</span>
+                  {colorMode === 'variation' && rseTab.addedCount > 0 && (
+                    <span className="border-l border-slate-300 pl-0.5 text-emerald-700 dark:border-slate-600 dark:text-emerald-400">
+                      +{rseTab.addedCount}
+                    </span>
+                  )}
+                  {colorMode === 'variation' && rseTab.removedCount > 0 && (
+                    <span className="border-l border-slate-300 pl-0.5 text-red-600 dark:border-slate-600 dark:text-red-400">
+                      ×{rseTab.removedCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {micros.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onSelectNode(node, 'micros')}
+                  title={`${micros.length} Mikro-Iterationen – direkt zu Mikro-Iterationen springen`}
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-blue-300 bg-blue-50 px-1.5 py-[2.5px] font-mono text-[8.5px] font-bold leading-none text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+                >
+                  <RefreshCw className="h-2.5 w-2.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                  <span className="tabular-nums">{micros.length}</span>
+                </button>
+              )}
+
+              {linkedCauses.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onSelectNode(node, 'causes')}
+                  title={`${linkedCauses.length} Tests, Ursachen & Befunde – direkt zu Befunden springen`}
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-white px-1.5 py-[2.5px] font-mono text-[8.5px] font-extrabold leading-none text-slate-950 transition-colors hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <FlaskConical className="h-2.5 w-2.5 shrink-0 text-slate-950 dark:text-slate-100" />
+                  <span className="tabular-nums">{linkedCauses.length}</span>
+                </button>
+              )}
+
+              {linkedLearnings.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onSelectNode(node, 'learnings')}
+                  title={`${linkedLearnings.length} Methodik-Learnings – direkt zu Learnings springen`}
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-indigo-300 bg-indigo-50 px-1.5 py-[2.5px] font-mono text-[8.5px] font-bold leading-none text-indigo-800 transition-colors hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200"
+                >
+                  <Lightbulb className="h-2.5 w-2.5 shrink-0 text-indigo-600 dark:text-indigo-300" />
+                  <span className="tabular-nums">{linkedLearnings.length}</span>
+                </button>
+              )}
             </div>
+
+            {kombisAtNode.length > 0 && (
+              <div className="flex shrink-0 items-end justify-end gap-0.5">
+                {kombisAtNode.map((kId) => {
+                  const kCol = getKombiColor(kId, kombiColorMap);
+                  return (
+                    <button
+                      key={kId}
+                      type="button"
+                      onClick={() => onSelectNode(node, 'kombi')}
+                      style={{
+                        backgroundColor: kCol.bg,
+                        borderColor: kCol.stroke,
+                        color: kCol.text,
+                      }}
+                      title={`${kId} – direkt zur Bauteil-Integration springen`}
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 px-1.5 py-[2.5px] font-mono text-[8.5px] font-extrabold leading-none transition-all hover:brightness-95"
+                    >
+                      <Link2 className="h-2.5 w-2.5 shrink-0" />
+                      <span>{kId.replace('KOMBI-', 'K')}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Card Body (Level 1 Kompakt OR Level 2 Standard) */}
-        <button
-          type="button"
+        {/* Card Body: Center is ALWAYS Level 3 (Deep Dive expanded); Surrounding cards are ALWAYS Level 2 (Standard) */}
+        <div
           data-focus-card-id={focusCardId}
           data-interactive-node="true"
-          onClick={() => onSelectNode(node)}
+          role="button"
+          tabIndex={0}
+          onClick={() => onSelectNode(node, 'overview')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onSelectNode(node, 'overview');
+            }
+          }}
           style={{
             borderColor: borderVisual.borderColor,
             borderWidth: `${borderVisual.borderWidth}px`,
@@ -591,58 +558,119 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
               : 'hover:shadow-md hover:ring-2 hover:ring-slate-400/70'
           }`}
         >
-          {effectiveLevel === 1 ? (
-            <div className="flex items-stretch">
-              <div className="flex shrink-0 min-w-[50px] items-center justify-center self-stretch border-r border-slate-300/90 bg-slate-50/90 px-2 py-2 text-[12.5px] font-extrabold leading-none text-slate-900 dark:border-slate-600 dark:bg-slate-800/90 dark:text-white">
+          <div className="flex items-start justify-between gap-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="inline-flex shrink-0 min-w-[54px] items-center justify-center rounded-br-lg border-b border-r border-slate-300/90 bg-slate-50/90 px-2 py-1 text-[12.5px] font-extrabold leading-none text-slate-900 dark:border-slate-600 dark:bg-slate-800/90 dark:text-white">
                 {renderKennungOrLaufnr()}
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col justify-center px-2.5 py-1.5">
-                <h4 className="line-clamp-2 text-[11px] font-bold leading-tight text-slate-900 dark:text-white">
-                  {compactCardTitle}
-                </h4>
-                <div className="mt-0.5 truncate text-[9.5px] text-slate-500 dark:text-slate-400">
-                  {laneName}
-                </div>
-              </div>
+              </span>
+              <span className="truncate py-1 font-sans text-[9.5px] font-medium text-slate-500 dark:text-slate-400">
+                {laneName}
+              </span>
             </div>
-          ) : (
-            <>
-              <div className="flex items-start justify-between gap-1">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="inline-flex shrink-0 min-w-[52px] items-center justify-center rounded-br-lg border-b border-r border-slate-300/90 bg-slate-50/90 px-2 py-1 text-[12.5px] font-extrabold leading-none text-slate-900 dark:border-slate-600 dark:bg-slate-800/90 dark:text-white">
-                    {renderKennungOrLaufnr()}
-                  </span>
-                  <span className="truncate py-1 font-sans text-[9.5px] font-medium text-slate-500 dark:text-slate-400">
-                    {laneName}
-                  </span>
-                </div>
-                <span className="pr-2 pt-1 font-mono text-[9px] font-semibold text-slate-500 shrink-0">
-                  {seqLabel}
-                </span>
-              </div>
-              <div className="mt-1 w-full px-2.5 pb-2">
-                <h4 className="line-clamp-2 text-[11.5px] font-bold leading-snug text-slate-900 dark:text-white">
-                  {compactCardTitle}
-                </h4>
-                {descText && (
-                  <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-slate-600 dark:text-slate-300">
-                    {descText}
+            <span className="pr-2 pt-1 font-mono text-[9px] font-semibold text-slate-500 shrink-0">
+              {seqLabel}
+            </span>
+          </div>
+
+          <div className="mt-1 w-full px-2.5 pb-2">
+            <h4 className="line-clamp-2 text-[11.5px] font-bold leading-snug text-slate-900 dark:text-white">
+              {shownHeadline}
+            </h4>
+            {descText && (
+              <p
+                className={`mt-1 text-[10px] leading-snug text-slate-600 dark:text-slate-300 ${
+                  isCenter ? 'line-clamp-4' : 'line-clamp-2'
+                }`}
+              >
+                {descText}
+              </p>
+            )}
+
+            {/* LEVEL 3 DEEP DIVE DETAILS FOR CLICKED CENTER TILE */}
+            {isCenter && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="mt-2 space-y-1.5 border-t border-dashed border-slate-300/90 pt-1.5 text-[10px] dark:border-slate-700"
+              >
+                {event?.rationale && (
+                  <p className="line-clamp-3 italic text-slate-600 dark:text-slate-300">
+                    <span className="font-semibold not-italic text-slate-700 dark:text-slate-200">
+                      Begründung:{' '}
+                    </span>
+                    {event.rationale}
                   </p>
                 )}
-              </div>
-            </>
-          )}
 
-          {showPhotos && eventPhotos.length > 0 && (
-            <div className="px-2 pb-2">
-              <img
-                src={eventPhotos[0].dataUrl}
-                alt={compactCardTitle}
-                className="max-h-20 w-full rounded border border-slate-200/80 bg-white/80 object-contain p-0.5 dark:border-slate-700"
-              />
-            </div>
-          )}
-        </button>
+                {(event?.plannedValue || event?.actualValue) && (
+                  <div className="flex items-center justify-between gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-[9.5px] text-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+                    <span className="truncate font-sans font-medium text-slate-500">
+                      {event.metricLabel || 'Kennwert'}
+                    </span>
+                    <span className="shrink-0 font-bold">
+                      Soll {event.plannedValue || '—'} → Ist {event.actualValue || '—'}{' '}
+                      {event.metricUnit || ''}
+                    </span>
+                  </div>
+                )}
+
+                {uniqueMicroBoxLabels.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectNode(node, 'micros')}
+                    className="flex w-full items-center gap-1 text-left font-medium text-blue-800 hover:underline dark:text-blue-300"
+                  >
+                    <RefreshCw className="h-2.5 w-2.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                    <span className="truncate">
+                      Mikro-Iterationen ({micros.length}): {uniqueMicroBoxLabels.join(', ')}
+                    </span>
+                  </button>
+                )}
+
+                {linkedLearnings.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="font-semibold text-slate-600 dark:text-slate-300">
+                      Learnings:
+                    </span>
+                    {linkedLearnings.map((l) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => onSelectNode(node, 'learnings')}
+                        title={`${l.id}: ${l.title}`}
+                        className="rounded bg-indigo-50 px-1 py-[1px] font-mono text-[8.5px] font-bold text-indigo-700 ring-1 ring-indigo-200/80 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:ring-indigo-800"
+                      >
+                        {l.id}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {linkedCauses.length > 0 && (
+                  <div className="space-y-1 pt-0.5">
+                    <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
+                      Ursachen, Tests & Befunde · {linkedCauses.length}
+                    </div>
+                    {linkedCauses.slice(0, 3).map((c, idx) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => onSelectNode(node, 'causes')}
+                        className="flex w-full items-center gap-1.5 rounded-md border border-slate-200/90 bg-slate-50/90 px-1.5 py-1 text-left hover:border-blue-400 hover:bg-blue-50/50 dark:border-slate-700 dark:bg-slate-800/70"
+                      >
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white font-mono text-[9px] font-bold text-slate-700 ring-1 ring-slate-300 dark:bg-slate-900 dark:text-slate-200">
+                          {idx + 1}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-semibold text-slate-800 dark:text-slate-100">
+                          {c.id}: {c.title}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
 
         {/* Bottom ISEM / SGE register tags */}
         {event &&
@@ -739,7 +767,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
             {centerNode.rse.rseId} · {centerNode.rse.name}
           </span>
           <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
-            ({incoming.length} eingehend · {outgoing.length} ausgehend · Ansicht {effectiveLevel})
+            ({incoming.length} eingehend · {outgoing.length} ausgehend · Fokus Stufe 3 / Nachbarn Stufe 2)
           </span>
         </div>
 
@@ -762,7 +790,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
           ref={canvasRef}
           className="pointer-events-auto relative m-auto rounded-2xl border border-slate-300/80 bg-white/88 p-4 shadow-2xl backdrop-blur-[3px] dark:border-slate-700/80 dark:bg-slate-900/88"
         >
-          {/* SVG Direct Connector Arrows */}
+          {/* SVG Direct Connector Arrows (with naturally angled arrowheads for steep arrivals) */}
           {connectorEdges.length > 0 && (
             <svg
               width={canvasSize.width}
@@ -818,12 +846,12 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
             </svg>
           )}
 
-          {/* Organized Columns: Incoming -> Selected Center -> Outgoing */}
+          {/* Organized Columns: Incoming (Level 2) -> Selected Center (Level 3) + "Kombiniert mit:" -> Outgoing (Level 2) */}
           <div
             style={{ gap: `${layoutMetrics.arrowGap}px` }}
             className="relative z-10 flex items-center justify-center"
           >
-            {/* Column 1: Incoming Direct Connections */}
+            {/* Column 1: Incoming Direct Connections (Level 2 Standard) */}
             {hasIncoming && (
               <div className="flex flex-col items-center">
                 <div className="mb-2 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -841,16 +869,18 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
               </div>
             )}
 
-            {/* Column 2: Clicked Center Tile */}
+            {/* Column 2: Clicked Center Tile (ALWAYS Level 3 Deep Dive) + "Kombiniert mit:" list */}
             <div className="flex flex-col items-center">
               <div className="mb-2 rounded-full bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-800 dark:bg-blue-950/70 dark:text-blue-200">
-                Ausgewählt
+                Ausgewählt (Stufe 3)
               </div>
               {renderTileCard(centerNode, 'center', 'center')}
-              {effectiveLevel === 1 && centerKombiPartners.length > 0 && (
+
+              {/* Uniform "Kombiniert mit:" list directly beneath the clicked tile (all levels 0–3!) */}
+              {centerKombiPartners.length > 0 && (
                 <div
                   data-interactive-node="true"
-                  style={{ width: layoutMetrics.cardW }}
+                  style={{ width: layoutMetrics.centerCardW }}
                   className="mt-2 rounded-lg border border-slate-300 bg-white/95 p-2 shadow-md dark:border-slate-600 dark:bg-slate-900/95"
                 >
                   <div className="mb-1 flex items-center gap-1 border-b border-slate-200/80 pb-1 text-[10px] font-bold text-slate-800 dark:border-slate-700/80 dark:text-slate-100">
@@ -873,16 +903,19 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                                   e.rseId === partner.rseId &&
                                   e.versionNr === centerNode.version.sortOrder
                               ) ?? null;
-                            onSelectNode({
-                              nodeKey: `${partner.rseId}::${centerNode.colId}`,
-                              rse: partnerRse,
-                              colId: centerNode.colId,
-                              colLabelTop: centerNode.colLabelTop,
-                              version: centerNode.version,
-                              versionIndex: centerNode.versionIndex,
-                              event: partnerEv,
-                              isFirstCol: centerNode.isFirstCol,
-                            });
+                            onSelectNode(
+                              {
+                                nodeKey: `${partner.rseId}::${centerNode.colId}`,
+                                rse: partnerRse,
+                                colId: centerNode.colId,
+                                colLabelTop: centerNode.colLabelTop,
+                                version: centerNode.version,
+                                versionIndex: centerNode.versionIndex,
+                                event: partnerEv,
+                                isFirstCol: centerNode.isFirstCol,
+                              },
+                              'kombi'
+                            );
                           }}
                           className="flex w-full items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/75 px-1.5 py-1 text-left transition-colors hover:border-slate-400 hover:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-800/70 dark:hover:bg-slate-800"
                         >
@@ -915,6 +948,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                   </div>
                 </div>
               )}
+
               {!hasIncoming && !hasOutgoing && (
                 <p className="mt-3 max-w-[260px] text-center text-[11px] text-slate-500 dark:text-slate-400">
                   Keine direkten Entwicklungs- oder Wirkpfeile für diese Kachel vorhanden.
@@ -922,7 +956,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
               )}
             </div>
 
-            {/* Column 3: Outgoing Direct Connections */}
+            {/* Column 3: Outgoing Direct Connections (Level 2 Standard) */}
             {hasOutgoing && (
               <div className="flex flex-col items-center">
                 <div className="mb-2 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">

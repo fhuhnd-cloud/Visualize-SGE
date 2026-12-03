@@ -38,7 +38,6 @@ import {
 import { ModalState } from './EntityEditModals';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
 import { LightboxPayload } from './LightboxModal';
-import { MediaDropzone } from './MediaDropzone';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
@@ -104,16 +103,50 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   onSelectRse,
   onSelectVersionIndex,
   onOpenModal,
-  onUploadMedia,
-  onUpdateMediaCaption,
-  onDeleteMedia,
-  onOpenLightbox,
 }) => {
   const isEdit = appMode === 'edit';
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
   // Column-scoped hover keys (`${verKey}::${kId}`) or bare `${kId}` when hovering the KOMBI summary cards
   const [hoveredKombiKeys, setHoveredKombiKeys] = useState<string[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollRatioYRef = useRef<number>(0);
+  const prevDetailLevelRef = useRef<DetailLevel>(detailLevel);
+  const pendingScrollRatioRef = useRef<number | null>(null);
+  const isRestoringScrollRef = useRef<boolean>(false);
+
+  if (prevDetailLevelRef.current !== detailLevel) {
+    pendingScrollRatioRef.current = scrollRatioYRef.current;
+    prevDetailLevelRef.current = detailLevel;
+  }
+
+  useLayoutEffect(() => {
+    const ratio = pendingScrollRatioRef.current;
+    if (ratio === null) return;
+    const apply = () => {
+      const el = scrollRef.current;
+      if (!el) return;
+      isRestoringScrollRef.current = true;
+      const maxY = Math.max(0, el.scrollHeight - el.clientHeight);
+      el.scrollTop = Math.round(ratio * maxY);
+      scrollRatioYRef.current = ratio;
+      window.requestAnimationFrame(() => {
+        isRestoringScrollRef.current = false;
+      });
+    };
+    apply();
+    const raf = window.requestAnimationFrame(() => {
+      apply();
+      window.requestAnimationFrame(apply);
+    });
+    const timer = window.setTimeout(() => {
+      apply();
+      pendingScrollRatioRef.current = null;
+    }, 180);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [detailLevel]);
   const matrixWrapRef = useRef<HTMLDivElement | null>(null);
   const [matrixCellBoxes, setMatrixCellBoxes] = useState<
     Map<string, { left: number; cy: number; width: number; height: number }>
@@ -332,6 +365,12 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
       ref={scrollRef}
       data-main-scroll-container="true"
       data-export-root="true"
+      onScroll={() => {
+        const el = scrollRef.current;
+        if (!el || isRestoringScrollRef.current) return;
+        const maxY = Math.max(0, el.scrollHeight - el.clientHeight);
+        scrollRatioYRef.current = maxY > 0 ? Math.min(1, Math.max(0, el.scrollTop / maxY)) : 0;
+      }}
       className="flex-1 overflow-auto p-4 sm:p-5 space-y-5"
     >
       {/* Section 1: Gestapelte SGE-Balkendiagramme (SGE_Auswertung) */}
@@ -904,7 +943,6 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
 
         <div className="mt-3 grid grid-cols-1 gap-3.5 lg:grid-cols-2 2xl:grid-cols-3">
           {dataset.kombis.map((kombi) => {
-            const refKey = kombi.mediaRef || `kombi:${kombi.kombiId}`;
             const kCol = getKombiColor(kombi.kombiId, kombiColorMap);
             const isKombiCardActive = activeKombiSet.has(kombi.kombiId);
             return (
@@ -976,21 +1014,6 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                       </button>
                     ))}
                   </div>
-                </div>
-
-                <div className="mt-3">
-                  <MediaDropzone
-                    refKey={refKey}
-                    mediaRefLabel={kombi.mediaRef}
-                    title={`${kombi.kombiId}: ${kombi.partName}`}
-                    attachment={mediaMap[refKey] ?? mediaMap[`kombi:${kombi.kombiId}`]}
-                    appMode={appMode}
-                    compact
-                    onUploadFile={onUploadMedia}
-                    onUpdateCaption={onUpdateMediaCaption}
-                    onDelete={onDeleteMedia}
-                    onOpenLightbox={onOpenLightbox}
-                  />
                 </div>
               </div>
             );
