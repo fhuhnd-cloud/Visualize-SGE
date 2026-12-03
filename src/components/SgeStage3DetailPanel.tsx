@@ -37,6 +37,7 @@ import {
   splitSgeSubscript,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
+import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
 import {
   MicroIterationAddForm,
@@ -123,11 +124,16 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
   dataset,
   appMode,
   lang,
+  mediaMap,
   onChangeIndex,
   onClose,
   onOpenFullRseDrawer,
   onOpenModal,
   onAddMicroIteration,
+  onUploadMedia,
+  onUpdateMediaCaption,
+  onDeleteMedia,
+  onOpenLightbox,
 }) => {
   const isEdit = appMode === 'edit';
   const [expandedLearningId, setExpandedLearningId] = useState<string | null>(null);
@@ -138,9 +144,16 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
     setAddingMicro(false);
   }, [focus.nodeKey]);
 
-  const handleSubmitNewMicro = (payload: MicroIterationSubmitPayload) => {
+  const handleSubmitNewMicro = (
+    payload: MicroIterationSubmitPayload,
+    attachedPhotos: File[]
+  ) => {
     if (!onAddMicroIteration) return;
     onAddMicroIteration(payload);
+    attachedPhotos.forEach((file, idx) => {
+      const refKey = idx === 0 ? `micro:${payload.id}` : `micro:${payload.id}::${idx + 1}`;
+      onUploadMedia(refKey, file);
+    });
     setAddingMicro(false);
   };
 
@@ -500,9 +513,20 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
             </section>
           )}
 
-          {/* BLOCK 4: Mikro-Iterationen */}
-          {(focus.micros.length > 0 || (isEdit && Boolean(onAddMicroIteration))) && (
+          {/* BLOCK 4: Medien (Multi-Foto-Karussell, object-contain) & Mikro-Iterationen */}
           <section className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+            <EventMediaCarousel
+              eventId={focus.event.eventId}
+              mediaRef={focus.event.mediaRef}
+              title={`${focus.rse.rseId} (${focus.version.engineeringGenId}) – ${focus.rse.name}`}
+              mediaMap={mediaMap}
+              appMode={appMode}
+              onUploadFile={onUploadMedia}
+              onUpdateCaption={onUpdateMediaCaption}
+              onDelete={onDeleteMedia}
+              onOpenLightbox={onOpenLightbox}
+            />
+
             {(focus.micros.length > 0 || (isEdit && Boolean(onAddMicroIteration))) && (
               <div className="rounded-xl border border-blue-200/80 bg-blue-50/40 p-3 dark:border-blue-900/60 dark:bg-blue-950/20">
                 <div className="flex items-center justify-between gap-2">
@@ -577,6 +601,22 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
                               <strong className="text-slate-500">Ergebnis:</strong> {m.result}
                             </p>
                           )}
+                          <div className="mt-2">
+                            <EventMediaCarousel
+                              eventId={m.id}
+                              baseRefKey={`micro:${m.id}`}
+                              mediaRef={m.mediaRef}
+                              title={`${m.subVersionId || m.id} (${m.detailBox})`}
+                              emptyLabel="Foto(s) zu dieser Mikro-Iteration hinzufügen"
+                              mediaMap={mediaMap}
+                              appMode={appMode}
+                              compact
+                              onUploadFile={onUploadMedia}
+                              onUpdateCaption={onUpdateMediaCaption}
+                              onDelete={onDeleteMedia}
+                              onOpenLightbox={onOpenLightbox}
+                            />
+                          </div>
                         </div>
                       );
                     })}
@@ -585,7 +625,6 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
               </div>
             )}
           </section>
-          )}
         </div>
 
         {/* Footer: Jump to Full RSE Deep-Dive Drawer */}

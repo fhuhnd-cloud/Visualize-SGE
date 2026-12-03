@@ -243,6 +243,12 @@ export const Header: React.FC<HeaderProps> = ({
       icon: <BarChart3 className="h-3.5 w-3.5 shrink-0" />,
     },
     {
+      key: 'media',
+      label: 'Fotos',
+      shortLabel: 'Fotos',
+      icon: <Camera className="h-3.5 w-3.5 shrink-0" />,
+    },
+    {
       key: 'tables',
       label: 'Tabellen',
       shortLabel: 'Tabellen',
@@ -252,7 +258,8 @@ export const Header: React.FC<HeaderProps> = ({
 
   const showDetailSwitcher =
     activeView === 'board' || activeView === 'swimlane2d' || activeView === 'matrix';
-  const showPhotoToggle = false;
+  const showPhotoToggle =
+    detailLevel >= 1 && (activeView === 'swimlane2d' || activeView === 'board');
   const showMinimalColorsToggle =
     (activeView === 'swimlane2d' || activeView === 'board') && detailLevel === 0;
   const showKombiLinesToggle =

@@ -74,12 +74,12 @@ import {
   upsertRseEvent,
 } from './utils/sgeMutations';
 import {
-  clearAllMediaInIndexedDb,
   clearPersistedDatasetInIndexedDb,
   createEmptyEdits,
   deleteMediaFromIndexedDb,
   downloadProjectJsonBackup,
   downloadProjectZipPackage,
+  loadAllMediaFromIndexedDb,
   loadPaletteFromLocalStorage,
   loadPersistedDatasetFromIndexedDb,
   parseProjectJsonBackup,
@@ -172,7 +172,7 @@ export default function App() {
   const [defaultDrawerMode, setDefaultDrawerMode] = useState<DrawerDisplayMode>('sidebar');
   const [drawerDisplayMode, setDrawerDisplayMode] = useState<DrawerDisplayMode>('sidebar');
   const [drawerFocusRequest, setDrawerFocusRequest] = useState<DrawerFocusRequest | null>(null);
-  const [showPhotos, setShowPhotos] = useState<boolean>(false);
+  const [showPhotos, setShowPhotos] = useState<boolean>(true);
   const [showMinimalColors, setShowMinimalColors] = useState<boolean>(true);
   const [showKombiLines, setShowKombiLines] = useState<boolean>(false);
   const [isExportingPng, setIsExportingPng] = useState<boolean>(false);
@@ -438,8 +438,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Purge all previously cached photos/attachments cleanly and load the newest Excel from public/
-    clearAllMediaInIndexedDb().then(() => setMediaMap({}));
+    loadAllMediaFromIndexedDb().then(setMediaMap);
     loadBundledDefault(false);
   }, [loadBundledDefault]);
 

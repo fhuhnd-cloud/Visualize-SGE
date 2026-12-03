@@ -1147,7 +1147,7 @@ export function parseExcelBuffer(
         stepIdRaw,
         stepIds: parseIdList(stepIdRaw),
         reviewStatus: acc.get(['Pruefstatus_Inhalt']),
-        mediaRef: '',
+        mediaRef: acc.get(['Medien_Ref']),
         metricLabel: acc.get(['Kennwert_Label', 'Kennwert']),
         plannedValue: acc.get(['Soll_Wert', 'Soll_Planungswert', 'Planungswert']),
         actualValue: acc.get(['Ist_Wert', 'Ist_Messwert', 'Messwert']),
@@ -1289,7 +1289,7 @@ export function parseExcelBuffer(
         involvedLanes: acc.get(['Beteiligte_Spuren']),
         variationType: rawVar,
         rationale: acc.get(['Begruendung_Funktionsintegration']),
-        mediaRef: '',
+        mediaRef: acc.get(['Medien_Ref']),
         rowIndex: row.rowIndex,
       });
     }
@@ -1332,7 +1332,7 @@ export function parseExcelBuffer(
         change,
         result: acc.get(['Beobachtetes Ergebnis']),
         evaluation,
-        mediaRef: '',
+        mediaRef: acc.get(['Medien_Ref']),
         isPlaceholder,
         rowIndex: row.rowIndex,
       });

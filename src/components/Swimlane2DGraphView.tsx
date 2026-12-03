@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Box,
+  Camera,
   ChevronDown,
   ChevronRight,
   Edit3,
@@ -91,7 +92,9 @@ import {
   FocusNodeDescriptor,
 } from './DirectConnectionsStage';
 import { ModalState } from './EntityEditModals';
+import { EventMediaCarousel } from './EventMediaCarousel';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
+import { ImageCropModal } from './ImageCropModal';
 import { LightboxPayload } from './LightboxModal';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { ReferenceBarAndTable } from './ReferenceBarAndTable';
@@ -100,6 +103,7 @@ import {
   SgeStage3DetailPanel,
   Stage3FocusContext,
 } from './SgeStage3DetailPanel';
+import { getEventMediaList, getNextEventMediaRefKey } from '../utils/storage';
 
 interface Swimlane2DGraphViewProps {
   dataset: SgeDataset;
@@ -292,6 +296,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const headerTrackRef = useRef<HTMLDivElement>(null);
+  const quickPhotoInputRef = useRef<HTMLInputElement>(null);
 
   // Active Anlagenteil filter in Gesamtsystem bar (Default: only 'sortiermodul')
   const [domainFilter, setDomainFilter] = useState<'all' | 'waschanlage' | 'sortiermodul'>(
@@ -350,6 +355,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null);
   // Clicked combined tile nodeKey (all detail levels 0–3) for inline "Kombiniert mit:" menu directly beneath the tile
   const [kombiMenuNodeKey, setKombiMenuNodeKey] = useState<string | null>(null);
+
+  // Quick photo upload directly from any card in Edit Mode (opens Crop + Rotate modal)
+  const [quickPhotoEventId, setQuickPhotoEventId] = useState<string | null>(null);
+  const [pendingQuickCrop, setPendingQuickCrop] = useState<{ eventId: string; file: File } | null>(
+    null
+  );
 
   // Enabled arrow categories (controlled via Filter Row A)
   const [enabledArrowTypes, setEnabledArrowTypes] = useState<EdgeCategory[]>(ALL_EDGE_CATEGORIES);
@@ -3340,6 +3351,13 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         const micros = col.versions.flatMap(
                                           (v) => microByVerKey.get(`${rse.rseId}::${v.versionKey}`) ?? []
                                         );
+                                        const eventPhotos = isSyntheticCv
+                                          ? []
+                                          : getEventMediaList(
+                                              activeEv.eventId,
+                                              activeEv.mediaRef,
+                                              mediaMap
+                                            );
                                         const kombisAtNode = activeEv.kombiPartIds;
                                         const scopedKombiKeys = kombisAtNode.map(
                                           (k) => `${col.colId}::${k}`
@@ -4043,23 +4061,37 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                             </button>
                                                           )}
                                                           {isEdit && !isSyntheticCv && (
-                                                            <button
-                                                              type="button"
-                                                              onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                onOpenModal({
-                                                                  kind: 'upsert-event',
-                                                                  rseId: rse.rseId,
-                                                                  versionKey:
-                                                                    col.primaryVersion.versionKey,
-                                                                  existing: activeEv,
-                                                                });
-                                                              }}
-                                                              title="Schritt / Soll-Ist bearbeiten"
-                                                              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                                            >
-                                                              <Edit3 className="h-2.5 w-2.5" />
-                                                            </button>
+                                                            <>
+                                                              <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                  e.stopPropagation();
+                                                                  setQuickPhotoEventId(activeEv.eventId);
+                                                                  quickPhotoInputRef.current?.click();
+                                                                }}
+                                                                title={`Foto zu ${seqLabel} hinzufügen`}
+                                                                className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                              >
+                                                                <Camera className="h-2.5 w-2.5" />
+                                                              </button>
+                                                              <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                  e.stopPropagation();
+                                                                  onOpenModal({
+                                                                    kind: 'upsert-event',
+                                                                    rseId: rse.rseId,
+                                                                    versionKey:
+                                                                      col.primaryVersion.versionKey,
+                                                                    existing: activeEv,
+                                                                  });
+                                                                }}
+                                                                title="Schritt / Soll-Ist bearbeiten"
+                                                                className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                              >
+                                                                <Edit3 className="h-2.5 w-2.5" />
+                                                              </button>
+                                                            </>
                                                           )}
                                                         </div>
                                                       )}
@@ -4113,24 +4145,47 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                             <Minimize2 className="h-2.5 w-2.5" />
                                                           </button>
                                                         )}
-                                                        {isEdit && !isSyntheticCv && (
-                                                          <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                              e.stopPropagation();
-                                                              onOpenModal({
-                                                                kind: 'upsert-event',
-                                                                rseId: rse.rseId,
-                                                                versionKey:
-                                                                  col.primaryVersion.versionKey,
-                                                                existing: activeEv,
-                                                              });
-                                                            }}
-                                                            title="Schritt / Soll-Ist bearbeiten"
-                                                            className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                        {eventPhotos.length > 0 && (
+                                                          <span
+                                                            title={`${eventPhotos.length} Foto(s)`}
+                                                            className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                                                           >
-                                                            <Edit3 className="h-2.5 w-2.5" />
-                                                          </button>
+                                                            <Camera className="h-2.5 w-2.5" />
+                                                            {eventPhotos.length}
+                                                          </span>
+                                                        )}
+                                                        {isEdit && !isSyntheticCv && (
+                                                          <>
+                                                            <button
+                                                              type="button"
+                                                              onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setQuickPhotoEventId(activeEv.eventId);
+                                                                quickPhotoInputRef.current?.click();
+                                                              }}
+                                                              title={`Foto zu ${seqLabel} hinzufügen`}
+                                                              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                            >
+                                                              <Camera className="h-2.5 w-2.5" />
+                                                            </button>
+                                                            <button
+                                                              type="button"
+                                                              onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                onOpenModal({
+                                                                  kind: 'upsert-event',
+                                                                  rseId: rse.rseId,
+                                                                  versionKey:
+                                                                    col.primaryVersion.versionKey,
+                                                                  existing: activeEv,
+                                                                });
+                                                              }}
+                                                              title="Schritt / Soll-Ist bearbeiten"
+                                                              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                                            >
+                                                              <Edit3 className="h-2.5 w-2.5" />
+                                                            </button>
+                                                          </>
                                                         )}
                                                       </div>
                                                     </div>
@@ -4310,6 +4365,27 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     )}
                                                   </>
                                                 )}
+
+                                                {/* OPTIONAL PHOTOS (Detail Levels 1–3 when "Fotos anzeigen" is ON; object-contain) */}
+                                                {showPhotos &&
+                                                  rowDetailLevel >= 1 &&
+                                                  (eventPhotos.length > 0 ||
+                                                    (rowDetailLevel === 3 && isEdit && !isSyntheticCv)) && (
+                                                    <div className="px-2 pb-2 pt-1">
+                                                      <EventMediaCarousel
+                                                        eventId={activeEv.eventId}
+                                                        mediaRef={activeEv.mediaRef}
+                                                        title={`${rse.rseId} (${formatSgeCodeUnicode(col.labelTop)}) – ${fullCardTitle}`}
+                                                        mediaMap={mediaMap}
+                                                        appMode={appMode}
+                                                        compact
+                                                        onUploadFile={onUploadMedia}
+                                                        onUpdateCaption={onUpdateMediaCaption}
+                                                        onDelete={onDeleteMedia}
+                                                        onOpenLightbox={onOpenLightbox}
+                                                      />
+                                                    </div>
+                                                  )}
 
                                                 {/* STAGE 2/3: EXPANDED CARD BODY ("Ref (n)" completely removed!) */}
                                                 {isExpanded && (
@@ -4729,6 +4805,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           lang={lang}
           palette={palette}
           darkMode={darkMode}
+          showPhotos={showPhotos}
+          mediaMap={mediaMap}
           tileNumberByNodeKey={tileNumberByNodeKey}
           eventsByRseId={eventsByRseId}
           microByVerKey={microByVerKey}
@@ -4766,6 +4844,39 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           onOpenLightbox={onOpenLightbox}
         />
       )}
+
+      {/* Quick Photo Upload Input + Crop/Rotate Modal for individual steps in Edit Mode */}
+      {isEdit && (
+        <input
+          ref={quickPhotoInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file && quickPhotoEventId && file.type.match(/^image\/(png|jpeg|jpg|webp)$/i)) {
+              setPendingQuickCrop({ eventId: quickPhotoEventId, file });
+            }
+            e.target.value = '';
+          }}
+        />
+      )}
+
+      <ImageCropModal
+        file={pendingQuickCrop?.file ?? null}
+        onCancel={() => {
+          setPendingQuickCrop(null);
+          setQuickPhotoEventId(null);
+        }}
+        onConfirm={(croppedFile) => {
+          if (pendingQuickCrop) {
+            const nextKey = getNextEventMediaRefKey(pendingQuickCrop.eventId, mediaMap);
+            onUploadMedia(nextKey, croppedFile);
+          }
+          setPendingQuickCrop(null);
+          setQuickPhotoEventId(null);
+        }}
+      />
 
       <HoverTooltip data={tooltip} />
     </div>

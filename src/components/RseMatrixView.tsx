@@ -38,6 +38,7 @@ import {
 import { ModalState } from './EntityEditModals';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
 import { LightboxPayload } from './LightboxModal';
+import { MediaDropzone } from './MediaDropzone';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
@@ -103,6 +104,10 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   onSelectRse,
   onSelectVersionIndex,
   onOpenModal,
+  onUploadMedia,
+  onUpdateMediaCaption,
+  onDeleteMedia,
+  onOpenLightbox,
 }) => {
   const isEdit = appMode === 'edit';
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
@@ -943,6 +948,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
 
         <div className="mt-3 grid grid-cols-1 gap-3.5 lg:grid-cols-2 2xl:grid-cols-3">
           {dataset.kombis.map((kombi) => {
+            const refKey = kombi.mediaRef || `kombi:${kombi.kombiId}`;
             const kCol = getKombiColor(kombi.kombiId, kombiColorMap);
             const isKombiCardActive = activeKombiSet.has(kombi.kombiId);
             return (
@@ -1014,6 +1020,21 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div className="mt-3">
+                  <MediaDropzone
+                    refKey={refKey}
+                    mediaRefLabel={kombi.mediaRef}
+                    title={`${kombi.kombiId}: ${kombi.partName}`}
+                    attachment={mediaMap[refKey] ?? mediaMap[`kombi:${kombi.kombiId}`]}
+                    appMode={appMode}
+                    compact
+                    onUploadFile={onUploadMedia}
+                    onUpdateCaption={onUpdateMediaCaption}
+                    onDelete={onDeleteMedia}
+                    onOpenLightbox={onOpenLightbox}
+                  />
                 </div>
               </div>
             );

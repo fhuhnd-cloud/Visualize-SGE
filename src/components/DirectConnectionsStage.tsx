@@ -15,6 +15,7 @@ import {
   CustomPalette,
   DrawerFocusSection,
   LabelDisplayMode,
+  MediaAttachment,
   NomenclatureLang,
   PhaseVersionConfig,
   RseMaster,
@@ -44,6 +45,7 @@ import {
   stripRsePrefix,
 } from '../utils/sgeVisualConfig';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
+import { getEventMediaList } from '../utils/storage';
 
 export interface FocusNodeDescriptor {
   nodeKey: string;
@@ -71,6 +73,8 @@ interface DirectConnectionsStageProps {
   lang: NomenclatureLang;
   palette: CustomPalette;
   darkMode: boolean;
+  showPhotos: boolean;
+  mediaMap: Record<string, MediaAttachment>;
   tileNumberByNodeKey: Map<string, number>;
   eventsByRseId: Map<string, RsePhaseEvent[]>;
   microByVerKey: Map<string, SgeDataset['microIterations']>;
@@ -111,6 +115,8 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
   lang,
   palette,
   darkMode,
+  showPhotos,
+  mediaMap,
   tileNumberByNodeKey,
   eventsByRseId,
   microByVerKey,
@@ -354,6 +360,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
 
     const linkedCauses = event ? getCausesForEvent(event, dataset) : [];
     const linkedLearnings = event ? getLearningsForEvent(event, dataset) : [];
+    const eventPhotos = event ? getEventMediaList(event.eventId, event.mediaRef, mediaMap) : [];
     const micros = microByVerKey.get(`${rse.rseId}::${version.versionKey}`) ?? [];
     const uniqueMicroBoxLabels = Array.from(
       new Set(micros.map((m) => (m.detailBox || m.subVersionId || m.id).trim()).filter(Boolean))
@@ -665,6 +672,19 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                         </span>
                       </button>
                     ))}
+                  </div>
+                )}
+
+                {showPhotos && eventPhotos.length > 0 && (
+                  <div className="mt-1 flex justify-center rounded border border-slate-200/80 bg-slate-50/80 p-1 dark:border-slate-700 dark:bg-slate-800/70">
+                    <img
+                      src={eventPhotos[0].dataUrl}
+                      alt={eventPhotos[0].caption || shownHeadline}
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.display = 'none';
+                      }}
+                      className="max-h-24 w-full object-contain"
+                    />
                   </div>
                 )}
               </div>

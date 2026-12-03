@@ -54,7 +54,9 @@ import {
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { ModalState } from './EntityEditModals';
+import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
+import { MediaDropzone } from './MediaDropzone';
 import {
   MicroIterationAddForm,
   MicroIterationSubmitPayload,
@@ -132,6 +134,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   onChangeDisplayMode,
   focusRequest,
   palette,
+  mediaMap,
   onClose,
   onSelectRse,
   onSelectVersionIndex,
@@ -143,6 +146,10 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
   onEditMicroIteration,
   onDeleteMicroIteration,
   onOpenModal,
+  onUploadMedia,
+  onUpdateMediaCaption,
+  onDeleteMedia,
+  onOpenLightbox,
 }) => {
   const isEdit = appMode === 'edit';
   const isPopup = displayMode === 'popup';
@@ -572,8 +579,15 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
 
   const defaultMicroBox = microIterations[microIterations.length - 1]?.detailBox || 'Box Manuell';
 
-  const handleSubmitNewMicro = (payload: MicroIterationSubmitPayload) => {
+  const handleSubmitNewMicro = (
+    payload: MicroIterationSubmitPayload,
+    attachedPhotos: File[]
+  ) => {
     onAddMicroIteration(payload);
+    attachedPhotos.forEach((file, idx) => {
+      const refKey = idx === 0 ? `micro:${payload.id}` : `micro:${payload.id}::${idx + 1}`;
+      onUploadMedia(refKey, file);
+    });
     setAddingMicro(null);
   };
 
@@ -836,7 +850,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
 
       {/* Scrollable Body */}
       <div ref={drawerBodyRef} className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
-        {/* Function Summary */}
+        {/* Function Summary + RSE-level Photo */}
         <section className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/50">
           <div>
             <div className="font-semibold text-slate-700 dark:text-slate-300">
@@ -851,6 +865,19 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
               </div>
             )}
           </div>
+
+          <MediaDropzone
+            refKey={`rse:${rse.rseId}`}
+            mediaRefLabel={`media/${rse.rseId.replace('.', '_')}_Uebersicht.png`}
+            title={`${rse.rseId} – ${rse.name}`}
+            attachment={mediaMap[`rse:${rse.rseId}`]}
+            appMode={appMode}
+            compact
+            onUploadFile={onUploadMedia}
+            onUpdateCaption={onUpdateMediaCaption}
+            onDelete={onDeleteMedia}
+            onOpenLightbox={onOpenLightbox}
+          />
         </section>
 
         {/* Edit Mode Quick Creation Bar */}
@@ -944,6 +971,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
 
             {kombis.map((kombi) => {
               const kColor = getKombiColor(kombi.kombiId, kombiColorMap);
+              const refKey = kombi.mediaRef || `kombi:${kombi.kombiId}`;
               return (
                 <div
                   key={kombi.kombiId}
@@ -1014,6 +1042,21 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                         </button>
                       );
                     })}
+                  </div>
+
+                  <div className="mt-3">
+                    <MediaDropzone
+                      refKey={refKey}
+                      mediaRefLabel={kombi.mediaRef}
+                      title={`${kombi.kombiId}: ${kombi.partName}`}
+                      attachment={mediaMap[refKey] ?? mediaMap[`kombi:${kombi.kombiId}`]}
+                      appMode={appMode}
+                      compact
+                      onUploadFile={onUploadMedia}
+                      onUpdateCaption={onUpdateMediaCaption}
+                      onDelete={onDeleteMedia}
+                      onOpenLightbox={onOpenLightbox}
+                    />
                   </div>
                 </div>
               );
@@ -1397,6 +1440,21 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                             onDeleteReference={onDeleteEventReference}
                             onSelectRse={onSelectRse}
                           />
+
+                          {/* Event Photos Carousel (multi-photo per step; side-by-side grid in near-fullscreen Pop-up) */}
+                          <EventMediaCarousel
+                            eventId={ev.eventId}
+                            mediaRef={ev.mediaRef}
+                            title={`${rse.rseId} (${ver.versionKey}) – ${ev.eventId}`}
+                            mediaMap={mediaMap}
+                            appMode={appMode}
+                            compact={!isPopup}
+                            galleryGrid={isPopup}
+                            onUploadFile={onUploadMedia}
+                            onUpdateCaption={onUpdateMediaCaption}
+                            onDelete={onDeleteMedia}
+                            onOpenLightbox={onOpenLightbox}
+                          />
                         </>
                       )}
 
@@ -1592,6 +1650,24 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                         </p>
                                       </div>
                                     )}
+
+                                    <div className="mt-2">
+                                      <EventMediaCarousel
+                                        eventId={m.id}
+                                        baseRefKey={`micro:${m.id}`}
+                                        mediaRef={m.mediaRef}
+                                        title={`${m.subVersionId || m.id} (${m.detailBox})`}
+                                        emptyLabel="Foto(s) zu dieser Mikro-Iteration hinzufügen"
+                                        mediaMap={mediaMap}
+                                        appMode={appMode}
+                                        compact={!isPopup}
+                                        galleryGrid={isPopup}
+                                        onUploadFile={onUploadMedia}
+                                        onUpdateCaption={onUpdateMediaCaption}
+                                        onDelete={onDeleteMedia}
+                                        onOpenLightbox={onOpenLightbox}
+                                      />
+                                    </div>
                                   </li>
                                 );
                               })}

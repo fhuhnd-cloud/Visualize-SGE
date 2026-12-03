@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -102,6 +103,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   detailLevel,
   labelMode = 'kennung',
   tileNumberByNodeKey,
+  showPhotos = true,
   showMinimalColors = true,
   lang,
   activeColorFilters,
@@ -110,6 +112,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   palette,
   searchQuery,
   selectedRseId,
+  mediaMap,
   onSelectRse,
   onQuickStatusChange,
   onAddEventReference,
@@ -222,6 +225,28 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     });
   };
 
+  const photoInfoByRse = useMemo(() => {
+    const countMap = new Map<string, number>();
+    const previewMap = new Map<string, string>();
+    const addPhoto = (rseId: string, url: string) => {
+      countMap.set(rseId, (countMap.get(rseId) ?? 0) + 1);
+      if (!previewMap.has(rseId)) previewMap.set(rseId, url);
+    };
+    for (const r of dataset.rseList) {
+      const att = mediaMap[`rse:${r.rseId}`];
+      if (att?.dataUrl) addPhoto(r.rseId, att.dataUrl);
+    }
+    for (const ev of dataset.events) {
+      const att = (ev.mediaRef ? mediaMap[ev.mediaRef] : undefined) ?? mediaMap[`event:${ev.eventId}`];
+      if (att?.dataUrl) addPhoto(ev.rseId, att.dataUrl);
+    }
+    for (const m of dataset.microIterations) {
+      const att = (m.mediaRef ? mediaMap[m.mediaRef] : undefined) ?? mediaMap[`micro:${m.id}`];
+      if (att?.dataUrl) addPhoto(m.rseId, att.dataUrl);
+    }
+    return { countMap, previewMap };
+  }, [dataset.rseList, dataset.events, dataset.microIterations, mediaMap]);
+
   const searchMatchesRse = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return null;
@@ -329,6 +354,8 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     const perspMarker = effectiveCode
       ? getPerspectiveMarker(effectiveCode, colorMode, palette)
       : null;
+    const photoCount = photoInfoByRse.countMap.get(rse.rseId) ?? 0;
+    const previewImg = photoInfoByRse.previewMap.get(rse.rseId);
     const activeEvent = eventAtVersion ?? latestEventUpToVersion;
     const activeDescription = activeEvent?.stateDescription || rse.functionSummary;
 
@@ -435,6 +462,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             description: activeDescription,
             rationale: activeEvent?.rationale || undefined,
             causeLabel: c0 ? `${c0.id}: ${c0.title}` : undefined,
+            previewImageUrl: previewImg,
           });
         }}
         onMouseMove={(e) =>
@@ -522,6 +550,18 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                   )}
                 </div>
               </div>
+              {showPhotos && previewImg && (
+                <div className="mt-1.5 flex justify-center rounded border border-black/10 bg-white/85 p-1">
+                  <img
+                    src={previewImg}
+                    alt={rse.name}
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.display = 'none';
+                    }}
+                    className="max-h-20 w-full object-contain"
+                  />
+                </div>
+              )}
               {kombiIdsAtVersion.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1">
                   {kombiIdsAtVersion.map((kId) => {
@@ -590,6 +630,15 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             </div>
 
             <div className="flex items-center gap-1 pr-2 pt-1.5 shrink-0">
+              {photoCount > 0 && (
+                <span
+                  title={`${photoCount} Foto(s)`}
+                  className="inline-flex items-center gap-0.5 rounded bg-white/80 px-1 py-0.5 font-mono text-[10px] font-semibold text-slate-700"
+                >
+                  <Camera className="h-2.5 w-2.5" />
+                  {photoCount}
+                </span>
+              )}
               {isEdit && (
                 <button
                   type="button"
@@ -624,6 +673,20 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             >
               {activeDescription}
             </p>
+          )}
+
+          {/* Optional Photos across Detail Levels 1–3 when "Fotos anzeigen" is ON */}
+          {showPhotos && detailLevel >= 1 && previewImg && (
+            <div className="mt-1.5 flex justify-center rounded border border-black/10 bg-white/85 p-1">
+              <img
+                src={previewImg}
+                alt={rse.name}
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                }}
+                className="max-h-24 w-full object-contain"
+              />
+            </div>
           )}
 
           {/* Stufe 3 (Deep Dive): Inline Causes, Micro-Iterations & Learnings */}
