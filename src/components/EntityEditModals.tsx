@@ -169,7 +169,6 @@ interface EntityEditModalsProps {
 const ARROW_TYPES = [
   'Problem für / erfordert',
   'ermöglicht / begünstigt',
-  'kombiniert mit',
   'überarbeitet',
   'übernommen',
 ];
@@ -786,13 +785,11 @@ const UpsertArrowForm: React.FC<
       ? ex.arrowType
       : ex?.category === 'enables'
         ? 'ermöglicht / begünstigt'
-        : ex?.category === 'combinedWith'
-          ? 'kombiniert mit'
-          : ex?.category === 'revised'
-            ? 'überarbeitet'
-            : ex?.category === 'carriedOver'
-              ? 'übernommen'
-              : ARROW_TYPES[0]
+        : ex?.category === 'revised'
+          ? 'überarbeitet'
+          : ex?.category === 'carriedOver'
+            ? 'übernommen'
+            : ARROW_TYPES[0]
   );
   const [causeIdRaw, setCauseIdRaw] = useState(ex?.causeIdRaw || '');
   const [rationale, setRationale] = useState(ex?.rationale || '');

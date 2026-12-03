@@ -41,6 +41,14 @@ html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"].text-\[
 html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[10\.5px\] {
   font-size: calc(10.5px * var(--sge-font-scale, 1));
 }
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"].text-\[9\.5px\],
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[9\.5px\] {
+  font-size: calc(9.5px * var(--sge-font-scale, 1));
+}
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"].text-\[10px\],
+html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[10px\] {
+  font-size: calc(10px * var(--sge-font-scale, 1));
+}
 html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[8px\] {
   font-size: calc(8px * var(--sge-font-scale, 1));
 }
@@ -49,12 +57,6 @@ html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\
 }
 html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[9px\] {
   font-size: calc(9px * var(--sge-font-scale, 1));
-}
-html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[9\.5px\] {
-  font-size: calc(9.5px * var(--sge-font-scale, 1));
-}
-html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[10px\] {
-  font-size: calc(10px * var(--sge-font-scale, 1));
 }
 html[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\[11px\] {
   font-size: calc(11px * var(--sge-font-scale, 1));

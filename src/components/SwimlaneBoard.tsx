@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   AppMode,
@@ -40,10 +41,13 @@ import {
   ALL_STATUS_CODES,
   OVERALL_SYSTEM_NAME,
   SYSTEM_DOMAINS,
+  buildKombiColorMap,
+  buildKombiOutlineBoxShadow,
   formatLaneCodeAndLabel,
   formatSgeCodeUnicode,
   formatStatusCodeDisplay,
   getCardBorderStyle,
+  getKombiColor,
   getLaneDisplayName,
   getPerspectiveMarker,
   getSwatchForStatus,
@@ -70,6 +74,7 @@ interface SwimlaneBoardProps {
   labelMode?: LabelDisplayMode;
   tileNumberByNodeKey?: Map<string, number>;
   showPhotos?: boolean;
+  showMinimalColors?: boolean;
   lang: NomenclatureLang;
   activeColorFilters: StatusColorGroup[];
   activeVariationFilters?: SgeVariationFilterGroup[];
@@ -99,6 +104,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   labelMode = 'kennung',
   tileNumberByNodeKey,
   showPhotos = true,
+  showMinimalColors = true,
   lang,
   activeColorFilters,
   activeVariationFilters = [],
@@ -122,19 +128,37 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
   const [expandedLanes, setExpandedLanes] = useState<Set<string>>(new Set());
   const [showFutureSection, setShowFutureSection] = useState(false);
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
+  const [hoveredRseId, setHoveredRseId] = useState<string | null>(null);
   const [hoveredKombiIds, setHoveredKombiIds] = useState<string[]>([]);
+  const [kombiMenuRseId, setKombiMenuRseId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  const selectedRseKombiIds = useMemo(() => {
-    if (!selectedRseId) return [];
-    const r = dataset.rseList.find((item) => item.rseId === selectedRseId);
-    return r?.currentKombiIds ?? [];
-  }, [dataset.rseList, selectedRseId]);
+  const kombiColorMap = useMemo(() => {
+    const allIds: string[] = [];
+    for (const k of dataset.kombis) allIds.push(k.kombiId);
+    for (const ev of dataset.events) {
+      for (const kId of ev.kombiPartIds) allIds.push(kId);
+    }
+    return buildKombiColorMap(allIds);
+  }, [dataset.kombis, dataset.events]);
 
-  const activeKombiSet = useMemo(() => {
-    const src = hoveredKombiIds.length > 0 ? hoveredKombiIds : selectedRseKombiIds;
-    return new Set(src);
-  }, [hoveredKombiIds, selectedRseKombiIds]);
+  const hoveredKombiSet = useMemo(() => new Set(hoveredKombiIds), [hoveredKombiIds]);
+
+  const hoveredConnectedRseIds = useMemo(() => {
+    if (!hoveredRseId) return null;
+    const set = new Set<string>([hoveredRseId]);
+    for (const arr of dataset.arrows) {
+      if (arr.category === 'combinedWith') continue;
+      if (arr.fromRseId === hoveredRseId && arr.toRseId) set.add(arr.toRseId);
+      if (arr.toRseId === hoveredRseId && arr.fromRseId) set.add(arr.fromRseId);
+    }
+    if (hoveredKombiSet.size > 0) {
+      for (const [id, st] of rseStates.entries()) {
+        if (st.kombiIdsAtVersion.some((k) => hoveredKombiSet.has(k))) set.add(id);
+      }
+    }
+    return set;
+  }, [hoveredRseId, dataset.arrows, hoveredKombiSet, rseStates]);
 
   const dashboardBySpur = useMemo(
     () => new Map(dataset.dashboard.map((d) => [d.spurId, d])),
@@ -302,9 +326,13 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     const borderVisual = getCardBorderStyle(isFinal, isRemoved);
 
     const cardKombiIds = kombiIdsAtVersion;
-    const isKombiHighlighted =
-      activeKombiSet.size > 0 && cardKombiIds.some((k) => activeKombiSet.has(k));
-    const isKombiDimmed = activeKombiSet.size > 0 && !isKombiHighlighted;
+    const matchedKombiColors = cardKombiIds
+      .filter((k) => hoveredKombiSet.has(k))
+      .map((k) => getKombiColor(k, kombiColorMap).stroke);
+    const isKombiHighlighted = matchedKombiColors.length > 0;
+    const kombiOutlineShadow = buildKombiOutlineBoxShadow(matchedKombiColors, detailLevel === 0);
+    const isHoverFaded =
+      Boolean(hoveredConnectedRseIds) && !hoveredConnectedRseIds!.has(rse.rseId);
     const tileSeqNum = tileNumberByNodeKey?.get(`${rse.rseId}::${selectedVersion.versionKey}`);
     const renderBoardLabel = () =>
       labelMode === 'laufnummer' ? (
@@ -326,20 +354,64 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     const linkedLearnings = activeEvent ? getLearningsForEvent(activeEvent, dataset) : [];
     const rseMicros = showDeepDiveInline ? getMicroIterationsForRse(rse.rseId, dataset) : [];
 
+    const boardKombiPartners: {
+      rseId: string;
+      rseName: string;
+      laufnr: string;
+      kombiId: string;
+    }[] = [];
+    if (isCompact && cardKombiIds.length > 0) {
+      const seen = new Set<string>();
+      for (const kId of cardKombiIds) {
+        for (const [otherId, otherSt] of rseStates.entries()) {
+          if (otherId === rse.rseId) continue;
+          if (
+            (otherSt.presence === 'active' || otherSt.presence === 'removed_here') &&
+            otherSt.kombiIdsAtVersion.includes(kId)
+          ) {
+            const pairKey = `${kId}::${otherId}`;
+            if (seen.has(pairKey)) continue;
+            seen.add(pairKey);
+            const pSeq = tileNumberByNodeKey?.get(`${otherId}::${selectedVersion.versionKey}`);
+            boardKombiPartners.push({
+              rseId: otherId,
+              rseName: otherSt.rse.name,
+              laufnr: pSeq !== undefined ? String(pSeq) : stripRsePrefix(otherId),
+              kombiId: kId,
+            });
+          }
+        }
+      }
+    }
+
     return (
+      <div key={rse.rseId} className="relative flex flex-col">
       <article
-        key={rse.rseId}
         data-sge-tile="true"
+        data-interactive-node="true"
         role="button"
         tabIndex={0}
-        onClick={() => onSelectRse(rse.rseId)}
+        onClick={() => {
+          if (isCompact && boardKombiPartners.length > 0) {
+            setKombiMenuRseId((prev) => (prev === rse.rseId ? null : rse.rseId));
+          } else {
+            setKombiMenuRseId(null);
+          }
+          onSelectRse(rse.rseId);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
+            if (isCompact && boardKombiPartners.length > 0) {
+              setKombiMenuRseId((prev) => (prev === rse.rseId ? null : rse.rseId));
+            } else {
+              setKombiMenuRseId(null);
+            }
             onSelectRse(rse.rseId);
           }
         }}
         onMouseEnter={(e) => {
+          setHoveredRseId(rse.rseId);
           if (cardKombiIds.length > 0) setHoveredKombiIds(cardKombiIds);
           const c0 = linkedCauses[0];
           setTooltip({
@@ -359,31 +431,46 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
           setTooltip((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev))
         }
         onMouseLeave={() => {
+          setHoveredRseId(null);
           setHoveredKombiIds([]);
           setTooltip(null);
         }}
         style={{
-          backgroundColor: isMinimal ? borderVisual.bgHex : swatch.bg,
-          borderColor: borderVisual.borderColor,
+          backgroundColor: isMinimal
+            ? showMinimalColors && effectiveCode
+              ? swatch.bg
+              : borderVisual.bgHex
+            : swatch.bg,
+          borderColor: isKombiHighlighted
+            ? matchedKombiColors[0]
+            : isMinimal && showMinimalColors && effectiveCode
+              ? swatch.border
+              : borderVisual.borderColor,
           borderWidth: `${borderVisual.borderWidth}px`,
           borderStyle: borderVisual.borderStyle,
+          ...(kombiOutlineShadow ? { boxShadow: kombiOutlineShadow } : {}),
         }}
         className={`group relative flex flex-col justify-between overflow-hidden rounded-lg text-left transition-all cursor-pointer ${
-          isMinimal ? 'px-2 py-1.5' : 'p-0'
+          isMinimal ? 'px-1.5 py-0.5' : 'p-0'
         } ${
           isKombiHighlighted
-            ? 'ring-2 ring-teal-500 ring-offset-1 shadow-md dark:ring-teal-400 dark:ring-offset-slate-950'
+            ? 'shadow-md'
             : isSelected
               ? 'ring-2 ring-slate-900 ring-offset-2 shadow-md dark:ring-white dark:ring-offset-slate-950'
               : 'hover:shadow-sm hover:brightness-[0.98]'
-        } ${!isMatch ? 'opacity-20 saturate-50 hover:opacity-75' : isKombiDimmed ? 'opacity-35 hover:opacity-85' : 'opacity-100'}`}
+        } ${!isMatch ? 'opacity-20 saturate-50 hover:opacity-75' : isHoverFaded ? 'opacity-[0.68]' : 'opacity-100'}`}
       >
         {isMinimal ? (
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-300/90 bg-white/95 px-1.5 py-0.5 text-[11px] font-extrabold leading-none text-slate-900 shadow-2xs">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="inline-flex shrink-0 items-center justify-center rounded border border-black/15 bg-white/90 px-1 py-0.5 text-[10px] font-extrabold leading-none text-slate-900 shadow-2xs">
               {renderBoardLabel()}
             </span>
-            <span className="truncate text-[10.5px] font-medium text-slate-700">{rse.name}</span>
+            <span
+              style={showMinimalColors && effectiveCode ? { color: swatch.text } : undefined}
+              className="truncate text-[10px] font-semibold leading-tight text-slate-700"
+            >
+              {rse.name}
+            </span>
           </div>
         ) : isCompact ? (
           <div className="flex flex-1 items-stretch min-w-0">
@@ -682,6 +769,63 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
         </>
         )}
       </article>
+
+      {isCompact && kombiMenuRseId === rse.rseId && boardKombiPartners.length > 0 && (
+        <div
+          data-interactive-node="true"
+          onClick={(e) => e.stopPropagation()}
+          className="relative z-20 mt-1.5 rounded-lg border border-slate-300 bg-white/98 p-2 shadow-lg dark:border-slate-600 dark:bg-slate-900/98"
+        >
+          <div className="mb-1 flex items-center justify-between gap-1 border-b border-slate-200/80 pb-1 dark:border-slate-700/80">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-800 dark:text-slate-100">
+              <Link2 className="h-3 w-3 text-teal-600 dark:text-teal-400" />
+              <span>Kombiniert mit:</span>
+            </span>
+            <button
+              type="button"
+              data-export-hide="true"
+              onClick={() => setKombiMenuRseId(null)}
+              className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+          <div className="flex flex-col gap-1">
+            {boardKombiPartners.map((p) => {
+              const pCol = getKombiColor(p.kombiId, kombiColorMap);
+              return (
+                <button
+                  key={`bkm-${p.kombiId}-${p.rseId}`}
+                  type="button"
+                  onClick={() => onSelectRse(p.rseId)}
+                  className="flex w-full items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/75 px-1.5 py-1 text-left transition-colors hover:border-slate-400 hover:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-800/70"
+                >
+                  <span
+                    style={{ backgroundColor: pCol.bg, borderColor: pCol.stroke, color: pCol.text }}
+                    className="shrink-0 rounded border px-1 py-0.5 font-mono text-[8.5px] font-extrabold leading-none"
+                  >
+                    {p.kombiId.replace('KOMBI-', 'K')}
+                  </span>
+                  <span className="shrink-0 font-mono text-[10px] font-extrabold text-slate-900 dark:text-white">
+                    {labelMode === 'laufnummer' ? (
+                      p.laufnr
+                    ) : (
+                      <SgeIndexSpan
+                        code={selectedVersion.engineeringGenId || selectedVersion.generationId}
+                        sup={stripRsePrefix(p.rseId)}
+                      />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-slate-700 dark:text-slate-300">
+                    {p.rseName}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      </div>
     );
   };
 
@@ -690,6 +834,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
     <div
       ref={scrollRef}
       data-main-scroll-container="true"
+      data-export-root="true"
       className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4"
     >
       {/* Overall System Header Frame ("Wasch- und Sortieranlage") */}
@@ -703,6 +848,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-300">
           <div
             role="group"
+            data-export-hide="true"
             aria-label="Anlagenteil auswählen"
             className="inline-flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800/90 p-0.5 font-sans text-[11px]"
           >

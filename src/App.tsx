@@ -88,6 +88,7 @@ import {
   savePaletteToLocalStorage,
   savePersistedDatasetToIndexedDb,
 } from './utils/storage';
+import { exportVisualizationAsPng } from './utils/imageExport';
 
 const DEFAULT_XLSX_URL = '/Duckomat_Entwicklungsdatenbank_SGE_v15.xlsx';
 const FALLBACK_XLSX_URL = '/Duckomat_Entwicklungsdatenbank_v14.xlsx';
@@ -140,6 +141,9 @@ export default function App() {
   const [drawerDisplayMode, setDrawerDisplayMode] = useState<DrawerDisplayMode>('sidebar');
   const [drawerFocusRequest, setDrawerFocusRequest] = useState<DrawerFocusRequest | null>(null);
   const [showPhotos, setShowPhotos] = useState<boolean>(true);
+  const [showMinimalColors, setShowMinimalColors] = useState<boolean>(true);
+  const [showKombiLines, setShowKombiLines] = useState<boolean>(false);
+  const [isExportingPng, setIsExportingPng] = useState<boolean>(false);
   const [palette, setPalette] = useState<CustomPalette>(() => loadPaletteFromLocalStorage());
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -657,6 +661,36 @@ export default function App() {
   const showTimelineBar =
     !topMenuCollapsed && dataset && (activeView === 'board' || activeView === 'matrix');
 
+  const handleExportPng = useCallback(async () => {
+    if (isExportingPng) return;
+    setIsExportingPng(true);
+    try {
+      const viewTag =
+        activeView === 'swimlane2d'
+          ? `Swimlane_Ansicht${detailLevel}`
+          : activeView === 'board'
+            ? `Karten_Ansicht${detailLevel}`
+            : activeView === 'matrix'
+              ? 'Matrix'
+              : activeView;
+      const modeTag = colorMode === 'planning' ? 'ISEM' : 'SGE';
+      const fileName = `Duckomat_${viewTag}_${modeTag}.png`;
+      const result = await exportVisualizationAsPng({
+        fileName,
+        darkMode,
+      });
+      showToast(
+        result.format === 'png'
+          ? `Bild als PNG exportiert (${result.width} × ${result.height} px)`
+          : `Darstellung als SVG exportiert (${result.width} × ${result.height} px)`
+      );
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Bildexport fehlgeschlagen.');
+    } finally {
+      setIsExportingPng(false);
+    }
+  }, [isExportingPng, activeView, detailLevel, colorMode, darkMode, showToast]);
+
   return (
     <div
       onDragOver={handleDragOver}
@@ -683,6 +717,10 @@ export default function App() {
           }}
           showPhotos={showPhotos}
           onToggleShowPhotos={() => setShowPhotos((p) => !p)}
+          showMinimalColors={showMinimalColors}
+          onToggleShowMinimalColors={() => setShowMinimalColors((p) => !p)}
+          showKombiLines={showKombiLines}
+          onToggleShowKombiLines={() => setShowKombiLines((p) => !p)}
           arrowMode={arrowMode}
           onChangeArrowMode={setArrowMode}
           filtersOpen={filtersOpen}
@@ -711,6 +749,8 @@ export default function App() {
           changeCount={changeCount}
           onExcelFileSelected={handleExcelFileSelected}
           onJsonBackupImport={handleJsonBackupImport}
+          onExportPng={handleExportPng}
+          isExportingPng={isExportingPng}
           onExportZip={() => {
             downloadProjectZipPackage(dataset, palette, mediaMap);
             showToast('ZIP-Projektpaket (XLSX + public/media/) erstellt');
@@ -826,6 +866,14 @@ export default function App() {
                 tileNumberByNodeKey={tileNumberByNodeKey}
                 showPhotos={showPhotos}
                 onToggleShowPhotos={() => setShowPhotos((p) => !p)}
+                showMinimalColors={showMinimalColors}
+                showKombiLines={showKombiLines}
+                drawerDisplayMode={drawerDisplayMode}
+                selectedVersionKey={selectedVersion.versionKey}
+                onClearSelection={() => {
+                  setSelectedRseId(null);
+                  setSelectedArrowId(null);
+                }}
                 arrowMode={arrowMode}
                 onChangeArrowMode={setArrowMode}
                 filtersOpen={filtersOpen}
@@ -932,6 +980,7 @@ export default function App() {
                 labelMode={labelMode}
                 tileNumberByNodeKey={tileNumberByNodeKey}
                 showPhotos={showPhotos}
+                showMinimalColors={showMinimalColors}
                 lang={lang}
                 activeColorFilters={activeColorFilters}
                 activeVariationFilters={activeVariationFilters}
@@ -981,6 +1030,7 @@ export default function App() {
                 tileNumberByNodeKey={tileNumberByNodeKey}
                 selectedVersionIndex={selectedVersionIndex}
                 selectedVersion={selectedVersion}
+                showKombiLines={showKombiLines}
                 activeColorFilters={activeColorFilters}
                 activeVariationFilters={activeVariationFilters}
                 colorMode={colorMode}

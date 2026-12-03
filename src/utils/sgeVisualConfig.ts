@@ -715,14 +715,83 @@ export interface EdgeStyleConfig {
 }
 
 export const FLOW_EDGE_CATEGORIES: EdgeCategory[] = ['revised', 'carriedOver'];
-export const CAUSAL_EDGE_CATEGORIES: EdgeCategory[] = ['problemFor', 'enables', 'combinedWith'];
+export const CAUSAL_EDGE_CATEGORIES: EdgeCategory[] = ['problemFor', 'enables'];
 export const ALL_EDGE_CATEGORIES: EdgeCategory[] = [
   'problemFor',
   'enables',
-  'combinedWith',
   'revised',
   'carriedOver',
 ];
+
+/**
+ * Distinct high-contrast color palette for KOMBI combinations.
+ * Guarantees:
+ * - Different KOMBI IDs within the same generation receive different colors.
+ * - The same KOMBI ID receives the exact same color across all generations.
+ */
+export const KOMBI_DISTINCT_COLORS: {
+  stroke: string;
+  bg: string;
+  text: string;
+  darkStroke: string;
+}[] = [
+  { stroke: '#0D9488', bg: '#CCFBF1', text: '#115E59', darkStroke: '#2DD4BF' }, // Teal
+  { stroke: '#7C3AED', bg: '#EDE9FE', text: '#5B21B6', darkStroke: '#A78BFA' }, // Violet
+  { stroke: '#DB2777', bg: '#FCE7F3', text: '#9D174D', darkStroke: '#F472B6' }, // Pink
+  { stroke: '#0284C7', bg: '#E0F2FE', text: '#075985', darkStroke: '#38BDF8' }, // Sky
+  { stroke: '#D97706', bg: '#FEF3C7', text: '#92400E', darkStroke: '#FBBF24' }, // Amber
+  { stroke: '#4F46E5', bg: '#E0E7FF', text: '#3730A3', darkStroke: '#818CF8' }, // Indigo
+  { stroke: '#E11D48', bg: '#FFE4E6', text: '#9F1239', darkStroke: '#FB7185' }, // Rose
+  { stroke: '#059669', bg: '#D1FAE5', text: '#065F46', darkStroke: '#34D399' }, // Emerald
+  { stroke: '#9333EA', bg: '#F3E8FF', text: '#6B21A8', darkStroke: '#C084FC' }, // Purple
+  { stroke: '#EA580C', bg: '#FFEDD5', text: '#9A3412', darkStroke: '#FB923C' }, // Orange
+  { stroke: '#0891B2', bg: '#CFFAFE', text: '#155E75', darkStroke: '#22D3EE' }, // Cyan
+  { stroke: '#65A30D', bg: '#ECFCCB', text: '#3F6212', darkStroke: '#A3E635' }, // Lime
+];
+
+/** Builds a deterministic color map keyed by kombiId across all generations */
+export function buildKombiColorMap(
+  kombiIds: Iterable<string>
+): Map<string, (typeof KOMBI_DISTINCT_COLORS)[number]> {
+  const uniqueSorted = Array.from(new Set(Array.from(kombiIds).filter(Boolean))).sort((a, b) =>
+    a.localeCompare(b, 'de', { numeric: true })
+  );
+  const map = new Map<string, (typeof KOMBI_DISTINCT_COLORS)[number]>();
+  uniqueSorted.forEach((kId, idx) => {
+    map.set(kId, KOMBI_DISTINCT_COLORS[idx % KOMBI_DISTINCT_COLORS.length]);
+  });
+  return map;
+}
+
+export function getKombiColor(
+  kombiId: string,
+  colorMap: Map<string, (typeof KOMBI_DISTINCT_COLORS)[number]>
+): (typeof KOMBI_DISTINCT_COLORS)[number] {
+  const existing = colorMap.get(kombiId);
+  if (existing) return existing;
+  // Deterministic fallback hash if an ad-hoc kombiId appears
+  let hash = 0;
+  for (let i = 0; i < kombiId.length; i++) {
+    hash = (hash * 31 + kombiId.charCodeAt(i)) >>> 0;
+  }
+  return KOMBI_DISTINCT_COLORS[hash % KOMBI_DISTINCT_COLORS.length];
+}
+
+/** Builds a clean non-overlapping layered outline shadow for 1 or multiple KOMBI highlight colors */
+export function buildKombiOutlineBoxShadow(
+  colors: string[],
+  compact = false
+): string | undefined {
+  if (colors.length === 0) return undefined;
+  const unique = Array.from(new Set(colors));
+  const step = compact ? 1.8 : 2.2;
+  return unique
+    .map((c, idx) => {
+      const spread = Number(((idx + 1) * step).toFixed(1));
+      return `0 0 0 ${spread}px ${c}`;
+    })
+    .join(', ');
+}
 
 /** Canonical two-layer arrow taxonomy (Schicht A: Entwicklungsfluss, Schicht B: Kausale Wirkbeziehungen) */
 export const EDGE_STYLES: Record<EdgeCategory, EdgeStyleConfig> = {
@@ -793,7 +862,6 @@ export const EDGE_STYLES: Record<EdgeCategory, EdgeStyleConfig> = {
 export const ARROW_TYPE_OPTIONS: { category: EdgeCategory; label: string; layer: EdgeLayer }[] = [
   { category: 'problemFor', label: 'Problem für / erfordert', layer: 'causal' },
   { category: 'enables', label: 'ermöglicht / begünstigt', layer: 'causal' },
-  { category: 'combinedWith', label: 'kombiniert mit', layer: 'causal' },
   { category: 'revised', label: 'überarbeitet', layer: 'flow' },
   { category: 'carriedOver', label: 'übernommen', layer: 'flow' },
 ];

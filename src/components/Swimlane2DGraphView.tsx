@@ -26,6 +26,7 @@ import {
   ConnectionArrow,
   CustomPalette,
   DetailLevel,
+  DrawerDisplayMode,
   DrawerFocusSection,
   EdgeCategory,
   LabelDisplayMode,
@@ -64,13 +65,17 @@ import {
   OVERALL_SYSTEM_NAME,
   SYSTEM_DOMAINS,
   VARIATION_MARKER_COLORS,
+  buildKombiColorMap,
+  buildKombiOutlineBoxShadow,
   formatLaneCodeAndLabel,
   formatSgeCodeUnicode,
   formatStatusCodeDisplay,
   formatVariationCode,
   getCardBorderStyle,
+  getKombiColor,
   getLaneDisplayName,
   getPerspectiveMarker,
+  getSwatchForStatus,
   makeCompactHeadline,
   normalizeSgeCodeKey,
   resolveLaneSystemDomain,
@@ -80,6 +85,11 @@ import {
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
 import { CompactBarLegend } from './CompactBarLegend';
+import {
+  DirectConnectionsStage,
+  FocusConnectionItem,
+  FocusNodeDescriptor,
+} from './DirectConnectionsStage';
 import { ModalState } from './EntityEditModals';
 import { EventMediaCarousel } from './EventMediaCarousel';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
@@ -104,6 +114,11 @@ interface Swimlane2DGraphViewProps {
   tileNumberByNodeKey: Map<string, number>;
   showPhotos: boolean;
   onToggleShowPhotos: () => void;
+  showMinimalColors: boolean;
+  showKombiLines: boolean;
+  drawerDisplayMode: DrawerDisplayMode;
+  selectedVersionKey?: string;
+  onClearSelection?: () => void;
   arrowMode: ArrowDisplayMode;
   onChangeArrowMode: (mode: ArrowDisplayMode) => void;
   filtersOpen: boolean;
@@ -221,6 +236,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   labelMode,
   tileNumberByNodeKey,
   showPhotos,
+  showMinimalColors,
+  showKombiLines,
+  drawerDisplayMode,
+  selectedVersionKey,
+  onClearSelection,
   arrowMode,
   onChangeArrowMode,
   filtersOpen,
@@ -328,9 +348,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     onAllLanesCollapsedChange(dataset.lanes.length > 0 && collapsedLanes.size >= dataset.lanes.length);
   }, [collapsedLanes, dataset.lanes.length, onAllLanesCollapsedChange]);
 
-  // Targeted column-scoped KOMBI-xx tile-only hover/click highlight (keyed as `${colId}::${kombiId}`)
+  // Targeted column-scoped KOMBI-xx tile-only hover highlight (keyed as `${colId}::${kombiId}`)
   const [hoveredKombiIds, setHoveredKombiIds] = useState<string[]>([]);
-  const [selectedKombiIds, setSelectedKombiIds] = useState<string[]>([]);
+  // Clicked tile nodeKey (`${rseId}::${colId}`) for right-sidebar DirectConnectionsStage
+  const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null);
+  // Clicked combined tile nodeKey in Kompakt-Ansicht (1) for inline "Kombiniert mit:" menu directly beneath the tile
+  const [kombiMenuNodeKey, setKombiMenuNodeKey] = useState<string | null>(null);
 
   // Quick photo upload directly from any card in Edit Mode (opens Crop + Rotate modal)
   const [quickPhotoEventId, setQuickPhotoEventId] = useState<string | null>(null);
@@ -492,17 +515,41 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     [dataset.kombis]
   );
 
+  // Deterministic KOMBI color palette: distinct within each generation, identical across all generations
+  const kombiColorMap = useMemo(() => {
+    const allIds: string[] = [];
+    for (const k of dataset.kombis) allIds.push(k.kombiId);
+    for (const ev of dataset.events) {
+      for (const kId of ev.kombiPartIds) allIds.push(kId);
+    }
+    return buildKombiColorMap(allIds);
+  }, [dataset.kombis, dataset.events]);
+
   useEffect(() => {
-    if (!selectedRseId) setSelectedKombiIds([]);
+    if (!selectedRseId) {
+      setSelectedNodeKey(null);
+      setKombiMenuNodeKey(null);
+    }
   }, [selectedRseId]);
 
-  // Targeted KOMBI-xx IDs highlighted ONLY from directly hovered/clicked KOMBI tiles (never whole RSE rows)
-  const activeKombiSet = useMemo(() => {
-    const set = new Set<string>();
-    const src = hoveredKombiIds.length > 0 ? hoveredKombiIds : selectedKombiIds;
-    src.forEach((k) => set.add(k));
-    return set;
-  }, [hoveredKombiIds, selectedKombiIds]);
+  useEffect(() => {
+    if (detailLevel !== 1) {
+      setKombiMenuNodeKey(null);
+    }
+  }, [detailLevel]);
+
+  // Close Kompakt "Kombiniert mit:" menu on Escape
+  useEffect(() => {
+    if (!kombiMenuNodeKey) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setKombiMenuNodeKey(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [kombiMenuNodeKey]);
+
+  // Targeted KOMBI-xx IDs highlighted ONLY on hover of a combined tile / KOMBI tag in the same column
+  const hoveredKombiSet = useMemo(() => new Set(hoveredKombiIds), [hoveredKombiIds]);
 
   // Precompute RSE states per visible column (for dynamic perspective % bars + lane summaries)
   const rseStatesByColId = useMemo(() => {
@@ -625,7 +672,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     };
 
     // 1. Explicit arrows from Verbindungen_Pfeile (direct Von_RSE_ID/Von_Version -> Nach_RSE_ID/Nach_Version first, fallback to steps)
+    // NOTE: KOMBI ('combinedWith') relations are NEVER rendered as arrows anymore (handled via hover outlines, Kompakt menu & optional vertical dashed lines).
     for (const arrow of dataset.arrows) {
+      if (arrow.category === 'combinedWith') continue;
       if (!enabledArrowTypes.includes(arrow.category)) continue;
       const sFrom = arrow.from ? stepMap.get(arrow.from) : undefined;
       const sTo = arrow.to ? stepMap.get(arrow.to) : undefined;
@@ -733,76 +782,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       }
     }
 
-    // 3. Derived Layer-B 'combinedWith' (kombiniert mit) turquoise arrows linking co-integrated KOMBI tiles
-    if (enabledArrowTypes.includes('combinedWith')) {
-      const groupedByKombiCol = new Map<string, { rseId: string; colId: string; verKey: string }[]>();
-      for (const ev of dataset.events) {
-        if (ev.kombiPartIds.length === 0) continue;
-        if (!showCvCards && ev.statusCode === 'CV') continue;
-        if (isRseCollapsed(ev.rseId)) continue;
-        const vk = versionKeyByNr.get(ev.versionNr);
-        if (!vk) continue;
-        const colId = colIdByVersionKey.get(vk);
-        if (!colId) continue;
-        for (const kId of ev.kombiPartIds) {
-          const gKey = `${kId}::${colId}`;
-          const arr = groupedByKombiCol.get(gKey) ?? [];
-          if (!arr.some((x) => x.rseId === ev.rseId)) {
-            arr.push({ rseId: ev.rseId, colId, verKey: vk });
-          }
-          groupedByKombiCol.set(gKey, arr);
-        }
-      }
-      for (const [gKey, nodes] of groupedByKombiCol.entries()) {
-        if (nodes.length < 2) continue;
-        const [kId] = gKey.split('::');
-        const kombiMeta = kombiById.get(kId);
-        for (let i = 0; i < nodes.length - 1; i++) {
-          const nA = nodes[i];
-          const nB = nodes[i + 1];
-          const fromKey = `${nA.rseId}::${nA.colId}`;
-          const toKey = `${nB.rseId}::${nB.colId}`;
-          if (seenPairs.has(`${fromKey}->${toKey}`) || seenPairs.has(`${toKey}->${fromKey}`)) {
-            continue;
-          }
-          seenPairs.add(`${fromKey}->${toKey}`);
-          const syntheticKombi: ConnectionArrow = {
-            id: `KOMBI_${kId}_${nA.rseId}_${nB.rseId}_${nA.colId}`,
-            from: fromKey,
-            to: toKey,
-            fromRseId: nA.rseId,
-            fromVersionKey: nA.verKey,
-            toRseId: nB.rseId,
-            toVersionKey: nB.verKey,
-            arrowType: `kombiniert mit (${kId})`,
-            category: 'combinedWith',
-            causeIdRaw: '',
-            causeIds: [],
-            laneRef: kombiMeta?.involvedLanes ?? '',
-            rationale:
-              kombiMeta?.rationale ||
-              `Gemeinsame Funktionsintegration ${kId}: ${kombiMeta?.partName ?? ''}`,
-            layoutDirection: 'vertical',
-            rowIndex: 0,
-          };
-          list.push({
-            arrow: syntheticKombi,
-            fromKey,
-            toKey,
-            fromRseId: nA.rseId,
-            toRseId: nB.rseId,
-            fromLabel: formatSgeCodeUnicode(
-              versionByKey.get(nA.verKey)?.engineeringGenId ?? nA.verKey
-            ),
-            toLabel: formatSgeCodeUnicode(
-              versionByKey.get(nB.verKey)?.engineeringGenId ?? nB.verKey
-            ),
-            sameColumn: true,
-            sameNode: false,
-          });
-        }
-      }
-    }
+    // NOTE: Derived 'combinedWith' arrows intentionally removed — KOMBI integrations are
+    // represented exclusively by column-scoped colored hover outlines, Kompakt "Kombiniert mit:" menu,
+    // and optional vertical dashed lines with anchor markers.
 
     // Sort so Layer A (flow) paints subtly behind Layer B (causal)
     list.sort((a, b) => {
@@ -816,9 +798,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     dataset.arrows,
     dataset.steps,
     dataset.rseList,
-    dataset.events,
     eventsByRseId,
-    kombiById,
     showCvCards,
     enabledArrowTypes,
     versionKeyByNr,
@@ -890,6 +870,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     detailLevel,
     colorMode,
     showPhotos,
+    showMinimalColors,
+    showKombiLines,
     showCvCards,
     showLaneSummary,
     labelMode,
@@ -909,20 +891,153 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     return () => obs.disconnect();
   }, [measureBoxes]);
 
+  // Index rendered tile metadata per nodeKey (`${rseId}::${colId}`) for KOMBI vertical lines, hover connections & Focus Stage
+  const renderedNodeMetaByKey = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        descriptor: FocusNodeDescriptor;
+        kombiIds: string[];
+      }
+    >();
+    const visibleDomainIds = new Set<SystemDomainId>(
+      SYSTEM_DOMAINS.filter((d) => domainFilter === 'all' || d.id === domainFilter).map((d) => d.id)
+    );
+
+    for (const rse of dataset.rseList) {
+      const dom =
+        dashboardBySpur.get(rse.spur)?.systemDomain ?? resolveLaneSystemDomain(rse.spur);
+      if (!visibleDomainIds.has(dom)) continue;
+      if (collapsedDomains.has(dom) || collapsedLanes.has(rse.spur)) continue;
+
+      visibleColumns.forEach((col, colIdx) => {
+        const nodeKey = `${rse.rseId}::${col.colId}`;
+        const colNonCvEvents = col.versions
+          .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
+          .filter((e): e is RsePhaseEvent => e !== undefined && e.statusCode !== 'CV');
+
+        let activeEv: RsePhaseEvent | null = colNonCvEvents[colNonCvEvents.length - 1] ?? null;
+
+        if (!activeEv && showCvCards) {
+          const explicitCv = col.versions
+            .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
+            .find((e): e is RsePhaseEvent => e?.statusCode === 'CV');
+          if (explicitCv) {
+            activeEv = explicitCv;
+          } else {
+            const matStatus =
+              matrixByRse.get(rse.rseId)?.statusByVersionKey[col.primaryVersion.versionKey] ?? '';
+            if (matStatus === 'CV') {
+              activeEv = {
+                eventId: `CV_${rse.rseId}_${col.colId}`,
+                rseId: rse.rseId,
+                spur: rse.spur,
+                version: col.primaryVersion.phaseName,
+                versionNr: col.primaryVersion.sortOrder,
+                lookupKey: `${rse.rseId}|${col.primaryVersion.sortOrder}`,
+                statusCode: 'CV',
+                sgeVariation: 'CV',
+                isPlanned: true,
+                planningCategoryFig2: 'Carryover Variation (Blau)',
+                variationType: 'CV (Carryover Variation)',
+                kombiPartIdRaw: rse.currentKombiIdRaw,
+                kombiPartIds: rse.currentKombiIds,
+                stateDescription: `Unveränderte Übernahme (CV) · ${rse.name}`,
+                rationale: '',
+                causeIdRaw: '',
+                causeIds: [],
+                stepIdRaw: '',
+                stepIds: [],
+                reviewStatus: '',
+                mediaRef: '',
+                references: [],
+                rowIndex: 0,
+              };
+            }
+          }
+        }
+
+        if (!activeEv) return;
+
+        const verIdx = versionIndexByKey.get(col.primaryVersion.versionKey) ?? 0;
+        map.set(nodeKey, {
+          descriptor: {
+            nodeKey,
+            rse,
+            colId: col.colId,
+            colLabelTop: col.labelTop,
+            version: col.primaryVersion,
+            versionIndex: verIdx,
+            event: activeEv,
+            isFirstCol: colIdx === 0,
+          },
+          kombiIds: activeEv.kombiPartIds,
+        });
+      });
+    }
+    return map;
+  }, [
+    dataset.rseList,
+    domainFilter,
+    dashboardBySpur,
+    collapsedDomains,
+    collapsedLanes,
+    visibleColumns,
+    eventByVerKey,
+    showCvCards,
+    matrixByRse,
+    versionIndexByKey,
+  ]);
+
+  // Direct incoming/outgoing connected tiles + same-column KOMBI partners for the hovered tile (all views)
+  const hoveredDirectConnectedKeys = useMemo(() => {
+    if (!hoveredNodeKey) return null;
+    const set = new Set<string>([hoveredNodeKey]);
+    for (const ra of resolvedArrows) {
+      if (ra.fromKey === hoveredNodeKey || ra.toKey === hoveredNodeKey) {
+        set.add(ra.fromKey);
+        set.add(ra.toKey);
+      }
+    }
+    if (hoveredKombiSet.size > 0) {
+      for (const [nk, meta] of renderedNodeMetaByKey.entries()) {
+        if (meta.kombiIds.some((kId) => hoveredKombiSet.has(`${meta.descriptor.colId}::${kId}`))) {
+          set.add(nk);
+        }
+      }
+    }
+    return set;
+  }, [hoveredNodeKey, resolvedArrows, hoveredKombiSet, renderedNodeMetaByKey]);
+
   // Determine which arrows are visible according to two-layer preset ('causal' | 'all' | 'flow' | 'focus' | 'off')
+  // Plus Requirement 3.1: Hovering ANY tile in ANY view shows its directly incoming & outgoing arrows!
   const visibleArrows = useMemo(() => {
-    if (arrowMode === 'off') return [];
+    if (arrowMode === 'off') {
+      if (!hoveredNodeKey) return [];
+      return resolvedArrows.filter(
+        (ra) => ra.fromKey === hoveredNodeKey || ra.toKey === hoveredNodeKey
+      );
+    }
     if (arrowMode === 'all') return resolvedArrows;
     if (arrowMode === 'causal') {
-      return resolvedArrows.filter((ra) => EDGE_STYLES[ra.arrow.category].layer === 'causal');
+      return resolvedArrows.filter(
+        (ra) =>
+          EDGE_STYLES[ra.arrow.category].layer === 'causal' ||
+          (hoveredNodeKey && (ra.fromKey === hoveredNodeKey || ra.toKey === hoveredNodeKey))
+      );
     }
     if (arrowMode === 'flow') {
-      return resolvedArrows.filter((ra) => EDGE_STYLES[ra.arrow.category].layer === 'flow');
+      return resolvedArrows.filter(
+        (ra) =>
+          EDGE_STYLES[ra.arrow.category].layer === 'flow' ||
+          (hoveredNodeKey && (ra.fromKey === hoveredNodeKey || ra.toKey === hoveredNodeKey))
+      );
     }
 
-    // 'focus' mode: show only arrows connected to hovered node, expanded cards, selected RSE, or hovered/selected arrow
+    // 'focus' mode: show arrows connected to hovered node, expanded cards, selected node/RSE, or hovered/selected arrow
     const focusKeys = new Set<string>();
     if (hoveredNodeKey) focusKeys.add(hoveredNodeKey);
+    if (selectedNodeKey) focusKeys.add(selectedNodeKey);
     if (stage3Focus?.nodeKey) focusKeys.add(stage3Focus.nodeKey);
     expandedCards.forEach((k) => focusKeys.add(k));
 
@@ -930,7 +1045,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       if (hoveredArrowId && ra.arrow.id === hoveredArrowId) return true;
       if (selectedArrowId && ra.arrow.id === selectedArrowId) return true;
       if (focusKeys.has(ra.fromKey) || focusKeys.has(ra.toKey)) return true;
-      if (selectedRseId && (ra.fromRseId === selectedRseId || ra.toRseId === selectedRseId)) {
+      if (
+        !selectedNodeKey &&
+        selectedRseId &&
+        (ra.fromRseId === selectedRseId || ra.toRseId === selectedRseId)
+      ) {
         return true;
       }
       return false;
@@ -939,6 +1058,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     arrowMode,
     resolvedArrows,
     hoveredNodeKey,
+    selectedNodeKey,
     stage3Focus,
     expandedCards,
     hoveredArrowId,
@@ -947,7 +1067,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   ]);
 
   const computedArrowPaths = useMemo(() => {
-    if (arrowMode === 'off') return [];
+    if (visibleArrows.length === 0) return [];
     const results: { resolved: ResolvedArrow; path: string }[] = [];
     for (const resolved of visibleArrows) {
       const src = nodeBoxes.get(resolved.fromKey);
@@ -986,17 +1106,152 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       results.push({ resolved, path });
     }
     return results;
-  }, [arrowMode, visibleArrows, nodeBoxes]);
+  }, [visibleArrows, nodeBoxes]);
 
-  const arrowConnectedNodeKeys = useMemo(() => {
-    const set = new Set<string>();
-    if (arrowMode === 'off') return set;
-    for (const ra of visibleArrows) {
-      set.add(ra.fromKey);
-      set.add(ra.toKey);
+  // Optional subtle vertical dashed KOMBI lines + anchor markers on participating tiles
+  const kombiVerticalTracks = useMemo(() => {
+    if (!showKombiLines) return [];
+    // Group rendered tiles by column -> kombiId
+    const byColKombi = new Map<
+      string,
+      Map<string, { nodeKey: string; rseId: string; box: BoxRect }[]>
+    >();
+
+    for (const [nodeKey, meta] of renderedNodeMetaByKey.entries()) {
+      if (meta.kombiIds.length === 0) continue;
+      const box = nodeBoxes.get(nodeKey);
+      if (!box || box.width < 10 || box.height < 6) continue;
+      const colId = meta.descriptor.colId;
+      let colMap = byColKombi.get(colId);
+      if (!colMap) {
+        colMap = new Map();
+        byColKombi.set(colId, colMap);
+      }
+      for (const kId of meta.kombiIds) {
+        const arr = colMap.get(kId) ?? [];
+        arr.push({ nodeKey, rseId: meta.descriptor.rse.rseId, box });
+        colMap.set(kId, arr);
+      }
     }
-    return set;
-  }, [arrowMode, visibleArrows]);
+
+    const tracks: {
+      trackKey: string;
+      colId: string;
+      kombiId: string;
+      color: string;
+      railX: number;
+      topY: number;
+      bottomY: number;
+      members: { nodeKey: string; rseId: string; box: BoxRect }[];
+    }[] = [];
+
+    for (const [colId, colMap] of byColKombi.entries()) {
+      const validGroups = Array.from(colMap.entries())
+        .filter(([, members]) => members.length >= 2)
+        .sort(([a], [b]) => a.localeCompare(b, 'de', { numeric: true }));
+
+      validGroups.forEach(([kombiId, members], slotIdx) => {
+        const sorted = [...members].sort((a, b) => a.box.cy - b.box.cy);
+        const minLeft = Math.min(...sorted.map((m) => m.box.left));
+        const baseOffset = detailLevel === 0 ? 7 : 6;
+        const step = detailLevel === 0 ? 6 : 5;
+        const railX = Math.max(4, minLeft - baseOffset - slotIdx * step);
+        const swatch = getKombiColor(kombiId, kombiColorMap);
+        tracks.push({
+          trackKey: `${colId}::${kombiId}`,
+          colId,
+          kombiId,
+          color: darkMode ? swatch.darkStroke : swatch.stroke,
+          railX,
+          topY: sorted[0].box.cy,
+          bottomY: sorted[sorted.length - 1].box.cy,
+          members: sorted,
+        });
+      });
+    }
+
+    return tracks;
+  }, [showKombiLines, renderedNodeMetaByKey, nodeBoxes, detailLevel, kombiColorMap, darkMode]);
+
+  // Resolve active clicked nodeKey & directly connected nodes for Right-Sidebar DirectConnectionsStage
+  const effectiveSelectedNodeKey = useMemo(() => {
+    if (!selectedRseId) return null;
+    if (selectedNodeKey && selectedNodeKey.startsWith(`${selectedRseId}::`)) {
+      if (renderedNodeMetaByKey.has(selectedNodeKey)) return selectedNodeKey;
+    }
+    if (selectedVersionKey) {
+      const colId = colIdByVersionKey.get(selectedVersionKey);
+      if (colId && renderedNodeMetaByKey.has(`${selectedRseId}::${colId}`)) {
+        return `${selectedRseId}::${colId}`;
+      }
+    }
+    // Fallback to the latest visible rendered tile of selectedRseId
+    let fallback: string | null = null;
+    for (const col of visibleColumns) {
+      const nk = `${selectedRseId}::${col.colId}`;
+      if (renderedNodeMetaByKey.has(nk)) fallback = nk;
+    }
+    return fallback;
+  }, [
+    selectedRseId,
+    selectedNodeKey,
+    selectedVersionKey,
+    colIdByVersionKey,
+    renderedNodeMetaByKey,
+    visibleColumns,
+  ]);
+
+  const sidebarFocusData = useMemo(() => {
+    if (drawerDisplayMode !== 'sidebar' || !selectedRseId || !effectiveSelectedNodeKey) {
+      return null;
+    }
+    const centerMeta = renderedNodeMetaByKey.get(effectiveSelectedNodeKey);
+    if (!centerMeta) return null;
+
+    const colOrder = new Map(visibleColumns.map((c, idx) => [c.colId, idx]));
+    const incomingMap = new Map<string, FocusConnectionItem>();
+    const outgoingMap = new Map<string, FocusConnectionItem>();
+
+    for (const ra of resolvedArrows) {
+      if (ra.sameNode) continue;
+      if (ra.toKey === effectiveSelectedNodeKey) {
+        const srcMeta = renderedNodeMetaByKey.get(ra.fromKey);
+        if (!srcMeta) continue;
+        const existing = incomingMap.get(ra.fromKey);
+        if (existing) existing.arrows.push(ra.arrow);
+        else incomingMap.set(ra.fromKey, { node: srcMeta.descriptor, arrows: [ra.arrow] });
+      }
+      if (ra.fromKey === effectiveSelectedNodeKey) {
+        const dstMeta = renderedNodeMetaByKey.get(ra.toKey);
+        if (!dstMeta) continue;
+        const existing = outgoingMap.get(ra.toKey);
+        if (existing) existing.arrows.push(ra.arrow);
+        else outgoingMap.set(ra.toKey, { node: dstMeta.descriptor, arrows: [ra.arrow] });
+      }
+    }
+
+    const sortConn = (a: FocusConnectionItem, b: FocusConnectionItem) => {
+      const ca = colOrder.get(a.node.colId) ?? 0;
+      const cb = colOrder.get(b.node.colId) ?? 0;
+      if (ca !== cb) return ca - cb;
+      return a.node.rse.rseId.localeCompare(b.node.rse.rseId, 'de', { numeric: true });
+    };
+
+    return {
+      centerNode: centerMeta.descriptor,
+      incoming: Array.from(incomingMap.values()).sort(sortConn),
+      outgoing: Array.from(outgoingMap.values()).sort(sortConn),
+    };
+  }, [
+    drawerDisplayMode,
+    selectedRseId,
+    effectiveSelectedNodeKey,
+    renderedNodeMetaByKey,
+    visibleColumns,
+    resolvedArrows,
+  ]);
+
+  const isSidebarFocusActive = Boolean(sidebarFocusData);
 
   const activeArrowIds = useMemo(() => {
     if (hoveredArrowId) return new Set([hoveredArrowId]);
@@ -1314,7 +1569,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                 }
               }}
               aria-pressed={arrowMode === 'causal'}
-              title="Nur kausale Wirkbeziehungen anzeigen (Problem für / ermöglicht / kombiniert mit)"
+              title="Nur kausale Wirkbeziehungen anzeigen (Problem für / ermöglicht)"
               className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition-all whitespace-nowrap ${
                 arrowMode === 'causal'
                   ? 'border-orange-500 bg-orange-50 text-orange-900 ring-2 ring-slate-900 ring-offset-1 dark:border-orange-600 dark:bg-orange-950/70 dark:text-orange-200 dark:ring-white'
@@ -1609,7 +1864,10 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
       {/* VIEWPORT-BOUND OVERALL SYSTEM BAR ("Wasch- und Sortieranlage" + Anlagenteil-Auswahl; hidden when menu bar is minimized) */}
       {!topMenuCollapsed && (
-        <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-900 px-3.5 py-1 text-white dark:border-slate-800 dark:bg-slate-950">
+        <div
+          data-export-swimlane-banner="true"
+          className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-900 px-3.5 py-1 text-white dark:border-slate-800 dark:bg-slate-950"
+        >
           <div className="flex items-center gap-2.5">
             <span className="rounded bg-blue-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-300 ring-1 ring-blue-400/40">
               Gesamtsystem
@@ -1621,6 +1879,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             {/* Anlagenteil-Auswahl: Alle | Waschanlage | Sortiermodul (Standard: Sortiermodul) */}
             <div
               role="group"
+              data-export-hide="true"
               aria-label="Anlagenteil auswählen"
               className="inline-flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800/90 p-0.5 text-[11px]"
             >
@@ -1663,12 +1922,14 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       <div className="relative z-20 w-full shrink-0 overflow-hidden border-b border-slate-300 bg-white shadow-xs dark:border-slate-700 dark:bg-slate-900">
         <div
           ref={headerTrackRef}
+          data-export-swimlane-header="true"
           style={{ width: Math.ceil(naturalGridWidth * zoom) }}
           className="will-change-transform"
         >
           {/* Level 1: System Generations Band (hidden when menu bar is minimized; NO "G_1 · G_2" subline!) */}
           {!topMenuCollapsed && (
             <div
+              data-export-grid-cols={gridTemplateColumns}
               style={{ gridTemplateColumns: headerGridTemplateColumns }}
               className="grid border-b border-slate-200 bg-slate-100/95 dark:border-slate-800 dark:bg-slate-950/80"
             >
@@ -1679,6 +1940,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                 {isEdit && (
                   <button
                     type="button"
+                    data-export-hide="true"
                     onClick={() =>
                       onOpenModal({ kind: 'add-version', isNewProductGeneration: true })
                     }
@@ -1719,7 +1981,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-0.5 shrink-0">
+                    <div data-export-hide="true" className="flex items-center gap-0.5 shrink-0">
                       {isEdit && (
                         <>
                           {grpIdx > 0 && onReorderGeneration && (
@@ -1827,6 +2089,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
           {/* Level 2: Compact Single-Line Engineering Generations E_{n,m} + Dynamic Perspective Stacked Bar (pale tinted header row!) */}
           <div
+            data-export-grid-cols={gridTemplateColumns}
             style={{ gridTemplateColumns: headerGridTemplateColumns }}
             className="grid items-stretch border-t border-slate-200 bg-sky-50/75 dark:border-slate-700 dark:bg-slate-800/80"
           >
@@ -1861,7 +2124,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-0.5 min-w-0 shrink-0">
+                    <div data-export-hide="true" className="flex items-center gap-0.5 min-w-0 shrink-0">
                       {isEdit && !col.isCondensedGen && (
                         <>
                           {colIdx > 0 && onReorderVersion && (
@@ -1977,15 +2240,46 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         >
           <div
             ref={contentRef}
+            data-export-swimlane-content="true"
+            data-export-natural-width={naturalGridWidth}
             style={{
               width: naturalGridWidth,
               transform: `scale(${zoom})`,
               transformOrigin: '0 0',
             }}
-            className="relative pb-24"
+            className={`relative pb-24 transition-opacity duration-200 ${
+              isSidebarFocusActive ? 'opacity-25' : 'opacity-100'
+            }`}
           >
-          {/* SVG Causal Arrow Overlay (BEHIND cards by default: z-[2] < card z-10) */}
-          {arrowMode !== 'off' && computedArrowPaths.length > 0 && (
+          {/* SVG Layer 1 (z-[1]): Optional VERY SUBTLE vertical dashed KOMBI lines behind cards/rows */}
+          {showKombiLines && kombiVerticalTracks.length > 0 && (
+            <svg
+              width={contentSize.width}
+              height={contentSize.height}
+              className="pointer-events-none absolute left-0 top-0 z-[1] overflow-visible"
+            >
+              {kombiVerticalTracks.map((track) => {
+                const isTrackHovered = hoveredKombiSet.has(track.trackKey);
+                return (
+                  <line
+                    key={`kombi-line-${track.trackKey}`}
+                    x1={track.railX}
+                    y1={track.topY}
+                    x2={track.railX}
+                    y2={track.bottomY}
+                    stroke={track.color}
+                    strokeWidth={isTrackHovered ? 2 : 1.25}
+                    strokeDasharray="3.5 3.5"
+                    strokeLinecap="round"
+                    opacity={isTrackHovered ? 0.92 : 0.42}
+                  />
+                );
+              })}
+            </svg>
+          )}
+
+          {/* SVG Causal & Flow Arrow Overlay (BEHIND cards by default: z-[2] < card z-10) */}
+          {computedArrowPaths.length > 0 && (
             <svg
               width={contentSize.width}
               height={contentSize.height}
@@ -2023,10 +2317,15 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                   ? style.strokeWidth + 1.4
                   : isHovered
                     ? style.strokeWidth + 1
-                    : style.strokeWidth;
+                    : hoveredNodeKey && isHighlighted
+                      ? style.strokeWidth + 0.5
+                      : style.strokeWidth;
                 const firstCause =
                   arrow.causeIds.length > 0 ? causeById.get(arrow.causeIds[0]) : undefined;
-                const baseOpacity = isSelected || isHovered ? 0.98 : style.defaultOpacity;
+                const baseOpacity =
+                  isSelected || isHovered || (hoveredNodeKey && isHighlighted)
+                    ? 0.96
+                    : style.defaultOpacity;
 
                 return (
                   <g
@@ -2078,8 +2377,80 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             </svg>
           )}
 
+          {/* SVG Foreground KOMBI Anchor Layer (z-[25]): explicit Ansatz-Markierung ONLY on tiles that belong to the combination */}
+          {showKombiLines && kombiVerticalTracks.length > 0 && (
+            <svg
+              width={contentSize.width}
+              height={contentSize.height}
+              className="pointer-events-none absolute left-0 top-0 z-[25] overflow-visible"
+            >
+              {kombiVerticalTracks.map((track) => {
+                const isTrackHovered = hoveredKombiSet.has(track.trackKey);
+                const kombiMeta = kombiById.get(track.kombiId);
+                return (
+                  <g key={`kombi-anchors-${track.trackKey}`}>
+                    {track.members.map((m) => (
+                      <g
+                        key={`anchor-${track.trackKey}-${m.nodeKey}`}
+                        className="pointer-events-auto cursor-pointer"
+                        onMouseEnter={(e) => {
+                          setHoveredKombiIds([track.trackKey]);
+                          setTooltip({
+                            x: e.clientX,
+                            y: e.clientY,
+                            badge: track.kombiId,
+                            title: kombiMeta?.partName || `Funktionsintegration ${track.kombiId}`,
+                            subtitle: `Kombiniert ${track.members.length} RSE in dieser Generation`,
+                            description: kombiMeta?.rationale || undefined,
+                          });
+                        }}
+                        onMouseMove={(e) =>
+                          setTooltip((prev) =>
+                            prev ? { ...prev, x: e.clientX, y: e.clientY } : prev
+                          )
+                        }
+                        onMouseLeave={() => {
+                          setHoveredKombiIds([]);
+                          setTooltip(null);
+                        }}
+                      >
+                        {/* Solid horizontal Ansatz-Steg from vertical rail to exact participating tile edge */}
+                        <line
+                          x1={track.railX}
+                          y1={m.box.cy}
+                          x2={m.box.left}
+                          y2={m.box.cy}
+                          stroke={track.color}
+                          strokeWidth={isTrackHovered ? 2.4 : 1.75}
+                          strokeLinecap="round"
+                          opacity={isTrackHovered ? 1 : 0.88}
+                        />
+                        {/* Haloed anchor node directly on the vertical dashed line */}
+                        <circle
+                          cx={track.railX}
+                          cy={m.box.cy}
+                          r={isTrackHovered ? 4 : 3.2}
+                          fill={track.color}
+                          stroke={darkMode ? '#0F172A' : '#FFFFFF'}
+                          strokeWidth={1.3}
+                        />
+                        {/* Attachment contact marker right at the participating tile border */}
+                        <circle
+                          cx={m.box.left}
+                          cy={m.box.cy}
+                          r={isTrackHovered ? 2.6 : 2.1}
+                          fill={track.color}
+                        />
+                      </g>
+                    ))}
+                  </g>
+                );
+              })}
+            </svg>
+          )}
+
           {/* SVG Foreground Layer (z-30): lifts ONLY the hovered or clicked arrow above all cards */}
-          {arrowMode !== 'off' && (hoveredArrowId || selectedArrowId) && (
+          {computedArrowPaths.length > 0 && (hoveredArrowId || selectedArrowId) && (
             <svg
               width={contentSize.width}
               height={contentSize.height}
@@ -2146,17 +2517,23 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                           : 'bg-indigo-50/60 dark:bg-indigo-950/25'
                       }`}
                     >
-                      <div className="col-span-full flex items-center justify-between gap-3 px-3 py-1.5">
+                      <div
+                        className={`col-span-full flex items-center justify-between gap-3 ${
+                          detailLevel === 0 ? 'px-2.5 py-0.5' : 'px-3 py-1.5'
+                        }`}
+                      >
                         <button
                           type="button"
                           onClick={() => toggleDomain(domain.id)}
                           className="flex items-center gap-2 text-left"
                         >
-                          {isDomainCollapsed ? (
-                            <ChevronRight className="h-4 w-4 text-slate-600 dark:text-slate-300" />
-                          ) : (
-                            <ChevronDown className="h-4 w-4 text-slate-600 dark:text-slate-300" />
-                          )}
+                          <span data-export-hide="true" className="inline-flex shrink-0">
+                            {isDomainCollapsed ? (
+                              <ChevronRight className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" />
+                            )}
+                          </span>
                           <span
                             className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-white ${
                               domain.id === 'waschanlage' ? 'bg-sky-700' : 'bg-indigo-700'
@@ -2178,6 +2555,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                         {isEdit && (
                           <button
                             type="button"
+                            data-export-hide="true"
                             onClick={() =>
                               onOpenModal({
                                 kind: 'add-rse',
@@ -2249,40 +2627,52 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                             >
                               <div
                                 data-sge-tile="true"
-                                className={`flex flex-col justify-center gap-0.5 border-r border-slate-200 px-2 dark:border-slate-700 ${
+                                className={`flex flex-col justify-center gap-0.5 border-r border-slate-200 dark:border-slate-700 ${
                                   showLaneSummary
-                                    ? 'py-1.5'
+                                    ? 'px-2 py-1.5'
                                     : detailLevel === 0
-                                      ? 'py-0.5'
+                                      ? 'px-1.5 py-[1px]'
                                       : isLaneTight
-                                        ? 'py-1'
-                                        : 'py-1.5'
+                                        ? 'px-2 py-1'
+                                        : 'px-2 py-1.5'
                                 }`}
                               >
                                 <div className="flex items-center justify-between gap-1">
                                   <button
                                     type="button"
                                     onClick={() => toggleLane(spurId)}
-                                    className="flex items-center gap-1.5 min-w-0 text-left"
+                                    className="flex items-center gap-1 min-w-0 text-left"
                                   >
-                                    {isCollapsed ? (
-                                      <ChevronRight className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                                    ) : (
-                                      <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                                    )}
-                                    <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white dark:bg-slate-700 shrink-0">
+                                    <span data-export-hide="true" className="inline-flex shrink-0">
+                                      {isCollapsed ? (
+                                        <ChevronRight className={detailLevel === 0 ? 'h-3 w-3 text-slate-500' : 'h-3.5 w-3.5 text-slate-500'} />
+                                      ) : (
+                                        <ChevronDown className={detailLevel === 0 ? 'h-3 w-3 text-slate-500' : 'h-3.5 w-3.5 text-slate-500'} />
+                                      )}
+                                    </span>
+                                    <span
+                                      className={`rounded bg-slate-900 font-mono font-bold text-white dark:bg-slate-700 shrink-0 ${
+                                        detailLevel === 0
+                                          ? 'px-1 py-0 text-[9.5px] leading-tight'
+                                          : 'px-1.5 py-0.5 text-[11px]'
+                                      }`}
+                                    >
                                       {code}
                                     </span>
                                     <span
                                       className={`truncate font-bold text-slate-900 dark:text-white ${
-                                        isLaneTight ? 'text-[11px]' : 'text-[11.5px]'
+                                        detailLevel === 0
+                                          ? 'text-[10px] leading-tight'
+                                          : isLaneTight
+                                            ? 'text-[11px]'
+                                            : 'text-[11.5px]'
                                       }`}
                                     >
                                       {laneName}
                                     </span>
                                   </button>
 
-                                  <div className="flex items-center gap-1 shrink-0">
+                                  <div data-export-hide="true" className="flex items-center gap-1 shrink-0">
                                     {/* Per-Lane Deep Dive Toggle (Icon ONLY, no "DD" letters!) */}
                                     <button
                                       type="button"
@@ -2298,13 +2688,15 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           ? 'Deep Dive für diese Spur beenden'
                                           : 'Nur diese Spur in den Deep Dive ausklappen'
                                       }
-                                      className={`inline-flex h-5 w-5 items-center justify-center rounded border transition-colors ${
+                                      className={`inline-flex items-center justify-center rounded border transition-colors ${
+                                        detailLevel === 0 ? 'h-4 w-4' : 'h-5 w-5'
+                                      } ${
                                         isLaneDeepDive
                                           ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
                                           : 'border-slate-300 bg-white text-slate-600 hover:border-indigo-400 hover:text-indigo-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
                                       }`}
                                     >
-                                      <Layers className="h-3 w-3" />
+                                      <Layers className={detailLevel === 0 ? 'h-2.5 w-2.5' : 'h-3 w-3'} />
                                     </button>
 
                                     {isEdit && dash && (
@@ -2654,7 +3046,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         data-sge-tile="true"
                                         className={`flex items-center justify-between gap-1 border-r border-slate-200 dark:border-slate-800 ${
                                           isRowMinimal
-                                            ? 'px-2 py-0.5'
+                                            ? 'px-1.5 py-[1px]'
                                             : isRowCompact
                                               ? 'px-2.5 py-1'
                                               : 'px-3 py-2'
@@ -2667,12 +3059,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           className="min-w-0 flex-1 text-left"
                                         >
                                           {isRowMinimal ? (
-                                            <div className="flex items-center gap-2 min-w-0">
-                                              <span className="w-[46px] font-mono text-[11px] font-bold text-slate-900 dark:text-white shrink-0">
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                              <span className="w-[38px] font-mono text-[10px] font-bold leading-tight text-slate-900 dark:text-white shrink-0">
                                                 {rse.rseId}
                                               </span>
                                               <span
-                                                className="min-w-0 flex-1 truncate text-[11px] font-medium text-slate-700 dark:text-slate-300"
+                                                className="min-w-0 flex-1 truncate text-[10px] font-medium leading-tight text-slate-700 dark:text-slate-300"
                                                 title={rse.name}
                                               >
                                                 {rse.name}
@@ -2688,20 +3080,23 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 >
                                                   {rse.rseId}
                                                 </span>
-                                                {rse.currentKombiIds.map((kId) => (
-                                                  <span
-                                                    key={kId}
-                                                    style={{
-                                                      backgroundColor: palette.KOMBI.bg,
-                                                      borderColor: palette.KOMBI.border,
-                                                      color: palette.KOMBI.text,
-                                                    }}
-                                                    title={`${kId} – zugehörige Bauteile hervorheben`}
-                                                    className="rounded border px-1 py-0.2 font-mono text-[9px] font-bold"
-                                                  >
-                                                    {kId.replace('KOMBI-', 'K')}
-                                                  </span>
-                                                ))}
+                                                {rse.currentKombiIds.map((kId) => {
+                                                  const kCol = getKombiColor(kId, kombiColorMap);
+                                                  return (
+                                                    <span
+                                                      key={kId}
+                                                      style={{
+                                                        backgroundColor: kCol.bg,
+                                                        borderColor: kCol.stroke,
+                                                        color: kCol.text,
+                                                      }}
+                                                      title={`${kId} – Funktionsintegration`}
+                                                      className="rounded border px-1 py-0.2 font-mono text-[9px] font-bold"
+                                                    >
+                                                      {kId.replace('KOMBI-', 'K')}
+                                                    </span>
+                                                  );
+                                                })}
                                               </div>
                                               <div
                                                 className={`mt-0.5 line-clamp-2 font-medium leading-tight text-slate-700 dark:text-slate-300 ${
@@ -2715,7 +3110,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           )}
                                         </button>
 
-                                        <div className="flex items-center gap-0.5 shrink-0">
+                                        <div data-export-hide="true" className="flex items-center gap-0.5 shrink-0">
                                           {/* Per-RSE Deep Dive Toggle (Icon ONLY, no "DD" letters!) */}
                                           <button
                                             type="button"
@@ -2732,13 +3127,15 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 ? `Deep Dive für ${rse.rseId} beenden`
                                                 : `${rse.rseId} in den Deep Dive ausklappen`
                                             }
-                                            className={`inline-flex h-5 w-5 items-center justify-center rounded border transition-colors ${
+                                            className={`inline-flex items-center justify-center rounded border transition-colors ${
+                                              isRowMinimal ? 'h-[15px] w-[15px]' : 'h-5 w-5'
+                                            } ${
                                               isRseDeepDive
                                                 ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
                                                 : 'border-slate-200 bg-white text-slate-500 hover:border-indigo-400 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
                                             }`}
                                           >
-                                            <Layers className="h-2.5 w-2.5" />
+                                            <Layers className={isRowMinimal ? 'h-2 w-2' : 'h-2.5 w-2.5'} />
                                           </button>
 
                                           {isEdit && (
@@ -2830,7 +3227,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                             <div
                                               key={col.colId}
                                               className={`group/cell relative flex items-center justify-center border-r border-slate-100 last:border-r-0 dark:border-slate-800/70 ${
-                                                isRowMinimal ? 'p-0.5' : 'p-2'
+                                                isRowMinimal ? 'px-0.5 py-0 min-h-[19px]' : 'p-2'
                                               }`}
                                             >
                                               <span
@@ -2841,6 +3238,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 <button
                                                   type="button"
                                                   data-interactive-node="true"
+                                                  data-export-hide="true"
                                                   onClick={() =>
                                                     onOpenModal({
                                                       kind: 'upsert-event',
@@ -2903,37 +3301,102 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         const scopedKombiKeys = kombisAtNode.map(
                                           (k) => `${col.colId}::${k}`
                                         );
+                                        // Column-scoped multi-color KOMBI hover highlight: each combination gets its own distinct color
+                                        const matchedHoveredKombiColors = kombisAtNode
+                                          .filter((k) => hoveredKombiSet.has(`${col.colId}::${k}`))
+                                          .map((k) => {
+                                            const kc = getKombiColor(k, kombiColorMap);
+                                            return darkMode ? kc.darkStroke : kc.stroke;
+                                          });
                                         const isKombiHighlighted =
-                                          activeKombiSet.size > 0 &&
-                                          scopedKombiKeys.some((sk) => activeKombiSet.has(sk));
-                                        const isKombiDimmed =
-                                          activeKombiSet.size > 0 && !isKombiHighlighted;
+                                          matchedHoveredKombiColors.length > 0;
+                                        const kombiOutlineShadow = buildKombiOutlineBoxShadow(
+                                          matchedHoveredKombiColors,
+                                          isRowMinimal
+                                        );
+                                        const isHoverFaded =
+                                          Boolean(hoveredDirectConnectedKeys) &&
+                                          !hoveredDirectConnectedKeys!.has(nodeKey);
 
-                                        // Partner elements for Deep Dive "Kombination mit:" line
+                                        // Same-column partner elements combined with this RSE (for Kompakt "Kombiniert mit:" menu & Deep Dive line)
                                         const kombiPartners: {
                                           rseId: string;
+                                          rseName: string;
                                           laufnr: string;
                                           kombiId: string;
+                                          kombiName: string;
                                         }[] = [];
                                         if (kombisAtNode.length > 0) {
-                                          const seenPartners = new Set<string>();
+                                          const colStates = rseStatesByColId.get(col.colId);
+                                          const seenPartnerPairs = new Set<string>();
                                           for (const kId of kombisAtNode) {
                                             const kMeta = kombiById.get(kId);
-                                            if (!kMeta) continue;
-                                            for (const pId of kMeta.involvedRseIds) {
-                                              if (pId === rse.rseId || seenPartners.has(pId)) continue;
-                                              seenPartners.add(pId);
+                                            const candidateIds = new Set<string>();
+                                            // 1) Any RSE with an event in this column carrying kId
+                                            for (const otherRse of dataset.rseList) {
+                                              if (otherRse.rseId === rse.rseId) continue;
+                                              const hasColEv = col.versions.some((v) =>
+                                                eventByVerKey
+                                                  .get(`${otherRse.rseId}::${v.versionKey}`)
+                                                  ?.kombiPartIds.includes(kId)
+                                              );
+                                              if (hasColEv) {
+                                                candidateIds.add(otherRse.rseId);
+                                                continue;
+                                              }
+                                              const st = colStates?.get(otherRse.rseId);
+                                              if (
+                                                st &&
+                                                (st.presence === 'active' ||
+                                                  st.presence === 'removed_here') &&
+                                                st.kombiIdsAtVersion.includes(kId)
+                                              ) {
+                                                candidateIds.add(otherRse.rseId);
+                                              }
+                                            }
+                                            // 2) Fallback from KOMBI master involvedRseIds if active in this column
+                                            if (kMeta) {
+                                              for (const pId of kMeta.involvedRseIds) {
+                                                if (pId === rse.rseId) continue;
+                                                const st = colStates?.get(pId);
+                                                if (
+                                                  !st ||
+                                                  st.presence === 'active' ||
+                                                  st.presence === 'removed_here'
+                                                ) {
+                                                  candidateIds.add(pId);
+                                                }
+                                              }
+                                            }
+                                            for (const pId of Array.from(candidateIds).sort((a, b) =>
+                                              a.localeCompare(b, 'de', { numeric: true })
+                                            )) {
+                                              const pairKey = `${kId}::${pId}`;
+                                              if (seenPartnerPairs.has(pairKey)) continue;
+                                              seenPartnerPairs.add(pairKey);
                                               const pSeq = tileNumberByNodeKey.get(
                                                 `${pId}::${col.primaryVersion.versionKey}`
                                               );
+                                              const pMaster = rseById.get(pId);
                                               kombiPartners.push({
                                                 rseId: pId,
-                                                laufnr: pSeq !== undefined ? String(pSeq) : stripRsePrefix(pId),
+                                                rseName: pMaster?.name || pId,
+                                                laufnr:
+                                                  pSeq !== undefined
+                                                    ? String(pSeq)
+                                                    : stripRsePrefix(pId),
                                                 kombiId: kId,
+                                                kombiName: kMeta?.partName || kId,
                                               });
                                             }
                                           }
                                         }
+                                        const matrixSwatch = getSwatchForStatus(
+                                          statusCode,
+                                          colorMode,
+                                          palette,
+                                          rse.currentLifecycle
+                                        );
 
                                         // Unique micro-iteration boxes for Deep Dive "Mikro-Iteration Box A_n" line
                                         const uniqueMicroBoxLabels = Array.from(
@@ -3063,12 +3526,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           });
                                         };
 
-                                        // DETAIL LEVEL 0 (MINIMAL): Matrix-like compact Kennung/Laufnummer badge wired to arrows
+                                        // DETAIL LEVEL 0 (MINIMAL): Ultra-compact row with Matrix-colored Kennung/Laufnummer badge (toggleable)
                                         if (isRowMinimal) {
                                           return (
                                             <div
                                               key={col.colId}
-                                              className="group/cell relative flex items-center justify-center border-r border-slate-100 px-1.5 py-1 last:border-r-0 dark:border-slate-800/70"
+                                              className="group/cell relative flex items-center justify-center border-r border-slate-100 px-1 py-[1px] min-h-[19px] last:border-r-0 dark:border-slate-800/70"
                                             >
                                               <button
                                                 type="button"
@@ -3076,7 +3539,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 data-interactive-node="true"
                                                 data-sge-tile="true"
                                                 onClick={() => {
-                                                  setSelectedKombiIds(scopedKombiKeys);
+                                                  setSelectedNodeKey(nodeKey);
                                                   onSelectRse(rse.rseId, verIdx, 'overview');
                                                 }}
                                                 onMouseEnter={(e) => {
@@ -3119,21 +3582,39 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   setTooltip(null);
                                                 }}
                                                 style={{
-                                                  borderColor: borderVisual.borderColor,
-                                                  borderWidth: `${borderVisual.borderWidth}px`,
-                                                  borderStyle: borderVisual.borderStyle,
+                                                  ...(showMinimalColors
+                                                    ? {
+                                                        backgroundColor: matrixSwatch.bg,
+                                                        borderColor: matrixSwatch.border,
+                                                        color: matrixSwatch.text,
+                                                        borderWidth: '1.25px',
+                                                        borderStyle:
+                                                          isRemoved || matrixSwatch.dashed
+                                                            ? 'dashed'
+                                                            : 'solid',
+                                                      }
+                                                    : {
+                                                        borderColor: borderVisual.borderColor,
+                                                        borderWidth: '1.25px',
+                                                        borderStyle: borderVisual.borderStyle,
+                                                      }),
+                                                  ...(kombiOutlineShadow
+                                                    ? { boxShadow: kombiOutlineShadow }
+                                                    : {}),
                                                 }}
-                                                className={`relative z-10 inline-flex items-center justify-center rounded-md px-2 py-1 font-mono text-[10.5px] font-extrabold leading-none text-slate-900 shadow-2xs transition-all dark:text-white ${
-                                                  borderVisual.bgClass
+                                                className={`relative z-10 inline-flex min-h-[16px] items-center justify-center rounded-[4px] px-1.5 py-[1.5px] font-mono text-[9.5px] font-extrabold leading-none shadow-2xs transition-all ${
+                                                  !showMinimalColors
+                                                    ? `${borderVisual.bgClass} text-slate-900 dark:text-white`
+                                                    : ''
                                                 } ${
                                                   !matchesFilter
                                                     ? 'opacity-20 hover:opacity-85'
-                                                    : isKombiDimmed
-                                                      ? 'opacity-35 hover:opacity-90'
+                                                    : isHoverFaded
+                                                      ? 'opacity-[0.68]'
                                                       : 'opacity-100'
                                                 } ${
                                                   isKombiHighlighted
-                                                    ? 'ring-2 ring-teal-500 ring-offset-1 shadow-md'
+                                                    ? 'shadow-sm'
                                                     : hoveredNodeKey === nodeKey ||
                                                         stage3Focus?.nodeKey === nodeKey
                                                       ? 'ring-2 ring-slate-900/80 ring-offset-1 dark:ring-white'
@@ -3153,29 +3634,40 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                           linkedLearnings.length > 0 ||
                                           kombisAtNode.length > 0;
 
+                                        const isKombiMenuOpen =
+                                          isRowCompact &&
+                                          kombiMenuNodeKey === nodeKey &&
+                                          kombiPartners.length > 0;
+
                                         return (
                                           <div
                                             key={col.colId}
                                             className={`group/cell relative flex flex-col justify-center border-r border-slate-100 last:border-r-0 dark:border-slate-800/70 ${
-                                              isRowCompact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+                                              isRowCompact
+                                                ? showKombiLines
+                                                  ? 'pl-5 pr-2 py-1'
+                                                  : 'px-2 py-1'
+                                                : showKombiLines
+                                                  ? 'pl-5 pr-2.5 py-1.5'
+                                                  : 'px-2.5 py-1.5'
                                             }`}
                                           >
                                             <div
                                               data-sge-tile="true"
-                                              className={`relative transition-opacity ${
+                                              className={`relative transition-opacity duration-150 ${
                                                 !matchesFilter
                                                   ? 'opacity-20 hover:opacity-85'
-                                                  : isKombiDimmed
-                                                    ? 'opacity-35 hover:opacity-90'
+                                                  : isHoverFaded
+                                                    ? 'opacity-[0.68]'
                                                     : 'opacity-100'
                                               }`}
                                             >
-                                              {/* TOP-EDGE FIXED 5-SLOT TAGS (Views 1–3): 1) RSE, 2) Mikro-Iterationen, 3) Tests/Befunde, 4) Learnings, 5) Kombi (> 0 only; fixed slots never shift!) */}
+                                              {/* TOP-EDGE FIXED 5-SLOT TAGS (Views 1–3): z-20 so colored KOMBI borders on card body NEVER overlap tags! */}
                                               {hasAnyTopTag && (
                                                 <div
                                                   data-interactive-node="true"
                                                   onClick={(e) => e.stopPropagation()}
-                                                  className="relative z-10 -mb-[1px] grid grid-cols-5 items-end gap-1 px-1.5 whitespace-nowrap"
+                                                  className="relative z-20 -mb-[1px] grid grid-cols-5 items-end gap-1 px-1.5 whitespace-nowrap"
                                                 >
                                                   {/* Slot 1 (left): Anzahl RSE */}
                                                   <div className="flex justify-start">
@@ -3183,7 +3675,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       <button
                                                         type="button"
                                                         onClick={() => {
-                                                          setSelectedKombiIds(scopedKombiKeys);
+                                                          setSelectedNodeKey(nodeKey);
                                                           onSelectRse(rse.rseId, verIdx, 'overview');
                                                         }}
                                                         title={
@@ -3215,7 +3707,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       <button
                                                         type="button"
                                                         onClick={() => {
-                                                          setSelectedKombiIds(scopedKombiKeys);
+                                                          setSelectedNodeKey(nodeKey);
                                                           onSelectRse(rse.rseId, verIdx, 'micros');
                                                         }}
                                                         title={`${micros.length} Mikro-Iterationen${uniqueMicroBoxLabels.length > 0 ? ` (${uniqueMicroBoxLabels.join(', ')})` : ''} – direkt zu Mikro-Iterationen springen`}
@@ -3233,7 +3725,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       <button
                                                         type="button"
                                                         onClick={() => {
-                                                          setSelectedKombiIds(scopedKombiKeys);
+                                                          setSelectedNodeKey(nodeKey);
                                                           onSelectRse(rse.rseId, verIdx, 'causes');
                                                         }}
                                                         title={`${flapCount} Tests, Ursachen & Befunde – direkt zu Befunden springen`}
@@ -3251,7 +3743,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       <button
                                                         type="button"
                                                         onClick={() => {
-                                                          setSelectedKombiIds(scopedKombiKeys);
+                                                          setSelectedNodeKey(nodeKey);
                                                           onSelectRse(rse.rseId, verIdx, 'learnings');
                                                         }}
                                                         title={`${linkedLearnings.length} Methodik-Learnings (${linkedLearnings.map((l) => l.id).join(', ')}) – direkt zu Learnings springen`}
@@ -3263,50 +3755,76 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     )}
                                                   </div>
 
-                                                  {/* Slot 5 (right): Kombi (KOMBI-xx in turquoise, column-scoped highlight) */}
+                                                  {/* Slot 5 (right): Kombi (distinct consistent color per KOMBI-xx, column-scoped hover highlight) */}
                                                   <div className="flex justify-end gap-0.5">
-                                                    {kombisAtNode.map((kId) => (
-                                                      <button
-                                                        key={kId}
-                                                        type="button"
-                                                        onMouseEnter={() =>
-                                                          setHoveredKombiIds([`${col.colId}::${kId}`])
-                                                        }
-                                                        onMouseLeave={() => setHoveredKombiIds([])}
-                                                        onClick={() => {
-                                                          setSelectedKombiIds([`${col.colId}::${kId}`]);
-                                                          onSelectRse(rse.rseId, verIdx, 'kombi');
-                                                        }}
-                                                        style={{
-                                                          backgroundColor: palette.KOMBI.bg,
-                                                          borderColor: palette.KOMBI.border,
-                                                          color: palette.KOMBI.text,
-                                                        }}
-                                                        title={`${kId} – direkt zur Bauteil-Integration springen`}
-                                                        className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 px-1.5 py-[2.5px] font-mono text-[8.5px] font-extrabold leading-none transition-all hover:brightness-95"
-                                                      >
-                                                        <Link2 className="h-2.5 w-2.5 shrink-0" />
-                                                        <span>{kId.replace('KOMBI-', 'K')}</span>
-                                                      </button>
-                                                    ))}
+                                                    {kombisAtNode.map((kId) => {
+                                                      const kCol = getKombiColor(kId, kombiColorMap);
+                                                      return (
+                                                        <button
+                                                          key={kId}
+                                                          type="button"
+                                                          onMouseEnter={() => {
+                                                            setHoveredNodeKey(nodeKey);
+                                                            setHoveredKombiIds([`${col.colId}::${kId}`]);
+                                                          }}
+                                                          onMouseLeave={() => {
+                                                            setHoveredNodeKey(null);
+                                                            setHoveredKombiIds([]);
+                                                          }}
+                                                          onClick={() => {
+                                                            setSelectedNodeKey(nodeKey);
+                                                            if (isRowCompact && kombiPartners.length > 0) {
+                                                              setKombiMenuNodeKey((prev) =>
+                                                                prev === nodeKey ? null : nodeKey
+                                                              );
+                                                            }
+                                                            onSelectRse(rse.rseId, verIdx, 'kombi');
+                                                          }}
+                                                          style={{
+                                                            backgroundColor: kCol.bg,
+                                                            borderColor: kCol.stroke,
+                                                            color: kCol.text,
+                                                          }}
+                                                          title={`${kId} – direkt zur Bauteil-Integration springen`}
+                                                          className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 px-1.5 py-[2.5px] font-mono text-[8.5px] font-extrabold leading-none transition-all hover:brightness-95"
+                                                        >
+                                                          <Link2 className="h-2.5 w-2.5 shrink-0" />
+                                                          <span>{kId.replace('KOMBI-', 'K')}</span>
+                                                        </button>
+                                                      );
+                                                    })}
                                                   </div>
                                                 </div>
                                               )}
 
-                                              {/* CARD BODY: Uniform 1.5px border, pale green fill for final tiles */}
+                                              {/* CARD BODY: Uniform 1.5px border, pale green fill for final tiles, multi-color KOMBI outline on hover without overlapping tags */}
                                               <div
                                                 data-node-key={nodeKey}
                                                 data-interactive-node="true"
                                                 role="button"
                                                 tabIndex={0}
                                                 onClick={() => {
-                                                  setSelectedKombiIds(scopedKombiKeys);
+                                                  setSelectedNodeKey(nodeKey);
+                                                  if (isRowCompact && kombiPartners.length > 0) {
+                                                    setKombiMenuNodeKey((prev) =>
+                                                      prev === nodeKey ? null : nodeKey
+                                                    );
+                                                  } else {
+                                                    setKombiMenuNodeKey(null);
+                                                  }
                                                   onSelectRse(rse.rseId, verIdx, 'overview');
                                                 }}
                                                 onKeyDown={(e) => {
                                                   if (e.key === 'Enter' || e.key === ' ') {
                                                     e.preventDefault();
-                                                    setSelectedKombiIds(scopedKombiKeys);
+                                                    setSelectedNodeKey(nodeKey);
+                                                    if (isRowCompact && kombiPartners.length > 0) {
+                                                      setKombiMenuNodeKey((prev) =>
+                                                        prev === nodeKey ? null : nodeKey
+                                                      );
+                                                    } else {
+                                                      setKombiMenuNodeKey(null);
+                                                    }
                                                     onSelectRse(rse.rseId, verIdx, 'overview');
                                                   }
                                                 }}
@@ -3350,15 +3868,20 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   setTooltip(null);
                                                 }}
                                                 style={{
-                                                  borderColor: borderVisual.borderColor,
+                                                  borderColor: isKombiHighlighted
+                                                    ? matchedHoveredKombiColors[0]
+                                                    : borderVisual.borderColor,
                                                   borderWidth: `${borderVisual.borderWidth}px`,
                                                   borderStyle: borderVisual.borderStyle,
+                                                  ...(kombiOutlineShadow
+                                                    ? { boxShadow: kombiOutlineShadow }
+                                                    : {}),
                                                 }}
                                                 className={`relative z-10 overflow-hidden rounded-xl p-0 text-left shadow-xs transition-all ${
                                                   borderVisual.bgClass
                                                 } ${
                                                   isKombiHighlighted
-                                                    ? 'ring-2 ring-teal-500 ring-offset-1 shadow-md'
+                                                    ? 'shadow-md'
                                                     : hoveredNodeKey === nodeKey ||
                                                         stage3Focus?.nodeKey === nodeKey
                                                       ? 'ring-2 ring-slate-900/80 ring-offset-1 dark:ring-white'
@@ -3379,7 +3902,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
                                                       {((isExpanded && isIndividuallyExpanded) ||
                                                         (isEdit && !isSyntheticCv)) && (
-                                                        <div className="flex items-center gap-0.5 shrink-0">
+                                                        <div data-export-hide="true" className="flex items-center gap-0.5 shrink-0">
                                                           {isExpanded && isIndividuallyExpanded && (
                                                             <button
                                                               type="button"
@@ -3463,7 +3986,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                         )}
                                                       </div>
 
-                                                      <div className="flex items-center gap-1 pr-2 pt-1.5 shrink-0">
+                                                      <div data-export-hide="true" className="flex items-center gap-1 pr-2 pt-1.5 shrink-0">
                                                         {isExpanded && isIndividuallyExpanded && (
                                                           <button
                                                             type="button"
@@ -3609,48 +4132,54 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                                 <span className="font-semibold text-teal-800 dark:text-teal-300">
                                                                   Kombination mit:
                                                                 </span>
-                                                                {kombiPartners.map((partner) => (
-                                                                  <button
-                                                                    key={partner.rseId}
-                                                                    type="button"
-                                                                    onMouseEnter={() =>
-                                                                      setHoveredKombiIds([
-                                                                        `${col.colId}::${partner.kombiId}`,
-                                                                      ])
-                                                                    }
-                                                                    onMouseLeave={() =>
-                                                                      setHoveredKombiIds([])
-                                                                    }
-                                                                    onClick={() => {
-                                                                      setSelectedKombiIds([
-                                                                        `${col.colId}::${partner.kombiId}`,
-                                                                      ]);
-                                                                      onSelectRse(
-                                                                        partner.rseId,
-                                                                        verIdx,
-                                                                        'kombi'
-                                                                      );
-                                                                    }}
-                                                                    style={{
-                                                                      backgroundColor: palette.KOMBI.bg,
-                                                                      borderColor: palette.KOMBI.border,
-                                                                      color: palette.KOMBI.text,
-                                                                    }}
-                                                                    title={`${partner.kombiId}: Partner ${stripRsePrefix(partner.rseId)} öffnen`}
-                                                                    className="inline-flex items-center rounded border px-1 py-[1px] font-mono text-[8.5px] font-extrabold leading-none hover:brightness-95"
-                                                                  >
-                                                                    {labelMode === 'laufnummer' ? (
-                                                                      <span>{partner.laufnr}</span>
-                                                                    ) : (
-                                                                      <SgeIndexSpan
-                                                                        code={col.labelTop}
-                                                                        sup={stripRsePrefix(
-                                                                          partner.rseId
-                                                                        )}
-                                                                      />
-                                                                    )}
-                                                                  </button>
-                                                                ))}
+                                                                {kombiPartners.map((partner) => {
+                                                                  const pCol = getKombiColor(
+                                                                    partner.kombiId,
+                                                                    kombiColorMap
+                                                                  );
+                                                                  return (
+                                                                    <button
+                                                                      key={`${partner.kombiId}-${partner.rseId}`}
+                                                                      type="button"
+                                                                      onMouseEnter={() =>
+                                                                        setHoveredKombiIds([
+                                                                          `${col.colId}::${partner.kombiId}`,
+                                                                        ])
+                                                                      }
+                                                                      onMouseLeave={() =>
+                                                                        setHoveredKombiIds([])
+                                                                      }
+                                                                      onClick={() => {
+                                                                        setSelectedNodeKey(
+                                                                          `${partner.rseId}::${col.colId}`
+                                                                        );
+                                                                        onSelectRse(
+                                                                          partner.rseId,
+                                                                          verIdx,
+                                                                          'kombi'
+                                                                        );
+                                                                      }}
+                                                                      style={{
+                                                                        backgroundColor: pCol.bg,
+                                                                        borderColor: pCol.stroke,
+                                                                        color: pCol.text,
+                                                                      }}
+                                                                      title={`${partner.kombiId}: Partner ${stripRsePrefix(partner.rseId)} (${partner.rseName}) öffnen`}
+                                                                      className="inline-flex items-center rounded border px-1 py-[1px] font-mono text-[8.5px] font-extrabold leading-none hover:brightness-95"
+                                                                    >
+                                                                      {labelMode === 'laufnummer' ? (
+                                                                        <span>{partner.laufnr}</span>
+                                                                      ) : (
+                                                                        <SgeIndexSpan
+                                                                          code={col.labelTop}
+                                                                          sup={stripRsePrefix(
+                                                                            partner.rseId
+                                                                          )}
+                                                                        />
+                                                                      )}
+                                                                    </button>
+                                                                  );
+                                                                })}
                                                               </div>
                                                             )}
                                                           </div>
@@ -3851,12 +4380,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 )}
                                               </div>
 
-                                              {/* BOTTOM-EDGE REGISTER TAGS (Views 1–3): Flush alignment (-mt-[1px]), > 0 only with fixed slots, BASE centered alone ONLY in Column 1 (G_1)! */}
+                                              {/* BOTTOM-EDGE REGISTER TAGS (Views 1–3): z-20 so colored KOMBI outlines NEVER overlap tags! */}
                                               {isFirstCol ? (
                                                 <div
                                                   data-interactive-node="true"
                                                   onClick={(e) => e.stopPropagation()}
-                                                  className="relative z-10 -mt-[1px] flex items-start justify-center px-1 whitespace-nowrap"
+                                                  className="relative z-20 -mt-[1px] flex items-start justify-center px-1 whitespace-nowrap"
                                                 >
                                                   <button
                                                     type="button"
@@ -3890,7 +4419,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 <div
                                                   data-interactive-node="true"
                                                   onClick={(e) => e.stopPropagation()}
-                                                  className="relative z-10 -mt-[1px] grid grid-cols-5 items-start gap-1 px-1 whitespace-nowrap"
+                                                  className="relative z-20 -mt-[1px] grid grid-cols-5 items-start gap-1 px-1 whitespace-nowrap"
                                                 >
                                                   {(
                                                     [
@@ -3945,7 +4474,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 <div
                                                   data-interactive-node="true"
                                                   onClick={(e) => e.stopPropagation()}
-                                                  className="relative z-10 -mt-[1px] grid grid-cols-3 items-start gap-1 px-2 whitespace-nowrap"
+                                                  className="relative z-20 -mt-[1px] grid grid-cols-3 items-start gap-1 px-2 whitespace-nowrap"
                                                 >
                                                   {(
                                                     [
@@ -3993,6 +4522,86 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   })}
                                                 </div>
                                               )}
+
+                                              {/* KOMPAKT-ANSICHT (1): "Kombiniert mit:"-Menü direkt unter der angeklickten kombinierten Kachel */}
+                                              {isKombiMenuOpen && (
+                                                <div
+                                                  data-interactive-node="true"
+                                                  onClick={(e) => e.stopPropagation()}
+                                                  className="relative z-30 mt-1.5 rounded-lg border border-slate-300 bg-white/98 p-2 shadow-lg dark:border-slate-600 dark:bg-slate-900/98"
+                                                >
+                                                  <div className="mb-1 flex items-center justify-between gap-1 border-b border-slate-200/80 pb-1 dark:border-slate-700/80">
+                                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-800 dark:text-slate-100">
+                                                      <Link2 className="h-3 w-3 text-teal-600 dark:text-teal-400" />
+                                                      <span>Kombiniert mit:</span>
+                                                    </span>
+                                                    <button
+                                                      type="button"
+                                                      data-export-hide="true"
+                                                      onClick={() => setKombiMenuNodeKey(null)}
+                                                      title="Schließen"
+                                                      className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                                                    >
+                                                      <X className="h-3 w-3" />
+                                                    </button>
+                                                  </div>
+                                                  <div className="flex flex-col gap-1">
+                                                    {kombiPartners.map((partner) => {
+                                                      const pCol = getKombiColor(
+                                                        partner.kombiId,
+                                                        kombiColorMap
+                                                      );
+                                                      return (
+                                                        <button
+                                                          key={`kmenu-${partner.kombiId}-${partner.rseId}`}
+                                                          type="button"
+                                                          onMouseEnter={() =>
+                                                            setHoveredKombiIds([
+                                                              `${col.colId}::${partner.kombiId}`,
+                                                            ])
+                                                          }
+                                                          onMouseLeave={() => setHoveredKombiIds([])}
+                                                          onClick={() => {
+                                                            setSelectedNodeKey(
+                                                              `${partner.rseId}::${col.colId}`
+                                                            );
+                                                            onSelectRse(
+                                                              partner.rseId,
+                                                              verIdx,
+                                                              'kombi'
+                                                            );
+                                                          }}
+                                                          className="flex w-full items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/75 px-1.5 py-1 text-left transition-colors hover:border-slate-400 hover:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-800/70 dark:hover:bg-slate-800"
+                                                        >
+                                                          <span
+                                                            style={{
+                                                              backgroundColor: pCol.bg,
+                                                              borderColor: pCol.stroke,
+                                                              color: pCol.text,
+                                                            }}
+                                                            className="shrink-0 rounded border px-1 py-0.5 font-mono text-[8.5px] font-extrabold leading-none"
+                                                          >
+                                                            {partner.kombiId.replace('KOMBI-', 'K')}
+                                                          </span>
+                                                          <span className="shrink-0 font-mono text-[10px] font-extrabold text-slate-900 dark:text-white">
+                                                            {labelMode === 'laufnummer' ? (
+                                                              partner.laufnr
+                                                            ) : (
+                                                              <SgeIndexSpan
+                                                                code={col.labelTop}
+                                                                sup={stripRsePrefix(partner.rseId)}
+                                                              />
+                                                            )}
+                                                          </span>
+                                                          <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-slate-700 dark:text-slate-300">
+                                                            {partner.rseName}
+                                                          </span>
+                                                        </button>
+                                                      );
+                                                    })}
+                                                  </div>
+                                                </div>
+                                              )}
                                             </div>
 
                                             {/* Hover Gap Handle in Edit Mode: Quick Add Causal Arrow */}
@@ -4000,6 +4609,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                               <button
                                                 type="button"
                                                 data-interactive-node="true"
+                                                data-export-hide="true"
                                                 onClick={(e) => {
                                                   e.stopPropagation();
                                                   onOpenModal({
@@ -4034,8 +4644,42 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         </div>
         </div>
       </div>
-      <ScrollToTopButton containerRef={viewportRef} />
+      <div data-export-hide="true">
+        <ScrollToTopButton containerRef={viewportRef} />
       </div>
+      </div>
+
+      {/* Organized Direct-Connections Focus Stage left of Right-Hand Detail Drawer (when drawerDisplayMode === 'sidebar') */}
+      {sidebarFocusData && (
+        <DirectConnectionsStage
+          centerNode={sidebarFocusData.centerNode}
+          incoming={sidebarFocusData.incoming}
+          outgoing={sidebarFocusData.outgoing}
+          dataset={dataset}
+          detailLevel={detailLevel}
+          colorMode={colorMode}
+          labelMode={labelMode}
+          lang={lang}
+          palette={palette}
+          darkMode={darkMode}
+          showPhotos={showPhotos}
+          showMinimalColors={showMinimalColors}
+          tileNumberByNodeKey={tileNumberByNodeKey}
+          mediaMap={mediaMap}
+          eventsByRseId={eventsByRseId}
+          microByVerKey={microByVerKey}
+          onSelectNode={(node) => {
+            setSelectedNodeKey(node.nodeKey);
+            onSelectRse(node.rse.rseId, node.versionIndex, 'overview');
+          }}
+          onSelectArrow={onSelectArrow}
+          onClose={() => {
+            setSelectedNodeKey(null);
+            setKombiMenuNodeKey(null);
+            onClearSelection?.();
+          }}
+        />
+      )}
 
       {/* Stage 3: Focused Side Detail Panel with Dimmed Backdrop */}
       {syncedStage3Focus && (

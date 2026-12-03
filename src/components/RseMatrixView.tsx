@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Edit3, Link2, Plus, RefreshCw } from 'lucide-react';
 import {
   AppMode,
@@ -21,10 +21,13 @@ import {
 } from '../utils/sgeAnalytics';
 import {
   VARIATION_MARKER_COLORS,
+  buildKombiColorMap,
+  buildKombiOutlineBoxShadow,
   formatLaneCodeAndLabel,
   formatSgeCodeUnicode,
   formatStatusCodeDisplay,
   formatVariationCode,
+  getKombiColor,
   getLaneDisplayName,
   getSwatchForStatus,
   getVariationShortLabel,
@@ -48,6 +51,7 @@ interface RseMatrixViewProps {
   tileNumberByNodeKey?: Map<string, number>;
   selectedVersionIndex: number;
   selectedVersion: PhaseVersionConfig;
+  showKombiLines?: boolean;
   activeColorFilters: StatusColorGroup[];
   activeVariationFilters?: SgeVariationFilterGroup[];
   colorMode: ColorMode;
@@ -89,6 +93,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   tileNumberByNodeKey,
   selectedVersionIndex,
   selectedVersion,
+  showKombiLines = false,
   activeColorFilters,
   activeVariationFilters = [],
   colorMode,
@@ -106,16 +111,31 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
 }) => {
   const isEdit = appMode === 'edit';
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
-  const [hoveredKombiIds, setHoveredKombiIds] = useState<string[]>([]);
+  // Column-scoped hover keys (`${verKey}::${kId}`) or bare `${kId}` when hovering the KOMBI summary cards
+  const [hoveredKombiKeys, setHoveredKombiKeys] = useState<string[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const matrixWrapRef = useRef<HTMLDivElement | null>(null);
+  const [matrixCellBoxes, setMatrixCellBoxes] = useState<
+    Map<string, { left: number; cy: number; width: number; height: number }>
+  >(new Map());
+  const [matrixWrapSize, setMatrixWrapSize] = useState({ width: 0, height: 0 });
 
   const rseById = useMemo(
     () => new Map(dataset.rseList.map((r) => [r.rseId, r])),
     [dataset.rseList]
   );
 
-  // Only highlight KOMBI cells explicitly hovered (never whole RSE rows)
-  const activeKombiSet = useMemo(() => new Set(hoveredKombiIds), [hoveredKombiIds]);
+  const kombiColorMap = useMemo(() => {
+    const allIds: string[] = [];
+    for (const k of dataset.kombis) allIds.push(k.kombiId);
+    for (const ev of dataset.events) {
+      for (const kId of ev.kombiPartIds) allIds.push(kId);
+    }
+    return buildKombiColorMap(allIds);
+  }, [dataset.kombis, dataset.events]);
+
+  // Only highlight KOMBI cells explicitly hovered (column-scoped when hovering matrix cells)
+  const activeKombiSet = useMemo(() => new Set(hoveredKombiKeys), [hoveredKombiKeys]);
 
   const dashboardBySpur = useMemo(
     () => new Map(dataset.dashboard.map((d) => [d.spurId, d])),
@@ -208,11 +228,110 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   const hasActiveMatrixFilters =
     colorMode === 'variation' ? activeVariationFilters.length > 0 : activeColorFilters.length > 0;
 
+  const measureMatrixCells = useCallback(() => {
+    const wrap = matrixWrapRef.current;
+    if (!wrap || !showKombiLines) {
+      setMatrixCellBoxes(new Map());
+      return;
+    }
+    const wRect = wrap.getBoundingClientRect();
+    const next = new Map<string, { left: number; cy: number; width: number; height: number }>();
+    wrap.querySelectorAll<HTMLElement>('[data-matrix-cell-key]').forEach((el) => {
+      const key = el.dataset.matrixCellKey;
+      if (!key) return;
+      const r = el.getBoundingClientRect();
+      next.set(key, {
+        left: r.left - wRect.left + wrap.scrollLeft,
+        cy: r.top - wRect.top + wrap.scrollTop + r.height / 2,
+        width: r.width,
+        height: r.height,
+      });
+    });
+    setMatrixCellBoxes(next);
+    setMatrixWrapSize({ width: wrap.scrollWidth, height: wrap.scrollHeight });
+  }, [showKombiLines]);
+
+  useLayoutEffect(() => {
+    const raf = requestAnimationFrame(measureMatrixCells);
+    return () => cancelAnimationFrame(raf);
+  }, [measureMatrixCells, dataset, groupedRows, detailLevel, labelMode, colorMode]);
+
+  useEffect(() => {
+    const wrap = matrixWrapRef.current;
+    if (!wrap || !showKombiLines) return;
+    const obs = new ResizeObserver(() => requestAnimationFrame(measureMatrixCells));
+    obs.observe(wrap);
+    return () => obs.disconnect();
+  }, [measureMatrixCells, showKombiLines]);
+
+  const matrixKombiTracks = useMemo(() => {
+    if (!showKombiLines || matrixCellBoxes.size === 0) return [];
+    const byVerKombi = new Map<
+      string,
+      Map<string, { cellKey: string; left: number; cy: number }[]>
+    >();
+
+    for (const row of filteredMatrixRows) {
+      for (const ver of dataset.versions) {
+        const ev = eventByCellKey.get(`${row.rseId}::${ver.versionKey}`);
+        const kombis = ev?.kombiPartIds ?? [];
+        if (kombis.length === 0) continue;
+        const cellKey = `${row.rseId}::${ver.versionKey}`;
+        const box = matrixCellBoxes.get(cellKey);
+        if (!box) continue;
+        let verMap = byVerKombi.get(ver.versionKey);
+        if (!verMap) {
+          verMap = new Map();
+          byVerKombi.set(ver.versionKey, verMap);
+        }
+        for (const kId of kombis) {
+          const arr = verMap.get(kId) ?? [];
+          arr.push({ cellKey, left: box.left, cy: box.cy });
+          verMap.set(kId, arr);
+        }
+      }
+    }
+
+    const tracks: {
+      trackKey: string;
+      kombiId: string;
+      color: string;
+      railX: number;
+      topY: number;
+      bottomY: number;
+      members: { cellKey: string; left: number; cy: number }[];
+    }[] = [];
+
+    for (const [verKey, verMap] of byVerKombi.entries()) {
+      const validGroups = Array.from(verMap.entries())
+        .filter(([, members]) => members.length >= 2)
+        .sort(([a], [b]) => a.localeCompare(b, 'de', { numeric: true }));
+
+      validGroups.forEach(([kombiId, members], slotIdx) => {
+        const sorted = [...members].sort((a, b) => a.cy - b.cy);
+        const minLeft = Math.min(...sorted.map((m) => m.left));
+        const railX = Math.max(4, minLeft - 6 - slotIdx * 5);
+        const col = getKombiColor(kombiId, kombiColorMap);
+        tracks.push({
+          trackKey: `${verKey}::${kombiId}`,
+          kombiId,
+          color: col.stroke,
+          railX,
+          topY: sorted[0].cy,
+          bottomY: sorted[sorted.length - 1].cy,
+          members: sorted,
+        });
+      });
+    }
+    return tracks;
+  }, [showKombiLines, matrixCellBoxes, filteredMatrixRows, dataset.versions, eventByCellKey, kombiColorMap]);
+
   return (
     <div className="relative flex min-h-0 flex-1 overflow-hidden">
     <div
       ref={scrollRef}
       data-main-scroll-container="true"
+      data-export-root="true"
       className="flex-1 overflow-auto p-4 sm:p-5 space-y-5"
     >
       {/* Section 1: Gestapelte SGE-Balkendiagramme (SGE_Auswertung) */}
@@ -451,7 +570,58 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
       </section>
 
       {/* Section 2: 48 x 7 RSE_Phasenmatrix Heatmap */}
-      <section className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+      <section
+        ref={matrixWrapRef}
+        className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+      >
+        {showKombiLines && matrixKombiTracks.length > 0 && (
+          <svg
+            width={matrixWrapSize.width}
+            height={matrixWrapSize.height}
+            className="pointer-events-none absolute left-0 top-0 z-20 overflow-visible"
+          >
+            {matrixKombiTracks.map((track) => {
+              const isTrackHovered =
+                activeKombiSet.has(track.trackKey) || activeKombiSet.has(track.kombiId);
+              return (
+                <g key={`m-track-${track.trackKey}`}>
+                  <line
+                    x1={track.railX}
+                    y1={track.topY}
+                    x2={track.railX}
+                    y2={track.bottomY}
+                    stroke={track.color}
+                    strokeWidth={isTrackHovered ? 2 : 1.25}
+                    strokeDasharray="3.5 3.5"
+                    opacity={isTrackHovered ? 0.95 : 0.48}
+                  />
+                  {track.members.map((m) => (
+                    <g key={`m-anc-${track.trackKey}-${m.cellKey}`}>
+                      <line
+                        x1={track.railX}
+                        y1={m.cy}
+                        x2={m.left}
+                        y2={m.cy}
+                        stroke={track.color}
+                        strokeWidth={isTrackHovered ? 2.2 : 1.6}
+                        opacity={isTrackHovered ? 1 : 0.85}
+                      />
+                      <circle
+                        cx={track.railX}
+                        cy={m.cy}
+                        r={isTrackHovered ? 3.6 : 2.8}
+                        fill={track.color}
+                        stroke="#FFFFFF"
+                        strokeWidth={1.1}
+                      />
+                      <circle cx={m.left} cy={m.cy} r={2} fill={track.color} />
+                    </g>
+                  ))}
+                </g>
+              );
+            })}
+          </svg>
+        )}
         <table className="w-full border-collapse text-left text-xs">
           <thead className="sticky top-0 z-10 bg-sky-50/90 dark:bg-slate-800/90">
             <tr className="border-b border-slate-200 dark:border-slate-700">
@@ -554,23 +724,26 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                         </td>
                         <td className="px-2.5 py-2 whitespace-nowrap">
                           <div className="flex items-center gap-1">
-                            {row.kombiIds.map((kId) => (
-                              <span
-                                key={kId}
-                                onMouseEnter={() => setHoveredKombiIds([kId])}
-                                onMouseLeave={() => setHoveredKombiIds([])}
-                                style={{
-                                  backgroundColor: palette.KOMBI.bg,
-                                  borderColor: palette.KOMBI.border,
-                                  color: palette.KOMBI.text,
-                                }}
-                                title={`${kId} – beteiligte Kacheln hervorheben`}
-                                className="inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9px] font-bold"
-                              >
-                                <Link2 className="h-2.5 w-2.5" />
-                                {kId.replace('KOMBI-', 'K')}
-                              </span>
-                            ))}
+                            {row.kombiIds.map((kId) => {
+                              const kCol = getKombiColor(kId, kombiColorMap);
+                              return (
+                                <span
+                                  key={kId}
+                                  onMouseEnter={() => setHoveredKombiKeys([kId])}
+                                  onMouseLeave={() => setHoveredKombiKeys([])}
+                                  style={{
+                                    backgroundColor: kCol.bg,
+                                    borderColor: kCol.stroke,
+                                    color: kCol.text,
+                                  }}
+                                  title={`${kId} – beteiligte Kacheln hervorheben`}
+                                  className="inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9px] font-bold"
+                                >
+                                  <Link2 className="h-2.5 w-2.5" />
+                                  {kId.replace('KOMBI-', 'K')}
+                                </span>
+                              );
+                            })}
                             {master && master.microIterationsCount > 0 && (
                               <span className="inline-flex items-center gap-0.5 rounded bg-blue-50 px-1 py-0.5 font-mono text-[9px] font-semibold text-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
                                 <RefreshCw className="h-2.5 w-2.5" />
@@ -591,9 +764,18 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                           );
                           const ev = eventByCellKey.get(`${row.rseId}::${ver.versionKey}`);
                           const cellKombis = ev?.kombiPartIds ?? [];
-                          const isCellKombiHighlighted =
-                            activeKombiSet.size > 0 &&
-                            cellKombis.some((k) => activeKombiSet.has(k));
+                          const matchedCellKombiColors = cellKombis
+                            .filter(
+                              (k) =>
+                                activeKombiSet.has(`${ver.versionKey}::${k}`) ||
+                                activeKombiSet.has(k)
+                            )
+                            .map((k) => getKombiColor(k, kombiColorMap).stroke);
+                          const isCellKombiHighlighted = matchedCellKombiColors.length > 0;
+                          const cellKombiShadow = buildKombiOutlineBoxShadow(
+                            matchedCellKombiColors,
+                            true
+                          );
                           const isCellKombiDimmed =
                             activeKombiSet.size > 0 && !isCellKombiHighlighted;
                           const isCellHighlighted = cellMatchesFilter(codeVal, cellKombis);
@@ -619,7 +801,11 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                 }
                               }}
                               onMouseEnter={(e) => {
-                                if (cellKombis.length > 0) setHoveredKombiIds(cellKombis);
+                                if (cellKombis.length > 0) {
+                                  setHoveredKombiKeys(
+                                    cellKombis.map((k) => `${ver.versionKey}::${k}`)
+                                  );
+                                }
                                 if (!codeVal) return;
                                 setTooltip({
                                   x: e.clientX,
@@ -638,7 +824,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                 )
                               }
                               onMouseLeave={() => {
-                                setHoveredKombiIds([]);
+                                setHoveredKombiKeys([]);
                                 setTooltip(null);
                               }}
                               className={`border-l border-slate-100 px-1.5 py-1.5 text-center dark:border-slate-800/80 ${
@@ -647,21 +833,23 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                             >
                               {codeVal ? (
                                 <span
+                                  data-matrix-cell-key={`${row.rseId}::${ver.versionKey}`}
                                   style={{
                                     backgroundColor: sw.bg,
-                                    borderColor: sw.border,
+                                    borderColor: isCellKombiHighlighted
+                                      ? matchedCellKombiColors[0]
+                                      : sw.border,
                                     color: sw.text,
                                     borderStyle: sw.dashed ? 'dashed' : 'solid',
+                                    ...(cellKombiShadow ? { boxShadow: cellKombiShadow } : {}),
                                   }}
                                   className={`inline-flex min-w-[58px] items-center justify-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold transition-all ${
-                                    isCellKombiHighlighted
-                                      ? 'ring-2 ring-teal-500 ring-offset-1 shadow-sm'
-                                      : ''
+                                    isCellKombiHighlighted ? 'shadow-sm' : ''
                                   } ${
                                     hasActiveMatrixFilters && !isCellHighlighted
                                       ? 'opacity-20'
                                       : isCellKombiDimmed
-                                        ? 'opacity-30'
+                                        ? 'opacity-[0.68]'
                                         : 'opacity-100'
                                   }`}
                                 >
@@ -717,15 +905,21 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
         <div className="mt-3 grid grid-cols-1 gap-3.5 lg:grid-cols-2 2xl:grid-cols-3">
           {dataset.kombis.map((kombi) => {
             const refKey = kombi.mediaRef || `kombi:${kombi.kombiId}`;
+            const kCol = getKombiColor(kombi.kombiId, kombiColorMap);
             const isKombiCardActive = activeKombiSet.has(kombi.kombiId);
             return (
               <div
                 key={kombi.kombiId}
-                onMouseEnter={() => setHoveredKombiIds([kombi.kombiId])}
-                onMouseLeave={() => setHoveredKombiIds([])}
+                onMouseEnter={() => setHoveredKombiKeys([kombi.kombiId])}
+                onMouseLeave={() => setHoveredKombiKeys([])}
+                style={
+                  isKombiCardActive
+                    ? { borderColor: kCol.stroke, boxShadow: `0 0 0 2px ${kCol.stroke}` }
+                    : undefined
+                }
                 className={`flex flex-col justify-between rounded-xl border p-3.5 transition-all ${
                   isKombiCardActive
-                    ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/80 dark:border-teal-400 dark:bg-teal-950/35'
+                    ? 'bg-slate-50 dark:bg-slate-900'
                     : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40'
                 }`}
               >
@@ -733,9 +927,9 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <span
                       style={{
-                        backgroundColor: palette.KOMBI.bg,
-                        borderColor: palette.KOMBI.border,
-                        color: palette.KOMBI.text,
+                        backgroundColor: kCol.bg,
+                        borderColor: kCol.stroke,
+                        color: kCol.text,
                       }}
                       className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-xs font-bold"
                     >
