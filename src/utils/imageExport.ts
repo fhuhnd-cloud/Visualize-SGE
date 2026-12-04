@@ -11,13 +11,313 @@
  *   via SVG foreignObject -> high-DPI Canvas -> PNG download.
  */
 
-import { computeArrowGeometry } from './sgeVisualConfig';
+import { ColorMode, CustomPalette, EdgeCategory } from '../types/sge';
+import {
+  EDGE_STYLES,
+  VARIATION_MARKER_COLORS,
+  computeArrowGeometry,
+} from './sgeVisualConfig';
+
+export type ImageExportMode =
+  | 'view-with-legend'
+  | 'view-without-legend'
+  | 'legend-row'
+  | 'legend-box';
 
 export interface ExportVisualizationOptions {
   fileName: string;
   darkMode: boolean;
+  mode: ImageExportMode;
+  colorMode: ColorMode;
+  palette: CustomPalette;
   /** Optional explicit background fill */
   backgroundColor?: string;
+}
+
+const LEGEND_ARROW_CATEGORIES: EdgeCategory[] = [
+  'problemFor',
+  'enables',
+  'revised',
+  'carriedOver',
+];
+
+function createCategoryChipEl(
+  code: string,
+  title: string,
+  style: { bg: string; border: string; text: string; dashed?: boolean }
+): HTMLSpanElement {
+  const chip = document.createElement('span');
+  chip.style.display = 'inline-flex';
+  chip.style.alignItems = 'center';
+  chip.style.gap = '4px';
+  chip.style.borderRadius = '6px';
+  chip.style.borderWidth = '1px';
+  chip.style.borderStyle = style.dashed ? 'dashed' : 'solid';
+  chip.style.borderColor = style.border;
+  chip.style.backgroundColor = style.bg;
+  chip.style.color = style.text;
+  chip.style.padding = '2px 8px';
+  chip.style.fontSize = '10.5px';
+  chip.style.lineHeight = '1.35';
+  chip.style.fontWeight = '600';
+  chip.style.whiteSpace = 'nowrap';
+
+  const codeSpan = document.createElement('span');
+  codeSpan.textContent = code;
+  codeSpan.style.fontFamily = '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+  codeSpan.style.fontSize = '10px';
+  codeSpan.style.fontWeight = '700';
+
+  const titleSpan = document.createElement('span');
+  titleSpan.textContent = title;
+  titleSpan.style.fontWeight = '500';
+  titleSpan.style.opacity = '0.92';
+
+  chip.appendChild(codeSpan);
+  chip.appendChild(titleSpan);
+  return chip;
+}
+
+function createLifecycleChipEl(
+  label: string,
+  kind: 'final' | 'revised' | 'removed',
+  darkMode: boolean
+): HTMLSpanElement {
+  const chip = document.createElement('span');
+  chip.textContent = label;
+  chip.style.display = 'inline-flex';
+  chip.style.alignItems = 'center';
+  chip.style.borderRadius = '6px';
+  chip.style.borderWidth = '1.5px';
+  chip.style.borderStyle = kind === 'removed' ? 'dashed' : 'solid';
+  chip.style.padding = '2px 8px';
+  chip.style.fontSize = '10.5px';
+  chip.style.lineHeight = '1.35';
+  chip.style.fontWeight = '600';
+  chip.style.whiteSpace = 'nowrap';
+
+  if (kind === 'final') {
+    chip.style.borderColor = '#059669';
+    chip.style.backgroundColor = darkMode ? 'rgba(6, 78, 59, 0.45)' : 'rgba(236, 253, 245, 0.9)';
+    chip.style.color = darkMode ? '#A7F3D0' : '#064E3B';
+  } else {
+    chip.style.borderColor = '#64748B';
+    chip.style.backgroundColor = darkMode ? '#0F172A' : '#FFFFFF';
+    chip.style.color = darkMode ? '#E2E8F0' : '#1E293B';
+  }
+  return chip;
+}
+
+function createArrowChipEl(cat: EdgeCategory, darkMode: boolean): HTMLSpanElement {
+  const st = EDGE_STYLES[cat];
+  const stroke = darkMode ? st.strokeDark : st.strokeLight;
+
+  const chip = document.createElement('span');
+  chip.style.display = 'inline-flex';
+  chip.style.alignItems = 'center';
+  chip.style.gap = '5px';
+  chip.style.borderRadius = '6px';
+  chip.style.borderWidth = '1px';
+  chip.style.borderStyle = 'solid';
+  chip.style.borderColor = darkMode ? '#475569' : '#CBD5E1';
+  chip.style.backgroundColor = darkMode ? '#1E293B' : '#FFFFFF';
+  chip.style.color = darkMode ? '#F1F5F9' : '#1E293B';
+  chip.style.padding = '2px 8px';
+  chip.style.fontSize = '10.5px';
+  chip.style.lineHeight = '1.35';
+  chip.style.fontWeight = '600';
+  chip.style.whiteSpace = 'nowrap';
+
+  const svgNs = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNs, 'svg');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '8');
+  svg.setAttribute('viewBox', '0 0 14 8');
+  svg.style.flexShrink = '0';
+
+  const line = document.createElementNS(svgNs, 'line');
+  line.setAttribute('x1', '0');
+  line.setAttribute('y1', '4');
+  line.setAttribute('x2', '9');
+  line.setAttribute('y2', '4');
+  line.setAttribute('stroke', stroke);
+  line.setAttribute('stroke-width', String(Math.min(3, st.strokeWidth)));
+  if (st.dashArray) line.setAttribute('stroke-dasharray', st.dashArray);
+
+  const poly = document.createElementNS(svgNs, 'polygon');
+  poly.setAttribute('points', '8,1.5 14,4 8,6.5');
+  poly.setAttribute('fill', stroke);
+
+  svg.appendChild(line);
+  svg.appendChild(poly);
+
+  const label = document.createElement('span');
+  label.textContent = st.shortLabel;
+
+  chip.appendChild(svg);
+  chip.appendChild(label);
+  return chip;
+}
+
+function buildLegendElement(
+  colorMode: ColorMode,
+  palette: CustomPalette,
+  darkMode: boolean,
+  layout: 'row' | 'box' | 'attached'
+): HTMLDivElement {
+  const container = document.createElement('div');
+  container.style.backgroundColor = darkMode ? '#0F172A' : '#FFFFFF';
+  container.style.color = darkMode ? '#F1F5F9' : '#0F172A';
+  container.style.fontFamily =
+    '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  container.style.borderWidth = '1px';
+  container.style.borderStyle = 'solid';
+  container.style.borderColor = darkMode ? '#334155' : '#CBD5E1';
+
+  if (layout === 'attached') {
+    container.style.marginTop = '10px';
+    container.style.borderRadius = '10px';
+    container.style.padding = '8px 12px';
+    container.style.width = '100%';
+  } else if (layout === 'row') {
+    container.style.borderRadius = '10px';
+    container.style.padding = '8px 12px';
+    container.style.display = 'inline-flex';
+    container.style.flexWrap = 'nowrap';
+    container.style.alignItems = 'center';
+    container.style.gap = '6px';
+    container.style.whiteSpace = 'nowrap';
+  } else {
+    // 'box': compact multi-row box (narrower width)
+    container.style.borderRadius = '10px';
+    container.style.padding = '10px 12px';
+    container.style.width = '540px';
+    container.style.display = 'flex';
+    container.style.flexDirection = 'column';
+    container.style.gap = '8px';
+  }
+
+  const categorySpecs =
+    colorMode === 'planning'
+      ? [
+          { code: 'BASE', title: 'Referenzsystem', sw: palette.BASE },
+          { code: 'CV', title: 'Carryover / No Changes', sw: palette.CV },
+          { code: 'EC', title: 'Engineering Change', sw: palette.EC },
+          { code: 'UD', title: 'Unplanned Deviation', sw: palette.UD },
+          { code: 'NEW', title: 'Neu / Extern', sw: palette.NEW },
+          { code: 'REM', title: 'Entfernt / Ersetzt', sw: palette.REM },
+        ]
+      : [
+          { code: 'BASE', title: 'Referenzsystem', sw: VARIATION_MARKER_COLORS.BASE },
+          { code: 'CV', title: 'Carryover / No Changes', sw: VARIATION_MARKER_COLORS.CV },
+          { code: 'AV', title: 'Attribute Variation', sw: VARIATION_MARKER_COLORS.AV },
+          { code: 'PV', title: 'Principle Variation', sw: VARIATION_MARKER_COLORS.PV },
+          {
+            code: 'REM',
+            title: 'Entfernt / Ersetzt',
+            sw: { ...VARIATION_MARKER_COLORS.REM, dashed: true },
+          },
+        ];
+
+  const lifecycleSpecs: { label: string; kind: 'final' | 'revised' | 'removed' }[] = [
+    { label: 'Final', kind: 'final' },
+    { label: 'Überarbeitet', kind: 'revised' },
+    { label: 'Entfernt', kind: 'removed' },
+  ];
+
+  const makeSectionTitle = (text: string): HTMLSpanElement => {
+    const el = document.createElement('span');
+    el.textContent = text;
+    el.style.fontSize = '10px';
+    el.style.fontWeight = '700';
+    el.style.textTransform = 'uppercase';
+    el.style.letterSpacing = '0.05em';
+    el.style.color = darkMode ? '#94A3B8' : '#64748B';
+    el.style.whiteSpace = 'nowrap';
+    return el;
+  };
+
+  const makeDivider = (): HTMLSpanElement => {
+    const div = document.createElement('span');
+    div.style.display = 'inline-block';
+    div.style.width = '1px';
+    div.style.height = '16px';
+    div.style.margin = '0 4px';
+    div.style.backgroundColor = darkMode ? '#334155' : '#CBD5E1';
+    div.style.flexShrink = '0';
+    return div;
+  };
+
+  if (layout === 'row') {
+    container.appendChild(makeSectionTitle(colorMode === 'planning' ? 'ISEM:' : 'SGE:'));
+    for (const c of categorySpecs) {
+      container.appendChild(createCategoryChipEl(c.code, c.title, c.sw));
+    }
+    container.appendChild(makeDivider());
+    for (const lf of lifecycleSpecs) {
+      container.appendChild(createLifecycleChipEl(lf.label, lf.kind, darkMode));
+    }
+    container.appendChild(makeDivider());
+    for (const cat of LEGEND_ARROW_CATEGORIES) {
+      container.appendChild(createArrowChipEl(cat, darkMode));
+    }
+    return container;
+  }
+
+  if (layout === 'attached') {
+    container.style.display = 'flex';
+    container.style.flexWrap = 'wrap';
+    container.style.alignItems = 'center';
+    container.style.gap = '6px';
+    container.appendChild(makeSectionTitle(colorMode === 'planning' ? 'ISEM:' : 'SGE:'));
+    for (const c of categorySpecs) {
+      container.appendChild(createCategoryChipEl(c.code, c.title, c.sw));
+    }
+    container.appendChild(makeDivider());
+    for (const lf of lifecycleSpecs) {
+      container.appendChild(createLifecycleChipEl(lf.label, lf.kind, darkMode));
+    }
+    container.appendChild(makeDivider());
+    for (const cat of LEGEND_ARROW_CATEGORIES) {
+      container.appendChild(createArrowChipEl(cat, darkMode));
+    }
+    return container;
+  }
+
+  // 'box' layout: compact 3-row structured box
+  const makeGroupRow = (labelText: string, nodes: HTMLElement[]): HTMLDivElement => {
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.flexWrap = 'wrap';
+    row.style.alignItems = 'center';
+    row.style.gap = '6px';
+    const lbl = makeSectionTitle(labelText);
+    lbl.style.minWidth = '48px';
+    row.appendChild(lbl);
+    for (const n of nodes) row.appendChild(n);
+    return row;
+  };
+
+  container.appendChild(
+    makeGroupRow(
+      colorMode === 'planning' ? 'ISEM:' : 'SGE:',
+      categorySpecs.map((c) => createCategoryChipEl(c.code, c.title, c.sw))
+    )
+  );
+  container.appendChild(
+    makeGroupRow(
+      'Status:',
+      lifecycleSpecs.map((lf) => createLifecycleChipEl(lf.label, lf.kind, darkMode))
+    )
+  );
+  container.appendChild(
+    makeGroupRow(
+      'Pfeile:',
+      LEGEND_ARROW_CATEGORIES.map((cat) => createArrowChipEl(cat, darkMode))
+    )
+  );
+
+  return container;
 }
 
 function collectSameOriginCss(): string {
@@ -306,16 +606,15 @@ function tightenExportTables(root: HTMLElement): void {
  * 1) Swimlane2DGraphView: combines `[data-export-swimlane-header]` + `[data-export-swimlane-content]`
  * 2) Any other view with `[data-export-root="true"]` (SwimlaneBoard, RseMatrixView, etc.)
  */
-function buildCleanExportFragment(darkMode: boolean, bgColor: string): {
+function buildCleanExportFragment(
+  options: ExportVisualizationOptions,
+  bgColor: string
+): {
   wrapper: HTMLDivElement;
   width: number;
   height: number;
 } | null {
-  const swimlaneHeader = document.querySelector<HTMLElement>('[data-export-swimlane-header="true"]');
-  const swimlaneContent = document.querySelector<HTMLElement>(
-    '[data-export-swimlane-content="true"]'
-  );
-
+  const { darkMode, mode, colorMode, palette } = options;
   const fontScale = document.documentElement.dataset.fontScale || 'md';
 
   // Outer XHTML wrapper simulating <html> + <body> context so Tailwind `.dark` and `html[data-font-scale]` rules match!
@@ -328,13 +627,47 @@ function buildCleanExportFragment(darkMode: boolean, bgColor: string): {
   outer.style.fontFamily =
     '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   outer.style.boxSizing = 'border-box';
-  outer.style.padding = '16px';
+  outer.style.padding = mode === 'legend-row' || mode === 'legend-box' ? '12px' : '16px';
   outer.style.display = 'inline-block';
 
   // Copy computed --sge-font-scale so custom tile typography scaling is preserved
   const rootStyle = getComputedStyle(document.documentElement);
   const scaleVar = rootStyle.getPropertyValue('--sge-font-scale').trim() || '1';
   outer.style.setProperty('--sge-font-scale', scaleVar);
+
+  // Standalone Legend export modes ('legend-row' or 'legend-box')
+  if (mode === 'legend-row' || mode === 'legend-box') {
+    const legendEl = buildLegendElement(
+      colorMode,
+      palette,
+      darkMode,
+      mode === 'legend-row' ? 'row' : 'box'
+    );
+    outer.appendChild(legendEl);
+
+    const host = document.createElement('div');
+    host.style.position = 'fixed';
+    host.style.left = '-99999px';
+    host.style.top = '0';
+    host.style.pointerEvents = 'none';
+    host.style.visibility = 'hidden';
+    host.appendChild(outer);
+    document.body.appendChild(host);
+
+    const measuredWidth = Math.ceil(outer.scrollWidth);
+    const measuredHeight = Math.ceil(outer.scrollHeight);
+    document.body.removeChild(host);
+
+    outer.style.width = `${measuredWidth}px`;
+    outer.style.height = `${measuredHeight}px`;
+    return { wrapper: outer, width: measuredWidth, height: measuredHeight };
+  }
+
+  const includeLegend = mode === 'view-with-legend';
+  const swimlaneHeader = document.querySelector<HTMLElement>('[data-export-swimlane-header="true"]');
+  const swimlaneContent = document.querySelector<HTMLElement>(
+    '[data-export-swimlane-content="true"]'
+  );
 
   if (swimlaneContent) {
     const naturalWidthAttr = Number(swimlaneContent.dataset.exportNaturalWidth || '0');
@@ -391,6 +724,12 @@ function buildCleanExportFragment(darkMode: boolean, bgColor: string): {
 
     tightenSwimlaneExportColumns(frame, headerClone, contentClone);
 
+    if (includeLegend) {
+      const legendEl = buildLegendElement(colorMode, palette, darkMode, 'attached');
+      legendEl.style.width = frame.style.width;
+      outer.appendChild(legendEl);
+    }
+
     const measuredWidth = Math.ceil(outer.scrollWidth);
     const measuredHeight = Math.ceil(outer.scrollHeight);
     document.body.removeChild(host);
@@ -421,6 +760,11 @@ function buildCleanExportFragment(darkMode: boolean, bgColor: string): {
     tightenExportTables(clone);
   }
   outer.appendChild(clone);
+
+  if (includeLegend) {
+    const legendEl = buildLegendElement(colorMode, palette, darkMode, 'attached');
+    outer.appendChild(legendEl);
+  }
 
   const host = document.createElement('div');
   host.style.position = 'fixed';
@@ -466,7 +810,7 @@ export async function exportVisualizationAsPng(
   options: ExportVisualizationOptions
 ): Promise<{ width: number; height: number; format: 'png' | 'svg' }> {
   const bgColor = options.backgroundColor ?? (options.darkMode ? '#0B1120' : '#F8FAFC');
-  const built = buildCleanExportFragment(options.darkMode, bgColor);
+  const built = buildCleanExportFragment(options, bgColor);
   if (!built) {
     throw new Error('Keine exportierbare Visualisierung gefunden.');
   }

@@ -53,6 +53,7 @@ import {
   LabelDisplayMode,
   WorkspaceView,
 } from '../types/sge';
+import { ImageExportMode } from '../utils/imageExport';
 
 interface HeaderProps {
   activeView: WorkspaceView;
@@ -99,8 +100,10 @@ interface HeaderProps {
   changeCount: number;
   onExcelFileSelected: (file: File) => void;
   onJsonBackupImport: (file: File) => void;
-  onExportPng: () => void;
+  onExportPng: (mode: ImageExportMode) => void;
   isExportingPng?: boolean;
+  columnWidthScale: number;
+  onChangeColumnWidthScale: (scale: number) => void;
   onExportZip: () => void;
   onExportXlsx: () => void;
   onExportEmptyTemplate: () => void;
@@ -162,6 +165,8 @@ export const Header: React.FC<HeaderProps> = ({
   onJsonBackupImport,
   onExportPng,
   isExportingPng = false,
+  columnWidthScale,
+  onChangeColumnWidthScale,
   onExportZip,
   onExportXlsx,
   onExportEmptyTemplate,
@@ -183,12 +188,16 @@ export const Header: React.FC<HeaderProps> = ({
   const exportBtnRef = useRef<HTMLButtonElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   const settingsBtnRef = useRef<HTMLButtonElement>(null);
+  const imageMenuRef = useRef<HTMLDivElement>(null);
+  const imageBtnRef = useRef<HTMLButtonElement>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportMenuPos, setExportMenuPos] = useState<{ top: number; right: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsMenuPos, setSettingsMenuPos] = useState<{ top: number; right: number } | null>(
     null
   );
+  const [imageMenuOpen, setImageMenuOpen] = useState(false);
+  const [imageMenuPos, setImageMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [headerWidth, setHeaderWidth] = useState<number>(
     typeof window !== 'undefined' ? window.innerWidth : 1440
   );
@@ -224,11 +233,20 @@ export const Header: React.FC<HeaderProps> = ({
       ) {
         setSettingsOpen(false);
       }
+      if (
+        imageMenuRef.current &&
+        !imageMenuRef.current.contains(target) &&
+        imageBtnRef.current &&
+        !imageBtnRef.current.contains(target)
+      ) {
+        setImageMenuOpen(false);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setExportOpen(false);
         setSettingsOpen(false);
+        setImageMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onOutside);
@@ -241,6 +259,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const toggleExportMenu = () => {
     setSettingsOpen(false);
+    setImageMenuOpen(false);
     setExportOpen((prev) => {
       const next = !prev;
       if (next && exportBtnRef.current) {
@@ -256,6 +275,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const toggleSettingsMenu = () => {
     setExportOpen(false);
+    setImageMenuOpen(false);
     setSettingsOpen((prev) => {
       const next = !prev;
       if (next && settingsBtnRef.current) {
@@ -268,6 +288,49 @@ export const Header: React.FC<HeaderProps> = ({
       return next;
     });
   };
+
+  const toggleImageMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+    setExportOpen(false);
+    setSettingsOpen(false);
+    const btn = e.currentTarget;
+    imageBtnRef.current = btn;
+    setImageMenuOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        const rect = btn.getBoundingClientRect();
+        const menuW = 304;
+        const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - menuW - 8));
+        setImageMenuPos({
+          top: rect.bottom + 6,
+          left,
+        });
+      }
+      return next;
+    });
+  };
+
+  const IMAGE_EXPORT_ITEMS: { mode: ImageExportMode; title: string; subtitle: string }[] = [
+    {
+      mode: 'view-with-legend',
+      title: 'Aktuelle Anzeige als Bild (mit Legende)',
+      subtitle: 'Bereinigte Darstellung inkl. passender ISEM-/SGE-Legende',
+    },
+    {
+      mode: 'view-without-legend',
+      title: 'Aktuelle Anzeige als Bild (ohne Legende)',
+      subtitle: 'Bereinigte Darstellung ohne Schaltflächen- & UI-Symbole',
+    },
+    {
+      mode: 'legend-row',
+      title: 'Legende als Bild (Zeile)',
+      subtitle: `Alle ${colorMode === 'planning' ? 'ISEM' : 'SGE'}-Elemente in einer horizontalen Zeile`,
+    },
+    {
+      mode: 'legend-box',
+      title: 'Legende als Bild (Kasten)',
+      subtitle: `Kompakte, schmalere ${colorMode === 'planning' ? 'ISEM' : 'SGE'}-Box über mehrere Zeilen`,
+    },
+  ];
 
   const isEditMode = appMode === 'edit';
   const isSwimlane = activeView === 'swimlane2d';
@@ -339,7 +402,7 @@ export const Header: React.FC<HeaderProps> = ({
   ];
   const fontIdx = Math.max(0, FONT_STEPS.findIndex((f) => f.id === fontScale));
   const currentFontLabel = FONT_STEPS[fontIdx]?.label ?? 'Normal (100 %)';
-  const showDirectPngButton = isSwimlane && detailLevel === 0;
+  const showDirectPngButton = isSwimlane;
 
   /** Zoom widget: full (-, slider, %, +, Fit) or compact (-, %, +, icon-only Fit) once all menu texts are already collapsed */
   const renderZoomControl = (compactZoom = false) => (
@@ -649,14 +712,15 @@ export const Header: React.FC<HeaderProps> = ({
             <>
               <div className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
 
-              {/* Direkter Bildexport in Swimlane Ansicht 0 */}
+              {/* Direkter Bildexport (4 Optionen) in Swimlanes */}
               {showDirectPngButton && (
                 <button
                   type="button"
                   disabled={isExportingPng}
-                  onClick={onExportPng}
-                  title="Ansicht 0 als sauberes PNG-Bild ohne Schaltflächen-Symbole exportieren"
-                  aria-label="Als Bild (PNG) exportieren"
+                  onClick={toggleImageMenu}
+                  aria-expanded={imageMenuOpen}
+                  title="Bildexport-Optionen (Anzeige mit/ohne Legende, Legende als Zeile/Kasten)"
+                  aria-label="Bildexport-Optionen öffnen"
                   className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-1.5 text-[10.5px] font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 whitespace-nowrap"
                 >
                   {isExportingPng ? (
@@ -665,6 +729,7 @@ export const Header: React.FC<HeaderProps> = ({
                     <ImageDown className="h-3 w-3 shrink-0" />
                   )}
                   {showCollapsedExtraText && <span>Bild (PNG)</span>}
+                  <ChevronDown className="h-2.5 w-2.5 shrink-0 opacity-70" />
                 </button>
               )}
 
@@ -839,27 +904,34 @@ export const Header: React.FC<HeaderProps> = ({
                 className="fixed z-50 w-76 rounded-xl border border-slate-200 bg-white p-1.5 text-left whitespace-normal shadow-xl dark:border-slate-700 dark:bg-slate-900"
               >
                 <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Speichern & Exportieren
+                  Bildexport (PNG)
                 </div>
-                <button
-                  type="button"
-                  disabled={isExportingPng}
-                  onClick={() => {
-                    setExportOpen(false);
-                    onExportPng();
-                  }}
-                  className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"
-                >
-                  <ImageDown className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
-                  <div>
-                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      Aktuelle Ansicht als Bild (PNG)
+                {IMAGE_EXPORT_ITEMS.map((item) => (
+                  <button
+                    key={item.mode}
+                    type="button"
+                    disabled={isExportingPng}
+                    onClick={() => {
+                      setExportOpen(false);
+                      onExportPng(item.mode);
+                    }}
+                    className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"
+                  >
+                    <ImageDown className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                    <div>
+                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        {item.title}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {item.subtitle}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Bereinigte Darstellung ohne Schaltflächen- & UI-Symbole
-                    </div>
-                  </div>
-                </button>
+                  </button>
+                ))}
+                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Daten & Projektpaket
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -1194,6 +1266,45 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                   </div>
 
+                  {/* 5b) Spaltenbreite aller Inhaltsspalten (70 % – 150 %) */}
+                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 p-2 dark:border-slate-800 dark:bg-slate-950/60">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                        Spaltenbreite
+                      </span>
+                      <span className="font-mono text-[10.5px] font-bold text-blue-700 dark:text-blue-300">
+                        {Math.round(columnWidthScale * 100)} %
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={70}
+                      max={150}
+                      step={5}
+                      value={Math.round(columnWidthScale * 100)}
+                      onChange={(e) => onChangeColumnWidthScale(Number(e.target.value) / 100)}
+                      aria-label="Breite der Inhaltsspalten"
+                      className="h-1.5 w-full cursor-pointer accent-blue-600"
+                    />
+                    <div className="mt-1.5 grid grid-cols-4 gap-1">
+                      {[0.8, 1.0, 1.2, 1.4].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => onChangeColumnWidthScale(preset)}
+                          aria-pressed={Math.abs(columnWidthScale - preset) < 0.01}
+                          className={`rounded-md border px-1 py-0.5 font-mono text-[10px] font-bold transition-colors ${
+                            Math.abs(columnWidthScale - preset) < 0.01
+                              ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {Math.round(preset * 100)}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   {/* 6) Dark Mode */}
                   <button
                     type="button"
@@ -1297,14 +1408,15 @@ export const Header: React.FC<HeaderProps> = ({
       {/* ROW 2 (Expanded Menu Bar): Clean Swimlane workspace controls + dedicated PNG button in View 0 */}
       {!collapsed && isSwimlane && (
         <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-200/80 bg-slate-50/70 px-2.5 py-1 text-[10.5px] whitespace-nowrap dark:border-slate-800 dark:bg-slate-900/80">
-          {/* Dedicated PNG Export button in Swimlane Ansicht 0 */}
+          {/* Dedicated 4-option PNG Export button in all Swimlane views */}
           {showDirectPngButton && (
             <>
               <button
                 type="button"
                 disabled={isExportingPng}
-                onClick={onExportPng}
-                title="Ansicht 0 als sauberes Bild (PNG) ohne Schaltflächen-Symbole exportieren"
+                onClick={toggleImageMenu}
+                aria-expanded={imageMenuOpen}
+                title="Bildexport-Optionen (Anzeige mit/ohne Legende, Legende als Zeile/Kasten)"
                 className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2 font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60 whitespace-nowrap"
               >
                 {isExportingPng ? (
@@ -1313,6 +1425,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <ImageDown className="h-3 w-3 shrink-0" />
                 )}
                 <span>Bild (PNG)</span>
+                <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
               </button>
               <div className="h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
             </>
@@ -1416,6 +1529,44 @@ export const Header: React.FC<HeaderProps> = ({
           >
             Zurück zur Präsentation
           </button>
+        </div>
+      )}
+      {/* Floating 4-option Image Export Popover (opened from Swimlane toolbar in expanded or collapsed mode) */}
+      {imageMenuOpen && (
+        <div
+          ref={imageMenuRef}
+          style={
+            imageMenuPos
+              ? { top: `${imageMenuPos.top}px`, left: `${imageMenuPos.left}px` }
+              : undefined
+          }
+          className="fixed z-50 w-76 rounded-xl border border-slate-200 bg-white p-1.5 text-left whitespace-normal shadow-xl dark:border-slate-700 dark:bg-slate-900"
+        >
+          <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Bildexport ({colorMode === 'planning' ? 'ISEM' : 'SGE'})
+          </div>
+          {IMAGE_EXPORT_ITEMS.map((item) => (
+            <button
+              key={item.mode}
+              type="button"
+              disabled={isExportingPng}
+              onClick={() => {
+                setImageMenuOpen(false);
+                onExportPng(item.mode);
+              }}
+              className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"
+            >
+              <ImageDown className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+              <div>
+                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  {item.title}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {item.subtitle}
+                </div>
+              </div>
+            </button>
+          ))}
         </div>
       )}
     </header>

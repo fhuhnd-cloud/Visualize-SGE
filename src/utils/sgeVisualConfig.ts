@@ -948,19 +948,16 @@ export function computeArrowGeometry(
     );
   }
 
-  // Same-column S-curve: exits RIGHT of src -> sweeps left around the middle -> enters LEFT of dst!
+  // Same-column S-curve: sleek, low-curvature single cubic Bézier exiting horizontally RIGHT of src
+  // and entering horizontally LEFT of dst (no forced horizontal midpoint shelf or heavy side bulges!)
   if (sameColumn) {
     const x1 = src.right;
     const y1 = src.cy + clampSrcY;
     const x2 = dst.left;
     const y2 = dst.cy + clampDstY;
-    const swing = Math.max(18, 24 + lateralOffset);
-    const xRight = Math.max(src.right, dst.right) + swing;
-    const xLeft = Math.min(src.left, dst.left) - swing;
-    const midY = (y1 + y2) / 2 + lateralOffset * 0.35;
-    const midX = (xLeft + xRight) / 2;
+    const absDy = Math.abs(y2 - y1);
 
-    // Arrival at dst.left is strictly horizontal rightward (+1, 0), so base is exact 90° vertical
+    // Arrival at dst.left is strictly horizontal rightward (+1, 0), so arrowhead base is exact 90° vertical
     const { baseX, baseY, headPoints } = buildPerpendicularHead(
       x2,
       y2,
@@ -969,12 +966,18 @@ export function computeArrowGeometry(
       headLength,
       headHalfWidth
     );
-    const ctrlRight = xRight + 14;
-    const ctrlLeft = Math.min(xLeft - 14, baseX - 14);
 
-    const seg1 = `M ${fmtCoord(x1)} ${fmtCoord(y1)} C ${fmtCoord(ctrlRight)} ${fmtCoord(y1)}, ${fmtCoord(ctrlRight)} ${fmtCoord(midY)}, ${fmtCoord(midX)} ${fmtCoord(midY)}`;
-    const path = `${seg1} C ${fmtCoord(ctrlLeft)} ${fmtCoord(midY)}, ${fmtCoord(ctrlLeft)} ${fmtCoord(baseY)}, ${fmtCoord(baseX)} ${fmtCoord(baseY)}`;
-    const hitPath = `${seg1} C ${fmtCoord(ctrlLeft)} ${fmtCoord(midY)}, ${fmtCoord(ctrlLeft)} ${fmtCoord(y2)}, ${fmtCoord(x2)} ${fmtCoord(y2)}`;
+    // Gentle horizontal handle length proportional to vertical span (+ subtle stagger only when colliding)
+    const baseHandle = Math.max(22, Math.min(64, absDy * 0.24 + 18));
+    const handleOut = Math.max(18, baseHandle + lateralOffset * 0.9);
+    const handleIn = Math.max(18, baseHandle + lateralOffset * 0.9);
+
+    const p1x = x1 + handleOut;
+    const p2x = baseX - handleIn;
+    const p2HitX = x2 - handleIn;
+
+    const path = `M ${fmtCoord(x1)} ${fmtCoord(y1)} C ${fmtCoord(p1x)} ${fmtCoord(y1)}, ${fmtCoord(p2x)} ${fmtCoord(baseY)}, ${fmtCoord(baseX)} ${fmtCoord(baseY)}`;
+    const hitPath = `M ${fmtCoord(x1)} ${fmtCoord(y1)} C ${fmtCoord(p1x)} ${fmtCoord(y1)}, ${fmtCoord(p2HitX)} ${fmtCoord(y2)}, ${fmtCoord(x2)} ${fmtCoord(y2)}`;
     return { path, hitPath, headPoints, tipX: x2, tipY: y2 };
   }
 

@@ -88,7 +88,7 @@ import {
   savePaletteToLocalStorage,
   savePersistedDatasetToIndexedDb,
 } from './utils/storage';
-import { exportVisualizationAsPng } from './utils/imageExport';
+import { exportVisualizationAsPng, ImageExportMode } from './utils/imageExport';
 
 interface PublicXlsxCandidate {
   url: string;
@@ -166,6 +166,27 @@ export default function App() {
       // Ignore storage errors
     }
   }, [fontScale]);
+
+  const [columnWidthScale, setColumnWidthScale] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('sge_col_width_scale_v1'));
+      if (Number.isFinite(saved) && saved >= 0.7 && saved <= 1.5) return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 1;
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('sge_col_width_scale_v1', String(columnWidthScale));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [columnWidthScale]);
+
+  // Shared top-visible RSE anchor across view switches (Swimlane <-> Matrix, DetailLevel 0..3)
+  const [sharedTopAnchorRseId, setSharedTopAnchorRseId] = useState<string | null>(null);
 
   const [integrityOpen, setIntegrityOpen] = useState(false);
   const [integrityDismissed, setIntegrityDismissed] = useState(false);
@@ -251,8 +272,8 @@ export default function App() {
 
   const tileNumberByNodeKey = useMemo(() => {
     if (!dataset) return new Map<string, number>();
-    return computeTileSequenceNumbers(dataset, showCvCards);
-  }, [dataset, showCvCards]);
+    return computeTileSequenceNumbers(dataset, detailLevel);
+  }, [dataset, detailLevel]);
 
   // Right / Pop-up Detail Drawer (RSE or Arrow), Edit Modal, and Lightbox
   const [selectedRseId, setSelectedRseId] = useState<string | null>(null);
@@ -737,35 +758,57 @@ export default function App() {
   const showTimelineBar =
     !topMenuCollapsed && dataset && (activeView === 'board' || activeView === 'matrix');
 
-  const handleExportPng = useCallback(async () => {
-    if (isExportingPng) return;
-    setIsExportingPng(true);
-    try {
-      const viewTag =
-        activeView === 'swimlane2d'
-          ? `Swimlane_Ansicht${detailLevel}`
-          : activeView === 'board'
-            ? `Karten_Ansicht${detailLevel}`
-            : activeView === 'matrix'
-              ? 'Matrix'
-              : activeView;
-      const modeTag = colorMode === 'planning' ? 'ISEM' : 'SGE';
-      const fileName = `Duckomat_${viewTag}_${modeTag}.png`;
-      const result = await exportVisualizationAsPng({
-        fileName,
-        darkMode,
-      });
-      showToast(
-        result.format === 'png'
-          ? `Bild als PNG exportiert (${result.width} × ${result.height} px)`
-          : `Darstellung als SVG exportiert (${result.width} × ${result.height} px)`
-      );
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Bildexport fehlgeschlagen.');
-    } finally {
-      setIsExportingPng(false);
-    }
-  }, [isExportingPng, activeView, detailLevel, colorMode, darkMode, showToast]);
+  const handleExportPng = useCallback(
+    async (mode: ImageExportMode) => {
+      if (isExportingPng) return;
+      setIsExportingPng(true);
+      try {
+        const viewTag =
+          activeView === 'swimlane2d'
+            ? `Swimlane_Ansicht${detailLevel}`
+            : activeView === 'board'
+              ? `Karten_Ansicht${detailLevel}`
+              : activeView === 'matrix'
+                ? 'Matrix'
+                : activeView;
+        const modeTag = colorMode === 'planning' ? 'ISEM' : 'SGE';
+        const suffix =
+          mode === 'view-with-legend'
+            ? `${viewTag}_${modeTag}_mit_Legende`
+            : mode === 'view-without-legend'
+              ? `${viewTag}_${modeTag}`
+              : mode === 'legend-row'
+                ? `Legende_${modeTag}_Zeile`
+                : `Legende_${modeTag}_Kasten`;
+        const fileName = `Duckomat_${suffix}.png`;
+        const result = await exportVisualizationAsPng({
+          fileName,
+          darkMode,
+          mode,
+          colorMode,
+          palette,
+        });
+        const label =
+          mode === 'legend-row'
+            ? 'Legende (Zeile)'
+            : mode === 'legend-box'
+              ? 'Legende (Kasten)'
+              : mode === 'view-with-legend'
+                ? 'Anzeige mit Legende'
+                : 'Anzeige ohne Legende';
+        showToast(
+          result.format === 'png'
+            ? `${label} als PNG exportiert (${result.width} × ${result.height} px)`
+            : `${label} als SVG exportiert (${result.width} × ${result.height} px)`
+        );
+      } catch (err) {
+        setImportError(err instanceof Error ? err.message : 'Bildexport fehlgeschlagen.');
+      } finally {
+        setIsExportingPng(false);
+      }
+    },
+    [isExportingPng, activeView, detailLevel, colorMode, darkMode, palette, showToast]
+  );
 
   return (
     <div
@@ -827,6 +870,8 @@ export default function App() {
           onJsonBackupImport={handleJsonBackupImport}
           onExportPng={handleExportPng}
           isExportingPng={isExportingPng}
+          columnWidthScale={columnWidthScale}
+          onChangeColumnWidthScale={setColumnWidthScale}
           onExportZip={() => {
             downloadProjectZipPackage(dataset, palette, mediaMap);
             showToast('ZIP-Projektpaket (XLSX + public/media/) erstellt');
@@ -957,6 +1002,9 @@ export default function App() {
                 onToggleShowPhotos={() => setShowPhotos((p) => !p)}
                 showMinimalColors={showMinimalColors}
                 showKombiLines={showKombiLines}
+                columnWidthScale={columnWidthScale}
+                initialTopAnchorRseId={sharedTopAnchorRseId}
+                onTopAnchorRseChange={setSharedTopAnchorRseId}
                 drawerDisplayMode={drawerDisplayMode}
                 selectedVersionKey={selectedVersion.versionKey}
                 onClearSelection={() => {
@@ -1120,6 +1168,8 @@ export default function App() {
                 selectedVersionIndex={selectedVersionIndex}
                 selectedVersion={selectedVersion}
                 showKombiLines={showKombiLines}
+                initialTopAnchorRseId={sharedTopAnchorRseId}
+                onTopAnchorRseChange={setSharedTopAnchorRseId}
                 activeColorFilters={activeColorFilters}
                 activeVariationFilters={activeVariationFilters}
                 colorMode={colorMode}

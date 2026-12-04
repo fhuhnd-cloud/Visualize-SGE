@@ -52,6 +52,8 @@ interface RseMatrixViewProps {
   selectedVersionIndex: number;
   selectedVersion: PhaseVersionConfig;
   showKombiLines?: boolean;
+  initialTopAnchorRseId?: string | null;
+  onTopAnchorRseChange?: (rseId: string | null) => void;
   activeColorFilters: StatusColorGroup[];
   activeVariationFilters?: SgeVariationFilterGroup[];
   colorMode: ColorMode;
@@ -94,6 +96,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   selectedVersionIndex,
   selectedVersion,
   showKombiLines = false,
+  initialTopAnchorRseId = null,
+  onTopAnchorRseChange,
   activeColorFilters,
   activeVariationFilters = [],
   colorMode,
@@ -114,26 +118,35 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   // Column-scoped hover keys (`${verKey}::${kId}`) or bare `${kId}` when hovering the KOMBI summary cards
   const [hoveredKombiKeys, setHoveredKombiKeys] = useState<string[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const scrollRatioYRef = useRef<number>(0);
+  const topAnchorRseIdRef = useRef<string | null>(initialTopAnchorRseId);
+  const lastReportedAnchorRef = useRef<string | null>(initialTopAnchorRseId);
   const prevDetailLevelRef = useRef<DetailLevel>(detailLevel);
-  const pendingScrollRatioRef = useRef<number | null>(null);
+  const pendingAnchorRseRef = useRef<string | null>(initialTopAnchorRseId);
   const isRestoringScrollRef = useRef<boolean>(false);
 
   if (prevDetailLevelRef.current !== detailLevel) {
-    pendingScrollRatioRef.current = scrollRatioYRef.current;
+    pendingAnchorRseRef.current = topAnchorRseIdRef.current;
     prevDetailLevelRef.current = detailLevel;
   }
 
   useLayoutEffect(() => {
-    const ratio = pendingScrollRatioRef.current;
-    if (ratio === null) return;
+    const anchorRseId = pendingAnchorRseRef.current;
+    if (!anchorRseId) return;
     const apply = () => {
       const el = scrollRef.current;
       if (!el) return;
+      const escaped =
+        typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(anchorRseId)
+          : anchorRseId.replace(/"/g, '\\"');
+      const rowEl = el.querySelector<HTMLElement>(`[data-rse-row="${escaped}"]`);
+      if (!rowEl) return;
       isRestoringScrollRef.current = true;
+      const vpTop = el.getBoundingClientRect().top;
+      const rowTop = rowEl.getBoundingClientRect().top;
       const maxY = Math.max(0, el.scrollHeight - el.clientHeight);
-      el.scrollTop = Math.round(ratio * maxY);
-      scrollRatioYRef.current = ratio;
+      el.scrollTop = Math.round(Math.min(maxY, Math.max(0, el.scrollTop + (rowTop - vpTop))));
+      topAnchorRseIdRef.current = anchorRseId;
       window.requestAnimationFrame(() => {
         isRestoringScrollRef.current = false;
       });
@@ -145,8 +158,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
     });
     const timer = window.setTimeout(() => {
       apply();
-      pendingScrollRatioRef.current = null;
-    }, 180);
+      pendingAnchorRseRef.current = null;
+    }, 200);
     return () => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(timer);
@@ -373,8 +386,23 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
       onScroll={() => {
         const el = scrollRef.current;
         if (!el || isRestoringScrollRef.current) return;
-        const maxY = Math.max(0, el.scrollHeight - el.clientHeight);
-        scrollRatioYRef.current = maxY > 0 ? Math.min(1, Math.max(0, el.scrollTop / maxY)) : 0;
+        let detected: string | null = null;
+        if (el.scrollTop > 4) {
+          const vpTop = el.getBoundingClientRect().top;
+          const rows = el.querySelectorAll<HTMLElement>('[data-rse-row]');
+          for (let i = 0; i < rows.length; i++) {
+            const r = rows[i].getBoundingClientRect();
+            if (r.bottom > vpTop + 2) {
+              detected = rows[i].dataset.rseRow || null;
+              break;
+            }
+          }
+        }
+        topAnchorRseIdRef.current = detected;
+        if (lastReportedAnchorRef.current !== detected) {
+          lastReportedAnchorRef.current = detected;
+          onTopAnchorRseChange?.(detected);
+        }
       }}
       className="flex-1 overflow-auto p-4 sm:p-5 space-y-5"
     >
@@ -740,6 +768,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                     return (
                       <tr
                         key={row.rseId}
+                        data-rse-row={row.rseId}
                         onClick={() => onSelectRse(row.rseId)}
                         className={`cursor-pointer transition-colors ${
                           isSelected

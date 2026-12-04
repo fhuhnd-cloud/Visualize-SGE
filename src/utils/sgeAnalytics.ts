@@ -825,14 +825,102 @@ export function getMicroIterationsForRse(rseId: string, dataset: SgeDataset): Mi
 }
 
 /**
+ * Collects all `${rseId}::${versionKey}` endpoints participating in causal arrows
+ * ('problemFor' / 'enables' — i.e. NOT exclusively flow arrows).
+ * Used to ensure CV tiles involved in causal Wirkbeziehungen are NEVER hidden.
+ */
+export function getCausalNodeKeys(dataset: SgeDataset): Set<string> {
+  const keys = new Set<string>();
+  const stepById = new Map(dataset.steps.map((s) => [s.id, s]));
+  const verKeyByNr = new Map(dataset.versions.map((v) => [v.sortOrder, v.versionKey]));
+
+  const resolveVerKey = (raw?: string): string => {
+    if (!raw) return '';
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    const direct = dataset.versions.find(
+      (v) => v.versionKey === trimmed || v.engineeringGenId === trimmed || v.phaseName === trimmed
+    );
+    if (direct) return direct.versionKey;
+    const norm = trimmed.replace(/[{}]/g, '').toLowerCase();
+    const byNorm = dataset.versions.find(
+      (v) =>
+        v.versionKey.replace(/[{}]/g, '').toLowerCase() === norm ||
+        v.engineeringGenId.replace(/[{}]/g, '').toLowerCase() === norm
+    );
+    return byNorm?.versionKey ?? '';
+  };
+
+  for (const arrow of dataset.arrows) {
+    if (arrow.category !== 'problemFor' && arrow.category !== 'enables') continue;
+    const sFrom = arrow.from ? stepById.get(arrow.from) : undefined;
+    const sTo = arrow.to ? stepById.get(arrow.to) : undefined;
+
+    const fromRseId = arrow.fromRseId?.trim() || sFrom?.rseIds[0] || '';
+    const toRseId = arrow.toRseId?.trim() || sTo?.rseIds[0] || '';
+    const fromVerKey =
+      resolveVerKey(arrow.fromVersionKey) ||
+      (sFrom?.versionNr ? verKeyByNr.get(sFrom.versionNr) ?? '' : '');
+    const toVerKey =
+      resolveVerKey(arrow.toVersionKey) ||
+      (sTo?.versionNr ? verKeyByNr.get(sTo.versionNr) ?? '' : '');
+
+    if (fromRseId && fromVerKey) keys.add(`${fromRseId}::${fromVerKey}`);
+    if (toRseId && toVerKey) keys.add(`${toRseId}::${toVerKey}`);
+  }
+
+  return keys;
+}
+
+/**
+ * Returns true if a CV tile has additional engineering information:
+ * at least one Micro-Iteration, Finding/Cause, or Learning.
+ */
+export function hasCvAdditionalInfo(
+  dataset: SgeDataset,
+  rseId: string,
+  versionNr: number,
+  ev: RsePhaseEvent | null
+): boolean {
+  const hasMicro = dataset.microIterations.some(
+    (m) => m.rseId === rseId && m.versionNr === versionNr
+  );
+  if (hasMicro) return true;
+  if (!ev) return false;
+  if (getCausesForEvent(ev, dataset).length > 0) return true;
+  if (getLearningsForEvent(ev, dataset).length > 0) return true;
+  return false;
+}
+
+/**
+ * Determines whether a CV tile must stay visible & receive a Laufnummer:
+ * - Always true if it participates in causal Wirkbeziehungen (problemFor / enables)
+ * - In detailLevels 1..3: also true if it has Micro-Iterations, Causes/Findings, or Learnings
+ * - Pure CV tiles without any of these Besonderheiten return false (no Laufnummer)
+ */
+export function isSpecialCvTile(
+  dataset: SgeDataset,
+  rseId: string,
+  version: PhaseVersionConfig,
+  ev: RsePhaseEvent | null,
+  causalNodeKeys: Set<string>,
+  detailLevel: number
+): boolean {
+  if (causalNodeKeys.has(`${rseId}::${version.versionKey}`)) return true;
+  if (detailLevel >= 1 && hasCvAdditionalInfo(dataset, rseId, version.sortOrder, ev)) return true;
+  return false;
+}
+
+/**
  * Assigns a deterministic column-wise sequential number (1, 2, 3...) to every rendered tile
  * in the Swimlane grid: counts top-to-bottom within Column 1, then continues at the top
  * of Column 2, and so on.
+ * Pure CV tiles without causal arrows or (in views 1-3) micros/causes/learnings NEVER receive a Laufnummer.
  * Keyed by `${rseId}::${versionKey}`.
  */
 export function computeTileSequenceNumbers(
   dataset: SgeDataset,
-  showCvCards = false
+  detailLevel = 1
 ): Map<string, number> {
   const orderedLanes: string[] = [];
   const seenLanes = new Set<string>();
@@ -874,6 +962,8 @@ export function computeTileSequenceNumbers(
   for (const ev of dataset.events) {
     eventsByKey.set(`${ev.rseId}::${ev.versionNr}`, ev);
   }
+  const matrixByRse = new Map(dataset.matrix.map((m) => [m.rseId, m]));
+  const causalNodeKeys = getCausalNodeKeys(dataset);
 
   const map = new Map<string, number>();
   let counter = 1;
@@ -881,10 +971,16 @@ export function computeTileSequenceNumbers(
 
   for (const ver of sortedVersions) {
     for (const rse of orderedRses) {
-      const ev = eventsByKey.get(`${rse.rseId}::${ver.sortOrder}`);
-      if (!ev) continue;
-      if (ev.statusCode === 'CV' && !showCvCards) continue;
-      map.set(`${rse.rseId}::${ver.versionKey}`, counter++);
+      const ev = eventsByKey.get(`${rse.rseId}::${ver.sortOrder}`) ?? null;
+      if (ev && ev.statusCode !== 'CV') {
+        map.set(`${rse.rseId}::${ver.versionKey}`, counter++);
+        continue;
+      }
+      const matStatus = matrixByRse.get(rse.rseId)?.statusByVersionKey[ver.versionKey] ?? '';
+      const isCvHere = ev?.statusCode === 'CV' || matStatus === 'CV';
+      if (isCvHere && isSpecialCvTile(dataset, rse.rseId, ver, ev, causalNodeKeys, detailLevel)) {
+        map.set(`${rse.rseId}::${ver.versionKey}`, counter++);
+      }
     }
   }
 

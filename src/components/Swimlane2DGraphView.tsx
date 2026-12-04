@@ -47,12 +47,14 @@ import {
   computeRseStatesAtVersion,
   countEventIsemCategories,
   countReferencesByVariation,
+  getCausalNodeKeys,
   getCausesForEvent,
   getLearningsForEvent,
   getRseTabCountsForEvent,
   getStepsForEvent,
   groupVersionsByGeneration,
   isEventFinalState,
+  isSpecialCvTile,
 } from '../utils/sgeAnalytics';
 import {
   ALL_EDGE_CATEGORIES,
@@ -117,6 +119,9 @@ interface Swimlane2DGraphViewProps {
   onToggleShowPhotos: () => void;
   showMinimalColors: boolean;
   showKombiLines: boolean;
+  columnWidthScale?: number;
+  initialTopAnchorRseId?: string | null;
+  onTopAnchorRseChange?: (rseId: string | null) => void;
   drawerDisplayMode: DrawerDisplayMode;
   selectedVersionKey?: string;
   onClearSelection?: () => void;
@@ -245,6 +250,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   showPhotos,
   showMinimalColors,
   showKombiLines,
+  columnWidthScale = 1,
+  initialTopAnchorRseId = null,
+  onTopAnchorRseChange,
   drawerDisplayMode,
   selectedVersionKey,
   onClearSelection,
@@ -393,16 +401,41 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
 
-  // Relative vertical scroll position preservation across detailLevel switches (0 -> 1 -> 2 -> 3)
-  const scrollRatioYRef = useRef<number>(0);
+  // Anchor-based vertical scroll preservation across detailLevel & view switches (pins exact top visible RSE row!)
+  const topAnchorRseIdRef = useRef<string | null>(initialTopAnchorRseId);
+  const lastReportedAnchorRef = useRef<string | null>(initialTopAnchorRseId);
   const prevDetailLevelRef = useRef<DetailLevel>(detailLevel);
-  const pendingScrollRatioRef = useRef<number | null>(null);
+  const pendingAnchorRseRef = useRef<string | null>(initialTopAnchorRseId);
   const isRestoringScrollRef = useRef<boolean>(false);
 
   if (prevDetailLevelRef.current !== detailLevel) {
-    pendingScrollRatioRef.current = scrollRatioYRef.current;
+    pendingAnchorRseRef.current = topAnchorRseIdRef.current;
     prevDetailLevelRef.current = detailLevel;
   }
+
+  // First-column (RSE labels) drag-resizable width (persisted in localStorage)
+  const [customLabelWidthPx, setCustomLabelWidthPx] = useState<number | null>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('sge_label_col_width_v1'));
+      if (Number.isFinite(saved) && saved >= 120 && saved <= 520) return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return null;
+  });
+  const [isResizingLabelCol, setIsResizingLabelCol] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (customLabelWidthPx === null) {
+        window.localStorage.removeItem('sge_label_col_width_v1');
+      } else {
+        window.localStorage.setItem('sge_label_col_width_v1', String(Math.round(customLabelWidthPx)));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [customLabelWidthPx]);
 
   useEffect(() => {
     const vp = viewportRef.current;
@@ -420,46 +453,69 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     const track = headerTrackRef.current;
     const vp = viewportRef.current;
     if (vp && !isRestoringScrollRef.current) {
-      const maxScrollY = Math.max(0, vp.scrollHeight - vp.clientHeight);
-      scrollRatioYRef.current =
-        maxScrollY > 0 ? Math.min(1, Math.max(0, vp.scrollTop / maxScrollY)) : 0;
+      let detectedRseId: string | null = null;
+      if (vp.scrollTop > 4) {
+        const vpTop = vp.getBoundingClientRect().top;
+        const rows = vp.querySelectorAll<HTMLElement>('[data-rse-row]');
+        for (let i = 0; i < rows.length; i++) {
+          const r = rows[i].getBoundingClientRect();
+          if (r.bottom > vpTop + 2) {
+            detectedRseId = rows[i].dataset.rseRow || null;
+            break;
+          }
+        }
+      }
+      topAnchorRseIdRef.current = detectedRseId;
+      if (lastReportedAnchorRef.current !== detectedRseId) {
+        lastReportedAnchorRef.current = detectedRseId;
+        onTopAnchorRseChange?.(detectedRseId);
+      }
     }
     if (!track) return;
     const scrollLeft = vp?.scrollLeft ?? 0;
     track.style.transform = `translateX(${-scrollLeft}px)`;
-  }, []);
+  }, [onTopAnchorRseChange]);
 
   useLayoutEffect(() => {
     syncStickyHeader();
   }, [syncStickyHeader, zoom, viewportWidth]);
 
-  // Apply preserved relative vertical scroll position whenever detailLevel switches and content height settles
+  // Apply preserved anchor RSE row whenever detailLevel/view switches and content settles
   const [nodeBoxes, setNodeBoxes] = useState<Map<string, BoxRect>>(new Map());
   const [contentSize, setContentSize] = useState({ width: 1800, height: 1200 });
 
   useLayoutEffect(() => {
-    const ratio = pendingScrollRatioRef.current;
-    if (ratio === null) return;
-    const applyScroll = () => {
+    const anchorRseId = pendingAnchorRseRef.current;
+    if (!anchorRseId) return;
+    const applyAnchorScroll = () => {
       const vp = viewportRef.current;
       if (!vp) return;
+      const escaped =
+        typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(anchorRseId)
+          : anchorRseId.replace(/"/g, '\\"');
+      const rowEl = vp.querySelector<HTMLElement>(`[data-rse-row="${escaped}"]`);
+      if (!rowEl) return;
       isRestoringScrollRef.current = true;
+      const vpTop = vp.getBoundingClientRect().top;
+      const rowTop = rowEl.getBoundingClientRect().top;
       const maxScrollY = Math.max(0, vp.scrollHeight - vp.clientHeight);
-      vp.scrollTop = Math.round(ratio * maxScrollY);
-      scrollRatioYRef.current = ratio;
+      const targetScrollTop = Math.min(maxScrollY, Math.max(0, vp.scrollTop + (rowTop - vpTop)));
+      vp.scrollTop = Math.round(targetScrollTop);
+      topAnchorRseIdRef.current = anchorRseId;
       window.requestAnimationFrame(() => {
         isRestoringScrollRef.current = false;
       });
     };
-    applyScroll();
+    applyAnchorScroll();
     const raf1 = window.requestAnimationFrame(() => {
-      applyScroll();
-      window.requestAnimationFrame(applyScroll);
+      applyAnchorScroll();
+      window.requestAnimationFrame(applyAnchorScroll);
     });
     const timer = window.setTimeout(() => {
-      applyScroll();
-      pendingScrollRatioRef.current = null;
-    }, 220);
+      applyAnchorScroll();
+      pendingAnchorRseRef.current = null;
+    }, 240);
     return () => {
       window.cancelAnimationFrame(raf1);
       window.clearTimeout(timer);
@@ -684,6 +740,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     return map;
   }, [dataset.lanes, dashboardBySpur]);
 
+  // Precompute all `${rseId}::${versionKey}` endpoints participating in causal Wirkbeziehungen (problemFor / enables)
+  const causalNodeKeys = useMemo(() => getCausalNodeKeys(dataset), [dataset]);
+
   // Unified cell-event resolver for both expanded columns and collapsed generations (representing final E_{n,last}, e.g., E_2,6)
   const resolveCellForColumn = useCallback(
     (
@@ -761,27 +820,38 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         return { activeEv: null, isSyntheticCv: false, hasAnyChangeInGen };
       }
 
-      // Expanded column: standard active event or optional CV tile when showCvCards is ON
+      // Expanded column: standard active event, or CV tile when:
+      // 1) showCvCards is ON, OR
+      // 2) CV tile participates in causal Wirkbeziehungen (NEVER hide!), OR
+      // 3) detailLevel >= 1 AND CV tile has Micro-Iterations, Causes/Findings, or Learnings
       const activeNonCv = colNonCvEvents[colNonCvEvents.length - 1] ?? null;
       if (activeNonCv) {
         return { activeEv: activeNonCv, isSyntheticCv: false, hasAnyChangeInGen };
       }
-      if (showCvCards) {
-        const explicitCv = col.versions
-          .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
-          .find((e): e is RsePhaseEvent => e?.statusCode === 'CV');
-        if (explicitCv) {
-          return { activeEv: explicitCv, isSyntheticCv: false, hasAnyChangeInGen };
-        }
-        const matStatus =
-          matrixByRse.get(rse.rseId)?.statusByVersionKey[col.primaryVersion.versionKey] ?? '';
-        if (matStatus === 'CV') {
+      const explicitCv = col.versions
+        .map((v) => eventByVerKey.get(`${rse.rseId}::${v.versionKey}`))
+        .find((e): e is RsePhaseEvent => e?.statusCode === 'CV');
+      const matStatus =
+        matrixByRse.get(rse.rseId)?.statusByVersionKey[col.primaryVersion.versionKey] ?? '';
+      const isCvPresent = Boolean(explicitCv) || matStatus === 'CV';
+
+      if (isCvPresent) {
+        const mustShowCv =
+          showCvCards ||
+          col.versions.some((v) => {
+            const evV = eventByVerKey.get(`${rse.rseId}::${v.versionKey}`) ?? null;
+            return isSpecialCvTile(dataset, rse.rseId, v, evV, causalNodeKeys, detailLevel);
+          });
+        if (mustShowCv) {
+          if (explicitCv) {
+            return { activeEv: explicitCv, isSyntheticCv: false, hasAnyChangeInGen };
+          }
           return { activeEv: buildSyntheticCv(), isSyntheticCv: true, hasAnyChangeInGen };
         }
       }
       return { activeEv: null, isSyntheticCv: false, hasAnyChangeInGen };
     },
-    [eventByVerKey, matrixByRse, showCvCards]
+    [dataset, eventByVerKey, matrixByRse, showCvCards, causalNodeKeys, detailLevel]
   );
 
   // Resolve explicit + derived two-layer arrows onto visible column IDs
@@ -1106,6 +1176,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     showVariationBars,
     domainFilter,
     topMenuCollapsed,
+    columnWidthScale,
+    customLabelWidthPx,
   ]);
 
   useEffect(() => {
@@ -1257,18 +1329,27 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     }
     if (measured.length === 0) return [];
 
-    // Group 1: Parallel arrows sharing the same unordered node pair (prevents exact stacking)
+    const colIndexById = new Map<string, number>();
+    visibleColumns.forEach((c, idx) => colIndexById.set(c.colId, idx));
+
+    const isFlowArrow = (idx: number): boolean =>
+      EDGE_STYLES[measured[idx].resolved.arrow.category].layer === 'flow';
+
+    // Group 1: Parallel arrows sharing the exact same unordered node pair (only when >=2 visible)
     const pairGroups = new Map<string, number[]>();
-    // Group 2: Same-column arrows in the same column (staggers S-curve loops laterally)
+    // Group 2: Same-column arrows in the same column (only stagger those whose vertical intervals actually overlap!)
     const sameColGroups = new Map<string, number[]>();
-    // Group 3: Multi-column same-row jumps along the same RSE row (arches above/below intermediate arrows)
-    const rowJumpGroups = new Map<string, number[]>();
-    // Group 4: Shared source/target edges fan-out so multiple arrows leaving/entering one tile stay distinct
+    // Group 3: Same-row horizontal arrows per RSE row (only arch when an intermediate rendered tile OR another visible same-row arrow actually overlaps!)
+    const sameRowByRse = new Map<
+      string,
+      { idx: number; minCol: number; maxCol: number; span: number; isFlow: boolean }[]
+    >();
+    // Group 4: Shared source/target edges fan-out grouped by exact side (L/R)
     const outPortGroups = new Map<string, number[]>();
     const inPortGroups = new Map<string, number[]>();
 
     measured.forEach((item, idx) => {
-      const { resolved } = item;
+      const { resolved, src, dst } = item;
       const pairKey = [resolved.fromKey, resolved.toKey].sort().join('<->');
       const pg = pairGroups.get(pairKey) ?? [];
       pg.push(idx);
@@ -1279,62 +1360,183 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         scg.push(idx);
         sameColGroups.set(resolved.fromColId, scg);
       }
-      if (resolved.sameRow && !resolved.sameColumn && resolved.colSpan >= 2) {
-        const rjg = rowJumpGroups.get(resolved.fromRseId) ?? [];
-        rjg.push(idx);
-        rowJumpGroups.set(resolved.fromRseId, rjg);
+      if (resolved.sameRow && !resolved.sameColumn) {
+        const c1 = colIndexById.get(resolved.fromColId);
+        const c2 = colIndexById.get(resolved.toColId);
+        if (c1 !== undefined && c2 !== undefined) {
+          const minCol = Math.min(c1, c2);
+          const maxCol = Math.max(c1, c2);
+          const arr = sameRowByRse.get(resolved.fromRseId) ?? [];
+          arr.push({ idx, minCol, maxCol, span: maxCol - minCol, isFlow: isFlowArrow(idx) });
+          sameRowByRse.set(resolved.fromRseId, arr);
+        }
       }
       if (!resolved.sameNode) {
-        const og = outPortGroups.get(resolved.fromKey) ?? [];
+        const goingRight = resolved.sameColumn ? true : src.cx <= dst.cx;
+        const outSide = goingRight ? 'R' : 'L';
+        const inSide = resolved.sameColumn ? 'L' : goingRight ? 'L' : 'R';
+        const outKey = `${resolved.fromKey}::${outSide}`;
+        const inKey = `${resolved.toKey}::${inSide}`;
+        const og = outPortGroups.get(outKey) ?? [];
         og.push(idx);
-        outPortGroups.set(resolved.fromKey, og);
-        const ig = inPortGroups.get(resolved.toKey) ?? [];
+        outPortGroups.set(outKey, og);
+        const ig = inPortGroups.get(inKey) ?? [];
         ig.push(idx);
-        inPortGroups.set(resolved.toKey, ig);
+        inPortGroups.set(inKey, ig);
       }
     });
 
-    // Sort outgoing/incoming fan-out groups by opposite node's cy to minimize crossings
-    for (const indices of outPortGroups.values()) {
-      indices.sort((a, b) => measured[a].dst.cy - measured[b].dst.cy);
-    }
-    for (const indices of inPortGroups.values()) {
-      indices.sort((a, b) => measured[a].src.cy - measured[b].src.cy);
-    }
-
+    // 1. Parallel pair slots: prefer Flow arrow in flat/centered slot 0; causal arrows dodge above/below
     const pairSlotByIdx = new Map<number, number>();
     for (const indices of pairGroups.values()) {
       if (indices.length <= 1) continue;
-      indices.forEach((idx, pos) => pairSlotByIdx.set(idx, pos - (indices.length - 1) / 2));
+      const hasFlow = indices.some((i) => isFlowArrow(i));
+      if (hasFlow) {
+        const sorted = [...indices].sort((a, b) => {
+          const fa = isFlowArrow(a) ? 0 : 1;
+          const fb = isFlowArrow(b) ? 0 : 1;
+          if (fa !== fb) return fa - fb;
+          return measured[a].resolved.colSpan - measured[b].resolved.colSpan;
+        });
+        sorted.forEach((idx, pos) => {
+          if (pos === 0) {
+            pairSlotByIdx.set(idx, 0);
+          } else {
+            const tier = Math.ceil(pos / 2);
+            const sign = pos % 2 === 1 ? -1 : 1;
+            pairSlotByIdx.set(idx, sign * tier);
+          }
+        });
+      } else {
+        indices.forEach((idx, pos) => pairSlotByIdx.set(idx, pos - (indices.length - 1) / 2));
+      }
     }
 
+    // 2. Same-column S-curve slots: ONLY stagger arrows whose vertical spans actually overlap!
     const sameColSlotByIdx = new Map<number, number>();
     for (const indices of sameColGroups.values()) {
       if (indices.length <= 1) continue;
-      indices.forEach((idx, pos) => sameColSlotByIdx.set(idx, pos - (indices.length - 1) / 2));
+      const spans = indices.map((idx) => ({
+        idx,
+        yMin: Math.min(measured[idx].src.cy, measured[idx].dst.cy) - 8,
+        yMax: Math.max(measured[idx].src.cy, measured[idx].dst.cy) + 8,
+      }));
+      // Build connected components of overlapping vertical intervals
+      const visited = new Set<number>();
+      for (let i = 0; i < spans.length; i++) {
+        if (visited.has(i)) continue;
+        const cluster: number[] = [];
+        const stack = [i];
+        visited.add(i);
+        while (stack.length > 0) {
+          const cur = stack.pop()!;
+          cluster.push(spans[cur].idx);
+          for (let j = 0; j < spans.length; j++) {
+            if (visited.has(j)) continue;
+            if (spans[cur].yMin <= spans[j].yMax && spans[j].yMin <= spans[cur].yMax) {
+              visited.add(j);
+              stack.push(j);
+            }
+          }
+        }
+        if (cluster.length <= 1) continue;
+        cluster.sort((a, b) => measured[a].src.cy - measured[b].src.cy);
+        cluster.forEach((idx, pos) => {
+          sameColSlotByIdx.set(idx, pos - (cluster.length - 1) / 2);
+        });
+      }
     }
 
-    const rowJumpSlotByIdx = new Map<number, number>();
-    for (const indices of rowJumpGroups.values()) {
-      indices.forEach((idx, pos) => rowJumpSlotByIdx.set(idx, pos));
+    // 3. Same-row horizontal overlap detection:
+    //    - If NO intermediate rendered tile AND NO other visible overlapping same-row arrow exists -> archOffset = 0 (regular straight horizontal!)
+    //    - If overlap DOES occur -> prefer short Flow arrows flat at tier 0; longer / causal arrows arch above/below
+    const rowArchTierByIdx = new Map<number, number>();
+    for (const [rseId, rowArrows] of sameRowByRse.entries()) {
+      // Collect rendered tile column indices in this RSE row
+      const renderedColsInRow: number[] = [];
+      visibleColumns.forEach((col, cIdx) => {
+        if (renderedNodeMetaByKey.has(`${rseId}::${col.colId}`)) {
+          renderedColsInRow.push(cIdx);
+        }
+      });
+
+      // Sort so short Flow arrows get first pick of the flat horizontal track (tier 0)
+      const sorted = [...rowArrows].sort((a, b) => {
+        if (a.isFlow !== b.isFlow) return a.isFlow ? -1 : 1;
+        if (a.span !== b.span) return a.span - b.span;
+        return a.minCol - b.minCol;
+      });
+
+      const placedFlat: { minCol: number; maxCol: number }[] = [];
+      let archCounter = 0;
+
+      for (const item of sorted) {
+        // Already separated by exact parallel pair? Still check intermediate tiles if colSpan >= 2
+        const hasIntermediateTile =
+          item.span >= 2 &&
+          renderedColsInRow.some((c) => c > item.minCol && c < item.maxCol);
+        const overlapsFlatArrow = placedFlat.some(
+          (p) => Math.max(p.minCol, item.minCol) < Math.min(p.maxCol, item.maxCol)
+        );
+
+        if (!hasIntermediateTile && !overlapsFlatArrow) {
+          // Completely free horizontal corridor -> keep flat!
+          placedFlat.push({ minCol: item.minCol, maxCol: item.maxCol });
+        } else {
+          const dir = archCounter % 2 === 0 ? -1 : 1;
+          const tier = Math.floor(archCounter / 2) + 1;
+          rowArchTierByIdx.set(item.idx, dir * tier);
+          archCounter++;
+        }
+      }
     }
 
-    const outFanByIdx = new Map<number, number>();
-    for (const indices of outPortGroups.values()) {
-      if (indices.length <= 1) continue;
-      indices.forEach((idx, pos) => outFanByIdx.set(idx, pos - (indices.length - 1) / 2));
-    }
+    // 4. Shared port fan-out: prefer keeping a single straight horizontal Flow arrow centered at 0
+    const assignPortFan = (
+      groups: Map<string, number[]>,
+      sortKey: (idx: number) => number
+    ): Map<number, number> => {
+      const fanMap = new Map<number, number>();
+      for (const indices of groups.values()) {
+        if (indices.length <= 1) continue;
+        // Exclude arrows already separated as parallel pairs from double-shifting
+        const sorted = [...indices].sort((a, b) => sortKey(a) - sortKey(b));
+        const flatFlowIdx = sorted.find(
+          (idx) =>
+            isFlowArrow(idx) &&
+            measured[idx].resolved.sameRow &&
+            !measured[idx].resolved.sameColumn &&
+            !rowArchTierByIdx.has(idx)
+        );
+        if (flatFlowIdx !== undefined) {
+          fanMap.set(flatFlowIdx, 0);
+          const others = sorted.filter((i) => i !== flatFlowIdx);
+          let above = 1;
+          let below = 1;
+          for (const idx of others) {
+            const diff = sortKey(idx) - sortKey(flatFlowIdx);
+            if (diff < -1) {
+              fanMap.set(idx, -(above++));
+            } else if (diff > 1) {
+              fanMap.set(idx, below++);
+            } else {
+              fanMap.set(idx, above <= below ? -(above++) : below++);
+            }
+          }
+        } else {
+          sorted.forEach((idx, pos) => fanMap.set(idx, pos - (sorted.length - 1) / 2));
+        }
+      }
+      return fanMap;
+    };
 
-    const inFanByIdx = new Map<number, number>();
-    for (const indices of inPortGroups.values()) {
-      if (indices.length <= 1) continue;
-      indices.forEach((idx, pos) => inFanByIdx.set(idx, pos - (indices.length - 1) / 2));
-    }
+    const outFanByIdx = assignPortFan(outPortGroups, (idx) => measured[idx].dst.cy);
+    const inFanByIdx = assignPortFan(inPortGroups, (idx) => measured[idx].src.cy);
 
     return measured.map(({ resolved, src, dst }, idx) => {
       const pairSlot = pairSlotByIdx.get(idx) ?? 0;
       const sameColSlot = sameColSlotByIdx.get(idx) ?? 0;
-      const rowJumpPos = rowJumpSlotByIdx.get(idx);
+      const rowArchTier = rowArchTierByIdx.get(idx) ?? 0;
       const outFan = outFanByIdx.get(idx) ?? 0;
       const inFan = inFanByIdx.get(idx) ?? 0;
 
@@ -1342,16 +1544,18 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       const fanStep = isCompactBox ? 3 : 5.5;
       const pairStep = isCompactBox ? 4.5 : 8;
 
-      const yOffsetSrc = pairSlot * pairStep + (pairSlot === 0 ? outFan * fanStep : 0) + sameColSlot * 4;
-      const yOffsetDst = pairSlot * pairStep + (pairSlot === 0 ? inFan * fanStep : 0) + sameColSlot * 4;
-      const lateralOffset = pairSlot * 10 + sameColSlot * 11;
+      const yOffsetSrc =
+        pairSlot * pairStep + (pairSlot === 0 ? outFan * fanStep : 0) + sameColSlot * 4;
+      const yOffsetDst =
+        pairSlot * pairStep + (pairSlot === 0 ? inFan * fanStep : 0) + sameColSlot * 4;
+      const lateralOffset = pairSlot * 10 + sameColSlot * 10;
 
-      // Multi-column same-row jumps arch cleanly above/below intermediate horizontal flow arrows
+      // Conditional arch ONLY when an actual visible overlap exists in this RSE row
       let archOffset = 0;
-      if (rowJumpPos !== undefined) {
-        const dir = rowJumpPos % 2 === 0 ? -1 : 1;
-        const tier = Math.floor(rowJumpPos / 2);
-        archOffset = dir * ((isCompactBox ? 14 : 24) + tier * 12);
+      if (rowArchTier !== 0) {
+        const dir = Math.sign(rowArchTier);
+        const absTier = Math.abs(rowArchTier);
+        archOffset = dir * ((isCompactBox ? 14 : 24) + (absTier - 1) * 12);
       }
 
       const style = EDGE_STYLES[resolved.arrow.category];
@@ -1385,7 +1589,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         headHalfWidth,
       };
     });
-  }, [visibleArrows, nodeBoxes]);
+  }, [visibleArrows, nodeBoxes, visibleColumns, renderedNodeMetaByKey]);
 
   // Optional subtle vertical dashed KOMBI lines + anchor markers on participating tiles
   const kombiVerticalTracks = useMemo(() => {
@@ -1631,11 +1835,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   };
 
   // 0 - Minimal mirrors RseMatrixView (wide RSE ID + Name column, omitting KOMBI/It. and distributing freed space evenly to generation columns)
-  const labelWidthPx =
+  const defaultLabelWidthPx =
     detailLevel === 0
       ? Math.min(360, Math.max(296, Math.round(viewportWidth * 0.26)))
       : 212;
-  const colWidthPx =
+  const labelWidthPx = customLabelWidthPx ?? defaultLabelWidthPx;
+  const baseColWidthPx =
     detailLevel === 0
       ? Math.max(
           118,
@@ -1646,6 +1851,43 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         : detailLevel === 2
           ? 302
           : 326;
+  const colWidthPx = Math.max(
+    detailLevel === 0 ? 72 : 170,
+    Math.round(baseColWidthPx * columnWidthScale)
+  );
+
+  const handleStartLabelColResize = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.clientX;
+      const startWidth = labelWidthPx;
+      setIsResizingLabelCol(true);
+      const prevCursor = document.body.style.cursor;
+      const prevSelect = document.body.style.userSelect;
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+
+      const onMove = (ev: PointerEvent) => {
+        const z = Math.max(0.35, zoomRef.current || 1);
+        const delta = (ev.clientX - startX) / z;
+        const nextW = Math.round(Math.min(520, Math.max(120, startWidth + delta)));
+        setCustomLabelWidthPx(nextW);
+      };
+
+      const onUp = () => {
+        setIsResizingLabelCol(false);
+        document.body.style.cursor = prevCursor;
+        document.body.style.userSelect = prevSelect;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [labelWidthPx]
+  );
   const naturalGridWidth = labelWidthPx + Math.max(1, visibleColumns.length) * colWidthPx;
   const fitZoom = Math.min(
     1,
@@ -2212,7 +2454,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               style={{ gridTemplateColumns: headerGridTemplateColumns }}
               className="grid border-b border-slate-200 bg-slate-100/95 dark:border-slate-800 dark:bg-slate-950/80"
             >
-              <div className="flex items-center justify-between gap-1 border-r border-slate-200 px-2.5 py-0.5 dark:border-slate-800">
+              <div className="relative flex items-center justify-between gap-1 border-r border-slate-200 px-2.5 py-0.5 dark:border-slate-800">
                 <div className="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   Generation
                 </div>
@@ -2230,6 +2472,18 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     <span>Gₙ</span>
                   </button>
                 )}
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Breite der ersten Spalte anpassen"
+                  data-export-hide="true"
+                  onPointerDown={handleStartLabelColResize}
+                  onDoubleClick={() => setCustomLabelWidthPx(null)}
+                  title="Spaltenbreite ziehen (Doppelklick zum Zurücksetzen)"
+                  className={`absolute -right-[4px] top-0 z-30 h-full w-[8px] cursor-col-resize transition-colors ${
+                    isResizingLabelCol ? 'bg-blue-500/40' : 'hover:bg-blue-500/30'
+                  }`}
+                />
               </div>
 
               {generationGroups.map((grp, grpIdx) => {
@@ -2372,8 +2626,28 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             style={{ gridTemplateColumns: headerGridTemplateColumns }}
             className="grid items-stretch border-t border-slate-200 bg-sky-50/75 dark:border-slate-700 dark:bg-slate-800/80"
           >
-            <div className="flex items-center border-r border-slate-200/90 px-2.5 py-1 text-xs font-bold text-slate-800 dark:border-slate-700 dark:text-slate-100">
+            <div className="relative flex items-center border-r border-slate-200/90 px-2.5 py-1 text-xs font-bold text-slate-800 dark:border-slate-700 dark:text-slate-100">
               <span className="truncate">Teilsystem / RSE</span>
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Breite der ersten Spalte (RSE-Bezeichnungen) anpassen"
+                data-export-hide="true"
+                onPointerDown={handleStartLabelColResize}
+                onDoubleClick={() => setCustomLabelWidthPx(null)}
+                title="Spaltenbreite ziehen (Doppelklick zum Zurücksetzen)"
+                className={`group/resizer absolute -right-[4px] top-0 z-30 flex h-full w-[9px] cursor-col-resize items-center justify-center transition-colors ${
+                  isResizingLabelCol ? 'bg-blue-500/35' : 'hover:bg-blue-500/25'
+                }`}
+              >
+                <span
+                  className={`h-4 w-[2px] rounded-full transition-colors ${
+                    isResizingLabelCol
+                      ? 'bg-blue-600'
+                      : 'bg-slate-400/70 group-hover/resizer:bg-blue-600 dark:bg-slate-500'
+                  }`}
+                />
+              </div>
             </div>
 
             {visibleColumns.map((col, colIdx) => {
@@ -2513,7 +2787,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         <div
           style={{
             width: Math.ceil(naturalGridWidth * zoom),
-            height: Math.max(400, Math.ceil(contentSize.height * zoom)),
+            height: Math.max(0, Math.ceil(contentSize.height * zoom)),
             position: 'relative',
           }}
         >
@@ -2526,7 +2800,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               transform: `scale(${zoom})`,
               transformOrigin: '0 0',
             }}
-            className={`relative pb-24 transition-opacity duration-200 ${
+            className={`relative pb-0 transition-opacity duration-200 ${
               isSidebarFocusActive ? 'opacity-25' : 'opacity-100'
             }`}
           >
@@ -3363,6 +3637,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                   return (
                                     <div
                                       key={rse.rseId}
+                                      data-rse-row={rse.rseId}
                                       style={{ gridTemplateColumns }}
                                       className={`grid items-stretch transition-colors ${
                                         isSelectedRow
