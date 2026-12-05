@@ -524,62 +524,87 @@ function collectSameOriginCss(): string {
 }
 
 /**
- * Locks the exact unscaled live DOM geometry (`offsetWidth` / `offsetHeight`) of rows,
- * lanes, and `[data-node-key]` tiles onto the cloned Swimlane tree, and enforces explicit
- * `viewBox` + pixel dimensions on all absolute SVG overlays.
+ * Locks the exact unscaled sub-pixel live DOM geometry (`getBoundingClientRect() / liveZoom`)
+ * of all structural containers (domains, domain headers, lanes, lane headers, grid rows, and
+ * `[data-node-key]` tiles) onto the cloned Swimlane tree, and enforces explicit `viewBox` +
+ * pixel dimensions on all absolute SVG overlays.
  *
  * Why: Inside an SVG `<foreignObject>` data URL, external web fonts are not loaded and
- * fallback system fonts can have slightly different line heights. Without locking row/tile
- * pixel heights, tiny per-row differences accumulate across 15–30 rows and shift tiles
- * away from the live SVG arrow coordinates. Locking `offsetHeight`/`offsetWidth` (which are
- * always unscaled by CSS `transform: scale(zoom)`) guarantees 0px drift between tiles and arrows.
+ * fallback system fonts have slightly different line heights. Furthermore, integer `offsetHeight`
+ * rounding accumulates sub-pixel drift across 20–30 rows. Locking exact sub-pixel heights on
+ * every structural container from top to bottom guarantees 0.0px progressive drift all the way
+ * down to the last row (e.g. R9.4).
  */
 function lockLiveSwimlaneGeometry(liveRoot: HTMLElement, cloneRoot: HTMLElement): void {
-  const liveW = Math.ceil(liveRoot.offsetWidth || liveRoot.scrollWidth);
-  const liveH = Math.ceil(liveRoot.offsetHeight || liveRoot.scrollHeight);
+  const liveRootRect = liveRoot.getBoundingClientRect();
+  const liveZoom =
+    liveRoot.offsetWidth > 0 && liveRootRect.width > 0
+      ? liveRootRect.width / liveRoot.offsetWidth
+      : 1;
+  const liveW = liveRootRect.width > 0 ? liveRootRect.width / liveZoom : liveRoot.scrollWidth;
+  const liveH = liveRootRect.height > 0 ? liveRootRect.height / liveZoom : liveRoot.scrollHeight;
 
   cloneRoot.style.position = 'relative';
-  cloneRoot.style.width = `${liveW}px`;
-  cloneRoot.style.height = `${liveH}px`;
+  cloneRoot.style.width = `${liveW.toFixed(3)}px`;
+  cloneRoot.style.height = `${liveH.toFixed(3)}px`;
   cloneRoot.style.transform = 'none';
   cloneRoot.style.margin = '0';
   cloneRoot.scrollLeft = 0;
   cloneRoot.scrollTop = 0;
 
   // Walk liveRoot and cloneRoot in lockstep (identical tree structure right after cloneNode(true))
-  const liveEls = liveRoot.querySelectorAll<HTMLElement>('*');
-  const cloneEls = cloneRoot.querySelectorAll<HTMLElement>('*');
-  const len = Math.min(liveEls.length, cloneEls.length);
+  const lockSubtree = (liveNode: Element, cloneNode: Element, depth: number) => {
+    const liveChildren = liveNode.children;
+    const cloneChildren = cloneNode.children;
+    const count = Math.min(liveChildren.length, cloneChildren.length);
 
-  for (let i = 0; i < len; i++) {
-    const liveEl = liveEls[i];
-    const cloneEl = cloneEls[i];
+    for (let i = 0; i < count; i++) {
+      const liveChild = liveChildren[i];
+      const cloneChild = cloneChildren[i];
 
-    // Lock every grid row (swimlane rows & headers) to its exact live unscaled height
-    if (liveEl.style.gridTemplateColumns) {
-      const h = liveEl.offsetHeight;
-      if (h > 0) {
-        cloneEl.style.height = `${h}px`;
-        cloneEl.style.minHeight = `${h}px`;
-        cloneEl.style.boxSizing = 'border-box';
+      if (liveChild instanceof SVGElement) continue;
+      if (!(liveChild instanceof HTMLElement) || !(cloneChild instanceof HTMLElement)) continue;
+
+      const isGridRow = Boolean(liveChild.style.gridTemplateColumns);
+      const isTile = Boolean(liveChild.dataset.nodeKey);
+      const isStructuralBlock = depth <= 6 && liveChild.tagName === 'DIV';
+
+      if (isGridRow || isStructuralBlock) {
+        const rect = liveChild.getBoundingClientRect();
+        const h = rect.height / liveZoom;
+        if (h > 0) {
+          const hCss = `${h.toFixed(3)}px`;
+          cloneChild.style.height = hCss;
+          cloneChild.style.minHeight = hCss;
+          cloneChild.style.maxHeight = hCss;
+          cloneChild.style.boxSizing = 'border-box';
+        }
+      }
+
+      if (isTile) {
+        const rect = liveChild.getBoundingClientRect();
+        const w = rect.width / liveZoom;
+        const h = rect.height / liveZoom;
+        if (w > 0) cloneChild.style.width = `${w.toFixed(3)}px`;
+        if (h > 0) cloneChild.style.height = `${h.toFixed(3)}px`;
+        cloneChild.style.boxSizing = 'border-box';
+      }
+
+      // Recurse down to cover all rows & tiles
+      if (depth < 10 && !isTile) {
+        lockSubtree(liveChild, cloneChild, depth + 1);
       }
     }
+  };
 
-    // Lock every tile (`[data-node-key]`) to its exact live unscaled width & height
-    if (liveEl.dataset.nodeKey) {
-      const w = liveEl.offsetWidth;
-      const h = liveEl.offsetHeight;
-      if (w > 0) cloneEl.style.width = `${w}px`;
-      if (h > 0) cloneEl.style.height = `${h}px`;
-      cloneEl.style.boxSizing = 'border-box';
-    }
-  }
+  lockSubtree(liveRoot, cloneRoot, 1);
 
-  // Ensure every absolute overlay <svg> (arrows, KOMBI lines) has explicit viewBox & pixel bounds at (0, 0)
+  // Ensure every absolute overlay <svg> (arrows, KOMBI lines) has exact (0, 0) origin,
+  // matching viewBox, and exact pixel dimensions without scaling drift
   cloneRoot.querySelectorAll<SVGSVGElement>('svg').forEach((svg) => {
     if (svg.classList.contains('absolute')) {
-      const svgW = Math.ceil(Number(svg.getAttribute('width')) || liveW);
-      const svgH = Math.ceil(Number(svg.getAttribute('height')) || liveH);
+      const svgW = Number(svg.getAttribute('width')) || liveW;
+      const svgH = Number(svg.getAttribute('height')) || liveH;
       svg.setAttribute('width', String(svgW));
       svg.setAttribute('height', String(svgH));
       svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
