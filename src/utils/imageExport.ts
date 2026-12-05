@@ -15,7 +15,6 @@ import { ColorMode, CustomPalette, EdgeCategory } from '../types/sge';
 import {
   EDGE_STYLES,
   VARIATION_MARKER_COLORS,
-  computeArrowGeometry,
 } from './sgeVisualConfig';
 
 export type ImageExportMode =
@@ -339,153 +338,48 @@ function collectSameOriginCss(): string {
   return chunks.join('\n');
 }
 
-function stripUiChrome(root: HTMLElement): void {
-  root.querySelectorAll('[data-export-hide="true"]').forEach((el) => el.remove());
-  // Remove any stray interactive inputs/file pickers that shouldn't appear in static image
-  root.querySelectorAll('input[type="file"]').forEach((el) => el.remove());
+/**
+ * Hides UI chrome (`[data-export-hide="true"]`) using `visibility: hidden` instead of
+ * removing nodes from the DOM, so tile/row geometry stays 100% identical to the live view
+ * and SVG arrow/KOMBI coordinates remain pixel-aligned without any recalculation.
+ */
+function hideUiChromePreservingLayout(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('[data-export-hide="true"]').forEach((el) => {
+    el.style.visibility = 'hidden';
+    el.style.pointerEvents = 'none';
+  });
+  root.querySelectorAll<HTMLElement>('input[type="file"]').forEach((el) => {
+    el.style.visibility = 'hidden';
+    el.style.pointerEvents = 'none';
+  });
 }
 
-/**
- * Re-measures every `[data-node-key]` tile on a mounted Swimlane export clone (preserving
- * the user's exact configured column widths 1:1) and re-routes all exported SVG arrows and
- * KOMBI vertical tracks so they stay pixel-aligned after stripping UI chrome.
- */
-function realignSwimlaneExportOverlays(contentClone: HTMLElement): void {
-  const nodeEls = Array.from(contentClone.querySelectorAll<HTMLElement>('[data-node-key]'));
-  const isMinimalView =
-    nodeEls.length > 0 && nodeEls.every((el) => el.tagName === 'BUTTON');
-
-  // Force layout & re-measure all `[data-node-key]` boxes relative to contentClone
-  const contentRect = contentClone.getBoundingClientRect();
-  const boxMap = new Map<
-    string,
-    { left: number; top: number; width: number; height: number; right: number; bottom: number; cx: number; cy: number }
-  >();
-  nodeEls.forEach((el) => {
-    const key = el.dataset.nodeKey;
-    if (!key) return;
-    const r = el.getBoundingClientRect();
-    const left = r.left - contentRect.left;
-    const top = r.top - contentRect.top;
-    boxMap.set(key, {
-      left,
-      top,
-      width: r.width,
-      height: r.height,
-      right: left + r.width,
-      bottom: top + r.height,
-      cx: left + r.width / 2,
-      cy: top + r.height / 2,
-    });
-  });
-
-  // Update SVG dimensions to exact flow content size
-  const newW = Math.ceil(contentClone.offsetWidth || contentClone.scrollWidth);
-  const newH = Math.ceil(contentClone.offsetHeight || contentClone.scrollHeight);
-  contentClone.querySelectorAll<SVGSVGElement>('svg').forEach((svg) => {
-    if (svg.classList.contains('absolute')) {
-      svg.setAttribute('width', String(newW));
-      svg.setAttribute('height', String(newH));
+async function waitForLayoutAndFonts(): Promise<void> {
+  if (document.fonts && document.fonts.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // Ignore font readiness errors
     }
-  });
-
-  // Re-route all exported SVG arrows (paths + exact 90° perpendicular arrowhead polygons) using the new tight tile boxes
-  contentClone.querySelectorAll<SVGGElement>('g[data-export-arrow-group="true"]').forEach((g) => {
-    const fromKey = g.dataset.exportArrowFrom;
-    const toKey = g.dataset.exportArrowTo;
-    if (!fromKey || !toKey) return;
-    const src = boxMap.get(fromKey);
-    const dst = boxMap.get(toKey);
-    if (!src || !dst) return;
-    const geom = computeArrowGeometry(src, dst, {
-      sameNode: g.dataset.exportArrowSameNode === '1',
-      sameColumn: g.dataset.exportArrowSameCol === '1',
-      yOffsetSrc: Number(g.dataset.exportArrowYsrc || '0') || 0,
-      yOffsetDst: Number(g.dataset.exportArrowYdst || '0') || 0,
-      lateralOffset: Number(g.dataset.exportArrowLat || '0') || 0,
-      archOffset: Number(g.dataset.exportArrowArch || '0') || 0,
-      headLength: Number(g.dataset.exportArrowHlen || '8.5') || 8.5,
-      headHalfWidth: Number(g.dataset.exportArrowHhw || '3.8') || 3.8,
-    });
-    const hitEl = g.querySelector<SVGPathElement>('path[data-export-arrow-hit="true"]');
-    const strokeEl = g.querySelector<SVGPathElement>('path[data-export-arrow-stroke="true"]');
-    const headEl = g.querySelector<SVGPolygonElement>('polygon[data-export-arrow-head="true"]');
-    if (hitEl) hitEl.setAttribute('d', geom.hitPath);
-    if (strokeEl) strokeEl.setAttribute('d', geom.path);
-    if (headEl) headEl.setAttribute('points', geom.headPoints);
-  });
-
-  // Re-align exported KOMBI vertical dashed lines and Ansatz-Markierungen
-  const trackRailX = new Map<string, number>();
-  const tracksByCol = new Map<string, SVGLineElement[]>();
-  contentClone.querySelectorAll<SVGLineElement>('line[data-export-kombi-track]').forEach((line) => {
-    const trackKey = line.dataset.exportKombiTrack || '';
-    const colId = trackKey.split('::')[0] || '';
-    const arr = tracksByCol.get(colId) ?? [];
-    arr.push(line);
-    tracksByCol.set(colId, arr);
-  });
-
-  for (const [, lines] of tracksByCol.entries()) {
-    lines.forEach((line, slotIdx) => {
-      const trackKey = line.dataset.exportKombiTrack || '';
-      const memberKeys = (line.dataset.exportKombiMembers || '').split(',').filter(Boolean);
-      const boxes = memberKeys
-        .map((k) => boxMap.get(k))
-        .filter((b): b is NonNullable<typeof b> => Boolean(b))
-        .sort((a, b) => a.cy - b.cy);
-      if (boxes.length < 2) return;
-      const minLeft = Math.min(...boxes.map((b) => b.left));
-      const baseOffset = isMinimalView ? 7 : 6;
-      const step = isMinimalView ? 6 : 5;
-      const railX = Math.max(4, minLeft - baseOffset - slotIdx * step);
-      trackRailX.set(trackKey, railX);
-      line.setAttribute('x1', String(railX));
-      line.setAttribute('x2', String(railX));
-      line.setAttribute('y1', String(boxes[0].cy));
-      line.setAttribute('y2', String(boxes[boxes.length - 1].cy));
-    });
   }
-
-  contentClone.querySelectorAll<SVGGElement>('g[data-export-kombi-anchor-track]').forEach((g) => {
-    const trackKey = g.dataset.exportKombiAnchorTrack || '';
-    const nodeKey = g.dataset.exportKombiAnchorNode || '';
-    const railX = trackRailX.get(trackKey);
-    const box = boxMap.get(nodeKey);
-    if (railX === undefined || !box) return;
-    const anchorLine = g.querySelector('line');
-    if (anchorLine) {
-      anchorLine.setAttribute('x1', String(railX));
-      anchorLine.setAttribute('y1', String(box.cy));
-      anchorLine.setAttribute('x2', String(box.left));
-      anchorLine.setAttribute('y2', String(box.cy));
-    }
-    const circles = g.querySelectorAll('circle');
-    if (circles[0]) {
-      circles[0].setAttribute('cx', String(railX));
-      circles[0].setAttribute('cy', String(box.cy));
-    }
-    if (circles[1]) {
-      circles[1].setAttribute('cx', String(box.left));
-      circles[1].setAttribute('cy', String(box.cy));
-    }
-  });
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  );
 }
 
 /**
- * Builds a clean, unclipped, scale-1 clone of the currently active visualization.
- * Supports:
- * 1) Swimlane2DGraphView: combines `[data-export-swimlane-header]` + `[data-export-swimlane-content]`
- * 2) Any other view with `[data-export-root="true"]` (SwimlaneBoard, RseMatrixView, etc.)
+ * Builds a screenshot-faithful, unclipped, scale-1 clone of the currently active visualization.
+ * Preserves all live SVG arrow paths, KOMBI lines, column widths, expanded tiles, and scroll
+ * content (`scrollWidth` x `scrollHeight`) at origin (0, 0) without re-layouting or re-routing.
  */
-function buildCleanExportFragment(
+async function buildCleanExportFragment(
   options: ExportVisualizationOptions,
   bgColor: string
-): {
+): Promise<{
   wrapper: HTMLDivElement;
   width: number;
   height: number;
-} | null {
+} | null> {
   const { darkMode, mode, colorMode, palette } = options;
   const fontScale = document.documentElement.dataset.fontScale || 'md';
 
@@ -559,35 +453,44 @@ function buildCleanExportFragment(
     const bannerEl = document.querySelector<HTMLElement>('[data-export-swimlane-banner="true"]');
     if (bannerEl) {
       const bannerClone = bannerEl.cloneNode(true) as HTMLElement;
-      stripUiChrome(bannerClone);
+      hideUiChromePreservingLayout(bannerClone);
       frame.appendChild(bannerClone);
     }
 
-    // Clone Generation + Engineering Generation header track at 100% unscaled column widths
-    let headerClone: HTMLElement | null = null;
+    // Clone Generation + Engineering Generation header track at 100% unscaled column widths (origin 0,0)
     if (swimlaneHeader) {
-      headerClone = swimlaneHeader.cloneNode(true) as HTMLElement;
+      const headerClone = swimlaneHeader.cloneNode(true) as HTMLElement;
       headerClone.style.width = `${naturalWidth}px`;
       headerClone.style.transform = 'none';
+      headerClone.style.marginLeft = '0px';
+      headerClone.scrollLeft = 0;
       headerClone.querySelectorAll<HTMLElement>('[data-export-grid-cols]').forEach((row) => {
         const cols = row.dataset.exportGridCols;
         if (cols) row.style.gridTemplateColumns = cols;
       });
-      stripUiChrome(headerClone);
+      hideUiChromePreservingLayout(headerClone);
       frame.appendChild(headerClone);
     }
 
-    // Clone 2D Swimlane Canvas content at 100% unscaled size
+    // Clone 2D Swimlane Canvas content at 100% unscaled size (origin 0,0) — live SVG arrows & KOMBI lines stay untouched!
     const contentClone = swimlaneContent.cloneNode(true) as HTMLElement;
     contentClone.style.width = `${naturalWidth}px`;
     contentClone.style.transform = 'none';
-    contentClone.style.paddingBottom = '16px';
-    stripUiChrome(contentClone);
+    contentClone.style.margin = '0';
+    contentClone.scrollLeft = 0;
+    contentClone.scrollTop = 0;
+    hideUiChromePreservingLayout(contentClone);
     frame.appendChild(contentClone);
 
     outer.appendChild(frame);
 
-    // Mount off-screen, re-align arrows/KOMBI lines at exact preserved column widths, and attach legend if requested
+    if (includeLegend) {
+      const legendEl = buildLegendElement(colorMode, palette, darkMode, 'attached');
+      legendEl.style.width = `${naturalWidth}px`;
+      outer.appendChild(legendEl);
+    }
+
+    // Mount off-screen, wait for fonts + layout/paint frame, then measure exact full content dimensions
     const host = document.createElement('div');
     host.style.position = 'fixed';
     host.style.left = '-99999px';
@@ -597,13 +500,7 @@ function buildCleanExportFragment(
     host.appendChild(outer);
     document.body.appendChild(host);
 
-    realignSwimlaneExportOverlays(contentClone);
-
-    if (includeLegend) {
-      const legendEl = buildLegendElement(colorMode, palette, darkMode, 'attached');
-      legendEl.style.width = `${naturalWidth}px`;
-      outer.appendChild(legendEl);
-    }
+    await waitForLayoutAndFonts();
 
     const outerRect = outer.getBoundingClientRect();
     const measuredWidth = Math.ceil(Math.max(outer.scrollWidth, outerRect.width));
@@ -616,7 +513,7 @@ function buildCleanExportFragment(
     return { wrapper: outer, width: measuredWidth, height: measuredHeight };
   }
 
-  // Fallback for Board / Matrix / other views (preserve current layout & column widths 1:1)
+  // Fallback for Board / Matrix / other views (preserve current layout & full scroll content 1:1)
   const genericRoot =
     document.querySelector<HTMLElement>('[data-export-root="true"]') ??
     document.querySelector<HTMLElement>('[data-main-scroll-container="true"]');
@@ -628,9 +525,11 @@ function buildCleanExportFragment(
   clone.style.height = 'auto';
   clone.style.maxHeight = 'none';
   clone.style.flexShrink = '0';
+  clone.scrollLeft = 0;
+  clone.scrollTop = 0;
   const targetWidth = Math.max(genericRoot.scrollWidth, genericRoot.clientWidth, 960);
   clone.style.width = `${targetWidth}px`;
-  stripUiChrome(clone);
+  hideUiChromePreservingLayout(clone);
   outer.appendChild(clone);
 
   if (includeLegend) {
@@ -647,6 +546,8 @@ function buildCleanExportFragment(
   host.style.visibility = 'hidden';
   host.appendChild(outer);
   document.body.appendChild(host);
+
+  await waitForLayoutAndFonts();
 
   const outerRect = outer.getBoundingClientRect();
   const measuredWidth = Math.max(640, Math.ceil(Math.max(outer.scrollWidth, outerRect.width)));
@@ -684,7 +585,7 @@ export async function exportVisualizationAsPng(
   options: ExportVisualizationOptions
 ): Promise<{ width: number; height: number; format: 'png' | 'svg' }> {
   const bgColor = options.backgroundColor ?? (options.darkMode ? '#0B1120' : '#F8FAFC');
-  const built = buildCleanExportFragment(options, bgColor);
+  const built = await buildCleanExportFragment(options, bgColor);
   if (!built) {
     throw new Error('Keine exportierbare Visualisierung gefunden.');
   }
@@ -696,7 +597,7 @@ export async function exportVisualizationAsPng(
   const extraExportCss = `
     .sge-export-root { margin: 0; padding: 16px; box-sizing: border-box; }
     .sge-export-root * { box-sizing: border-box; }
-    [data-export-hide="true"] { display: none !important; }
+    [data-export-hide="true"] { visibility: hidden !important; pointer-events: none !important; }
     .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\\[10\\.5px\\],
     .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"].text-\\[10\\.5px\\] {
       font-size: calc(10.5px * var(--sge-font-scale, 1));
