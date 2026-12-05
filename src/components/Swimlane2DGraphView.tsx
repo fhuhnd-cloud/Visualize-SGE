@@ -2894,6 +2894,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     <g
                       key={arrow.id}
                       data-export-arrow-group="true"
+                      data-export-arrow-cat={arrow.category}
                       data-export-arrow-from={resolved.fromKey}
                       data-export-arrow-to={resolved.toKey}
                       data-export-arrow-same-node={resolved.sameNode ? '1' : '0'}

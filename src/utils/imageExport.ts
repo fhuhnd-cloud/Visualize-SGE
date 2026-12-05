@@ -11,7 +11,16 @@
  *   via SVG foreignObject -> high-DPI Canvas -> PNG download.
  */
 
-import { ColorMode, CustomPalette, EdgeCategory } from '../types/sge';
+import {
+  ArrowDisplayMode,
+  ColorMode,
+  CustomPalette,
+  DetailLevel,
+  EdgeCategory,
+  SgeVariationFilterGroup,
+  StatusColorGroup,
+  WorkspaceView,
+} from '../types/sge';
 import {
   EDGE_STYLES,
   VARIATION_MARKER_COLORS,
@@ -31,6 +40,15 @@ export interface ExportVisualizationOptions {
   palette: CustomPalette;
   /** Optional explicit background fill */
   backgroundColor?: string;
+  /** Current view & filter state so the export legend shows ONLY actually visible/active items */
+  activeView?: WorkspaceView;
+  detailLevel?: DetailLevel;
+  showMinimalColors?: boolean;
+  showKombiLines?: boolean;
+  showCvCards?: boolean;
+  arrowMode?: ArrowDisplayMode;
+  activeColorFilters?: StatusColorGroup[];
+  activeVariationFilters?: SgeVariationFilterGroup[];
 }
 
 const LEGEND_ARROW_CATEGORIES: EdgeCategory[] = [
@@ -158,12 +176,195 @@ function createArrowChipEl(cat: EdgeCategory, darkMode: boolean): HTMLSpanElemen
   return chip;
 }
 
+function createKombiLineChipEl(darkMode: boolean): HTMLSpanElement {
+  const stroke = darkMode ? '#2DD4BF' : '#0D9488';
+
+  const chip = document.createElement('span');
+  chip.style.display = 'inline-flex';
+  chip.style.alignItems = 'center';
+  chip.style.gap = '5px';
+  chip.style.borderRadius = '6px';
+  chip.style.borderWidth = '1px';
+  chip.style.borderStyle = 'solid';
+  chip.style.borderColor = darkMode ? '#475569' : '#CBD5E1';
+  chip.style.backgroundColor = darkMode ? '#1E293B' : '#FFFFFF';
+  chip.style.color = darkMode ? '#F1F5F9' : '#1E293B';
+  chip.style.padding = '2px 8px';
+  chip.style.fontSize = '10.5px';
+  chip.style.lineHeight = '1.35';
+  chip.style.fontWeight = '600';
+  chip.style.whiteSpace = 'nowrap';
+
+  const svgNs = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNs, 'svg');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '10');
+  svg.setAttribute('viewBox', '0 0 14 10');
+  svg.style.flexShrink = '0';
+
+  const line = document.createElementNS(svgNs, 'line');
+  line.setAttribute('x1', '1');
+  line.setAttribute('y1', '5');
+  line.setAttribute('x2', '13');
+  line.setAttribute('y2', '5');
+  line.setAttribute('stroke', stroke);
+  line.setAttribute('stroke-width', '2');
+  line.setAttribute('stroke-dasharray', '3 2.5');
+  line.setAttribute('stroke-linecap', 'round');
+
+  const dotL = document.createElementNS(svgNs, 'circle');
+  dotL.setAttribute('cx', '1.5');
+  dotL.setAttribute('cy', '5');
+  dotL.setAttribute('r', '1.5');
+  dotL.setAttribute('fill', stroke);
+
+  const dotR = document.createElementNS(svgNs, 'circle');
+  dotR.setAttribute('cx', '12.5');
+  dotR.setAttribute('cy', '5');
+  dotR.setAttribute('r', '1.5');
+  dotR.setAttribute('fill', stroke);
+
+  svg.appendChild(line);
+  svg.appendChild(dotL);
+  svg.appendChild(dotR);
+
+  const label = document.createElement('span');
+  label.textContent = 'Kombi-Linie';
+
+  chip.appendChild(svg);
+  chip.appendChild(label);
+  return chip;
+}
+
+interface VisibleLegendItems {
+  categories: { code: string; title: string; sw: { bg: string; border: string; text: string; dashed?: boolean } }[];
+  lifecycles: { label: string; kind: 'final' | 'revised' | 'removed' }[];
+  arrows: EdgeCategory[];
+  showKombiLine: boolean;
+}
+
+function resolveVisibleLegendItems(options: ExportVisualizationOptions): VisibleLegendItems {
+  const {
+    colorMode,
+    palette,
+    detailLevel,
+    showMinimalColors = true,
+    showKombiLines,
+    showCvCards = false,
+    arrowMode,
+    activeColorFilters = [],
+    activeVariationFilters = [],
+  } = options;
+
+  const liveRoot =
+    document.querySelector<HTMLElement>('[data-export-swimlane-content="true"]') ??
+    document.querySelector<HTMLElement>('[data-export-root="true"]');
+
+  // 1) Categories (ISEM or SGE): only include when tiles are colored by category AND matching active filters
+  const allCategorySpecs =
+    colorMode === 'planning'
+      ? [
+          { code: 'BASE', title: 'Referenzsystem', sw: palette.BASE },
+          { code: 'CV', title: 'Carryover / No Changes', sw: palette.CV },
+          { code: 'EC', title: 'Engineering Change', sw: palette.EC },
+          { code: 'UD', title: 'Unplanned Deviation', sw: palette.UD },
+          { code: 'NEW', title: 'Neu / Extern', sw: palette.NEW },
+          { code: 'REM', title: 'Entfernt / Ersetzt', sw: palette.REM },
+        ]
+      : [
+          { code: 'BASE', title: 'Referenzsystem', sw: VARIATION_MARKER_COLORS.BASE },
+          { code: 'CV', title: 'Carryover / No Changes', sw: VARIATION_MARKER_COLORS.CV },
+          { code: 'AV', title: 'Attribute Variation', sw: VARIATION_MARKER_COLORS.AV },
+          { code: 'PV', title: 'Principle Variation', sw: VARIATION_MARKER_COLORS.PV },
+          {
+            code: 'REM',
+            title: 'Entfernt / Ersetzt',
+            sw: { ...VARIATION_MARKER_COLORS.REM, dashed: true },
+          },
+        ];
+
+  let categories = allCategorySpecs;
+  if (detailLevel === 0 && !showMinimalColors) {
+    categories = [];
+  } else {
+    if (colorMode === 'planning' && activeColorFilters.length > 0) {
+      const allowed = new Set<string>(activeColorFilters);
+      categories = categories.filter((c) => allowed.has(c.code));
+    } else if (colorMode === 'variation' && activeVariationFilters.length > 0) {
+      const allowed = new Set<string>(activeVariationFilters);
+      categories = categories.filter((c) => allowed.has(c.code));
+    }
+    if (!showCvCards && detailLevel !== 0) {
+      categories = categories.filter((c) => c.code !== 'CV');
+    }
+  }
+
+  // 2) Lifecycle borders (Final / Überarbeitet / Entfernt): detect from actually rendered cards in live DOM
+  const allLifecycleSpecs: { label: string; kind: 'final' | 'revised' | 'removed' }[] = [
+    { label: 'Final', kind: 'final' },
+    { label: 'Überarbeitet', kind: 'revised' },
+    { label: 'Entfernt', kind: 'removed' },
+  ];
+
+  let lifecycles: { label: string; kind: 'final' | 'revised' | 'removed' }[] = [];
+  if (liveRoot) {
+    let hasFinal = false;
+    let hasRevised = false;
+    let hasRemoved = false;
+    // Only full card tiles (DIVs with data-sge-tile="true" and border) use lifecycle frames; View 0 compact buttons do not
+    liveRoot.querySelectorAll<HTMLElement>('[data-sge-tile="true"]').forEach((tile) => {
+      if (tile.tagName === 'BUTTON') return;
+      const cs = window.getComputedStyle(tile);
+      const bw = parseFloat(cs.borderTopWidth || '0');
+      if (bw < 1) return;
+      if (cs.borderTopStyle === 'dashed') {
+        hasRemoved = true;
+      } else if (
+        cs.borderTopColor === 'rgb(5, 150, 105)' ||
+        cs.borderTopColor === 'rgb(16, 185, 129)'
+      ) {
+        hasFinal = true;
+      } else {
+        hasRevised = true;
+      }
+    });
+    lifecycles = allLifecycleSpecs.filter(
+      (lf) =>
+        (lf.kind === 'final' && hasFinal) ||
+        (lf.kind === 'revised' && hasRevised) ||
+        (lf.kind === 'removed' && hasRemoved)
+    );
+  } else if (detailLevel !== 0) {
+    lifecycles = allLifecycleSpecs;
+  }
+
+  // 3) Arrows: detect actually rendered arrow categories in live DOM
+  let arrows: EdgeCategory[] = [];
+  if (arrowMode !== 'off' && liveRoot) {
+    const renderedCats = new Set<string>();
+    liveRoot.querySelectorAll<SVGGElement>('g[data-export-arrow-group="true"]').forEach((g) => {
+      const cat = g.dataset.exportArrowCat;
+      if (cat) renderedCats.add(cat);
+    });
+    arrows = LEGEND_ARROW_CATEGORIES.filter((cat) => renderedCats.has(cat));
+  }
+
+  // 4) Dashed KOMBI lines: only when explicitly enabled / rendered
+  const showKombiLine =
+    showKombiLines !== undefined
+      ? showKombiLines
+      : Boolean(liveRoot?.querySelector('[data-export-kombi-lines-svg="true"]'));
+
+  return { categories, lifecycles, arrows, showKombiLine };
+}
+
 function buildLegendElement(
-  colorMode: ColorMode,
-  palette: CustomPalette,
-  darkMode: boolean,
+  options: ExportVisualizationOptions,
   layout: 'row' | 'box' | 'attached'
 ): HTMLDivElement {
+  const { colorMode, darkMode } = options;
+  const visible = resolveVisibleLegendItems(options);
+
   const container = document.createElement('div');
   container.style.backgroundColor = darkMode ? '#0F172A' : '#FFFFFF';
   container.style.color = darkMode ? '#F1F5F9' : '#0F172A';
@@ -197,34 +398,6 @@ function buildLegendElement(
     container.style.gap = '8px';
   }
 
-  const categorySpecs =
-    colorMode === 'planning'
-      ? [
-          { code: 'BASE', title: 'Referenzsystem', sw: palette.BASE },
-          { code: 'CV', title: 'Carryover / No Changes', sw: palette.CV },
-          { code: 'EC', title: 'Engineering Change', sw: palette.EC },
-          { code: 'UD', title: 'Unplanned Deviation', sw: palette.UD },
-          { code: 'NEW', title: 'Neu / Extern', sw: palette.NEW },
-          { code: 'REM', title: 'Entfernt / Ersetzt', sw: palette.REM },
-        ]
-      : [
-          { code: 'BASE', title: 'Referenzsystem', sw: VARIATION_MARKER_COLORS.BASE },
-          { code: 'CV', title: 'Carryover / No Changes', sw: VARIATION_MARKER_COLORS.CV },
-          { code: 'AV', title: 'Attribute Variation', sw: VARIATION_MARKER_COLORS.AV },
-          { code: 'PV', title: 'Principle Variation', sw: VARIATION_MARKER_COLORS.PV },
-          {
-            code: 'REM',
-            title: 'Entfernt / Ersetzt',
-            sw: { ...VARIATION_MARKER_COLORS.REM, dashed: true },
-          },
-        ];
-
-  const lifecycleSpecs: { label: string; kind: 'final' | 'revised' | 'removed' }[] = [
-    { label: 'Final', kind: 'final' },
-    { label: 'Überarbeitet', kind: 'revised' },
-    { label: 'Entfernt', kind: 'removed' },
-  ];
-
   const makeSectionTitle = (text: string): HTMLSpanElement => {
     const el = document.createElement('span');
     el.textContent = text;
@@ -248,43 +421,48 @@ function buildLegendElement(
     return div;
   };
 
-  if (layout === 'row') {
-    container.appendChild(makeSectionTitle(colorMode === 'planning' ? 'ISEM:' : 'SGE:'));
-    for (const c of categorySpecs) {
-      container.appendChild(createCategoryChipEl(c.code, c.title, c.sw));
+  const hasCategories = visible.categories.length > 0;
+  const hasLifecycles = visible.lifecycles.length > 0;
+  const hasRelations = visible.arrows.length > 0 || visible.showKombiLine;
+
+  if (layout === 'row' || layout === 'attached') {
+    if (layout === 'attached') {
+      container.style.display = 'flex';
+      container.style.flexWrap = 'wrap';
+      container.style.alignItems = 'center';
+      container.style.gap = '6px';
     }
-    container.appendChild(makeDivider());
-    for (const lf of lifecycleSpecs) {
-      container.appendChild(createLifecycleChipEl(lf.label, lf.kind, darkMode));
+    let needsDivider = false;
+
+    if (hasCategories) {
+      container.appendChild(makeSectionTitle(colorMode === 'planning' ? 'ISEM:' : 'SGE:'));
+      for (const c of visible.categories) {
+        container.appendChild(createCategoryChipEl(c.code, c.title, c.sw));
+      }
+      needsDivider = true;
     }
-    container.appendChild(makeDivider());
-    for (const cat of LEGEND_ARROW_CATEGORIES) {
-      container.appendChild(createArrowChipEl(cat, darkMode));
+
+    if (hasLifecycles) {
+      if (needsDivider) container.appendChild(makeDivider());
+      for (const lf of visible.lifecycles) {
+        container.appendChild(createLifecycleChipEl(lf.label, lf.kind, darkMode));
+      }
+      needsDivider = true;
+    }
+
+    if (hasRelations) {
+      if (needsDivider) container.appendChild(makeDivider());
+      for (const cat of visible.arrows) {
+        container.appendChild(createArrowChipEl(cat, darkMode));
+      }
+      if (visible.showKombiLine) {
+        container.appendChild(createKombiLineChipEl(darkMode));
+      }
     }
     return container;
   }
 
-  if (layout === 'attached') {
-    container.style.display = 'flex';
-    container.style.flexWrap = 'wrap';
-    container.style.alignItems = 'center';
-    container.style.gap = '6px';
-    container.appendChild(makeSectionTitle(colorMode === 'planning' ? 'ISEM:' : 'SGE:'));
-    for (const c of categorySpecs) {
-      container.appendChild(createCategoryChipEl(c.code, c.title, c.sw));
-    }
-    container.appendChild(makeDivider());
-    for (const lf of lifecycleSpecs) {
-      container.appendChild(createLifecycleChipEl(lf.label, lf.kind, darkMode));
-    }
-    container.appendChild(makeDivider());
-    for (const cat of LEGEND_ARROW_CATEGORIES) {
-      container.appendChild(createArrowChipEl(cat, darkMode));
-    }
-    return container;
-  }
-
-  // 'box' layout: compact 3-row structured box
+  // 'box' layout: compact structured multi-row box (only populated groups!)
   const makeGroupRow = (labelText: string, nodes: HTMLElement[]): HTMLDivElement => {
     const row = document.createElement('div');
     row.style.display = 'flex';
@@ -298,24 +476,31 @@ function buildLegendElement(
     return row;
   };
 
-  container.appendChild(
-    makeGroupRow(
-      colorMode === 'planning' ? 'ISEM:' : 'SGE:',
-      categorySpecs.map((c) => createCategoryChipEl(c.code, c.title, c.sw))
-    )
-  );
-  container.appendChild(
-    makeGroupRow(
-      'Status:',
-      lifecycleSpecs.map((lf) => createLifecycleChipEl(lf.label, lf.kind, darkMode))
-    )
-  );
-  container.appendChild(
-    makeGroupRow(
-      'Pfeile:',
-      LEGEND_ARROW_CATEGORIES.map((cat) => createArrowChipEl(cat, darkMode))
-    )
-  );
+  if (hasCategories) {
+    container.appendChild(
+      makeGroupRow(
+        colorMode === 'planning' ? 'ISEM:' : 'SGE:',
+        visible.categories.map((c) => createCategoryChipEl(c.code, c.title, c.sw))
+      )
+    );
+  }
+  if (hasLifecycles) {
+    container.appendChild(
+      makeGroupRow(
+        'Status:',
+        visible.lifecycles.map((lf) => createLifecycleChipEl(lf.label, lf.kind, darkMode))
+      )
+    );
+  }
+  if (hasRelations) {
+    const relationNodes: HTMLElement[] = visible.arrows.map((cat) =>
+      createArrowChipEl(cat, darkMode)
+    );
+    if (visible.showKombiLine) {
+      relationNodes.push(createKombiLineChipEl(darkMode));
+    }
+    container.appendChild(makeGroupRow('Linien:', relationNodes));
+  }
 
   return container;
 }
@@ -450,7 +635,7 @@ async function buildCleanExportFragment(
   width: number;
   height: number;
 } | null> {
-  const { darkMode, mode, colorMode, palette } = options;
+  const { darkMode, mode } = options;
   const fontScale = document.documentElement.dataset.fontScale || 'md';
 
   // Outer XHTML wrapper simulating <html> + <body> context so Tailwind `.dark` and `html[data-font-scale]` rules match!
@@ -476,12 +661,7 @@ async function buildCleanExportFragment(
 
   // Standalone Legend export modes ('legend-row' or 'legend-box')
   if (mode === 'legend-row' || mode === 'legend-box') {
-    const legendEl = buildLegendElement(
-      colorMode,
-      palette,
-      darkMode,
-      mode === 'legend-row' ? 'row' : 'box'
-    );
+    const legendEl = buildLegendElement(options, mode === 'legend-row' ? 'row' : 'box');
     outer.appendChild(legendEl);
 
     const host = document.createElement('div');
@@ -552,7 +732,7 @@ async function buildCleanExportFragment(
     outer.appendChild(frame);
 
     if (includeLegend) {
-      const legendEl = buildLegendElement(colorMode, palette, darkMode, 'attached');
+      const legendEl = buildLegendElement(options, 'attached');
       legendEl.style.width = `${naturalWidth}px`;
       outer.appendChild(legendEl);
     }
@@ -600,7 +780,7 @@ async function buildCleanExportFragment(
   outer.appendChild(clone);
 
   if (includeLegend) {
-    const legendEl = buildLegendElement(colorMode, palette, darkMode, 'attached');
+    const legendEl = buildLegendElement(options, 'attached');
     legendEl.style.width = `${targetWidth}px`;
     outer.appendChild(legendEl);
   }

@@ -794,6 +794,14 @@ export default function App() {
           mode,
           colorMode,
           palette,
+          activeView,
+          detailLevel,
+          showMinimalColors,
+          showKombiLines,
+          showCvCards,
+          arrowMode,
+          activeColorFilters,
+          activeVariationFilters,
         });
         const label =
           mode === 'legend-row'
@@ -814,7 +822,21 @@ export default function App() {
         setIsExportingPng(false);
       }
     },
-    [isExportingPng, activeView, detailLevel, colorMode, darkMode, palette, showToast]
+    [
+      isExportingPng,
+      activeView,
+      detailLevel,
+      colorMode,
+      darkMode,
+      palette,
+      showMinimalColors,
+      showKombiLines,
+      showCvCards,
+      arrowMode,
+      activeColorFilters,
+      activeVariationFilters,
+      showToast,
+    ]
   );
 
   return (
