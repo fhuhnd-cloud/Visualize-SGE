@@ -339,6 +339,76 @@ function collectSameOriginCss(): string {
 }
 
 /**
+ * Locks the exact unscaled live DOM geometry (`offsetWidth` / `offsetHeight`) of rows,
+ * lanes, and `[data-node-key]` tiles onto the cloned Swimlane tree, and enforces explicit
+ * `viewBox` + pixel dimensions on all absolute SVG overlays.
+ *
+ * Why: Inside an SVG `<foreignObject>` data URL, external web fonts are not loaded and
+ * fallback system fonts can have slightly different line heights. Without locking row/tile
+ * pixel heights, tiny per-row differences accumulate across 15–30 rows and shift tiles
+ * away from the live SVG arrow coordinates. Locking `offsetHeight`/`offsetWidth` (which are
+ * always unscaled by CSS `transform: scale(zoom)`) guarantees 0px drift between tiles and arrows.
+ */
+function lockLiveSwimlaneGeometry(liveRoot: HTMLElement, cloneRoot: HTMLElement): void {
+  const liveW = Math.ceil(liveRoot.offsetWidth || liveRoot.scrollWidth);
+  const liveH = Math.ceil(liveRoot.offsetHeight || liveRoot.scrollHeight);
+
+  cloneRoot.style.position = 'relative';
+  cloneRoot.style.width = `${liveW}px`;
+  cloneRoot.style.height = `${liveH}px`;
+  cloneRoot.style.transform = 'none';
+  cloneRoot.style.margin = '0';
+  cloneRoot.scrollLeft = 0;
+  cloneRoot.scrollTop = 0;
+
+  // Walk liveRoot and cloneRoot in lockstep (identical tree structure right after cloneNode(true))
+  const liveEls = liveRoot.querySelectorAll<HTMLElement>('*');
+  const cloneEls = cloneRoot.querySelectorAll<HTMLElement>('*');
+  const len = Math.min(liveEls.length, cloneEls.length);
+
+  for (let i = 0; i < len; i++) {
+    const liveEl = liveEls[i];
+    const cloneEl = cloneEls[i];
+
+    // Lock every grid row (swimlane rows & headers) to its exact live unscaled height
+    if (liveEl.style.gridTemplateColumns) {
+      const h = liveEl.offsetHeight;
+      if (h > 0) {
+        cloneEl.style.height = `${h}px`;
+        cloneEl.style.minHeight = `${h}px`;
+        cloneEl.style.boxSizing = 'border-box';
+      }
+    }
+
+    // Lock every tile (`[data-node-key]`) to its exact live unscaled width & height
+    if (liveEl.dataset.nodeKey) {
+      const w = liveEl.offsetWidth;
+      const h = liveEl.offsetHeight;
+      if (w > 0) cloneEl.style.width = `${w}px`;
+      if (h > 0) cloneEl.style.height = `${h}px`;
+      cloneEl.style.boxSizing = 'border-box';
+    }
+  }
+
+  // Ensure every absolute overlay <svg> (arrows, KOMBI lines) has explicit viewBox & pixel bounds at (0, 0)
+  cloneRoot.querySelectorAll<SVGSVGElement>('svg').forEach((svg) => {
+    if (svg.classList.contains('absolute')) {
+      const svgW = Math.ceil(Number(svg.getAttribute('width')) || liveW);
+      const svgH = Math.ceil(Number(svg.getAttribute('height')) || liveH);
+      svg.setAttribute('width', String(svgW));
+      svg.setAttribute('height', String(svgH));
+      svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+      svg.style.position = 'absolute';
+      svg.style.left = '0px';
+      svg.style.top = '0px';
+      svg.style.width = `${svgW}px`;
+      svg.style.height = `${svgH}px`;
+      svg.style.overflow = 'visible';
+    }
+  });
+}
+
+/**
  * Hides UI chrome (`[data-export-hide="true"]`) using `visibility: hidden` instead of
  * removing nodes from the DOM, so tile/row geometry stays 100% identical to the live view
  * and SVG arrow/KOMBI coordinates remain pixel-aligned without any recalculation.
@@ -472,13 +542,10 @@ async function buildCleanExportFragment(
       frame.appendChild(headerClone);
     }
 
-    // Clone 2D Swimlane Canvas content at 100% unscaled size (origin 0,0) — live SVG arrows & KOMBI lines stay untouched!
+    // Clone 2D Swimlane Canvas content at 100% unscaled size (origin 0,0) and lock live row/tile geometry
+    // so fallback fonts inside SVG <foreignObject> can NEVER cause cumulative vertical drift vs. live SVG arrows!
     const contentClone = swimlaneContent.cloneNode(true) as HTMLElement;
-    contentClone.style.width = `${naturalWidth}px`;
-    contentClone.style.transform = 'none';
-    contentClone.style.margin = '0';
-    contentClone.scrollLeft = 0;
-    contentClone.scrollTop = 0;
+    lockLiveSwimlaneGeometry(swimlaneContent, contentClone);
     hideUiChromePreservingLayout(contentClone);
     frame.appendChild(contentClone);
 
