@@ -1143,9 +1143,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     });
 
     setNodeBoxes(next);
+    // Use offsetHeight/offsetWidth (flow content only) instead of scrollHeight/scrollWidth
+    // so absolutely-positioned SVG layers from taller views (1-3) never prevent shrinking in View 0!
     setContentSize({
-      width: contentEl.scrollWidth,
-      height: contentEl.scrollHeight,
+      width: contentEl.offsetWidth || contentEl.scrollWidth,
+      height: contentEl.offsetHeight,
     });
   }, []);
 
@@ -1852,7 +1854,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           ? 302
           : 326;
   const colWidthPx = Math.max(
-    detailLevel === 0 ? 72 : 170,
+    detailLevel === 0 ? 54 : 130,
     Math.round(baseColWidthPx * columnWidthScale)
   );
 
@@ -1928,9 +1930,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
     const onNativeWheel = (e: WheelEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
-      // Do not zoom the background canvas when wheeling inside an open modal/drawer
+      // Do not zoom the background canvas when wheeling inside an open modal/drawer or focus stage
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[role="dialog"], aside')) return;
+      if (target?.closest('[role="dialog"], aside, [data-focus-stage-root="true"]')) return;
       const delta = e.deltaY < 0 ? 0.08 : -0.08;
       onFitModeChange(false);
       onZoomSync(
@@ -2789,6 +2791,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             width: Math.ceil(naturalGridWidth * zoom),
             height: Math.max(0, Math.ceil(contentSize.height * zoom)),
             position: 'relative',
+            overflow: 'hidden',
           }}
         >
           <div

@@ -377,18 +377,23 @@ export const Header: React.FC<HeaderProps> = ({
   const showKombiLinesToggle =
     activeView === 'swimlane2d' || activeView === 'matrix' || activeView === 'board';
 
-  // Priority-based responsive text reduction (measured via ResizeObserver on available width, NEVER wraps):
-  // In collapsed single-row mode, labels collapse strictly in order:
-  //   (Extras/Right first) -> Step 1: Group 3 (Views) -> Step 2: Group 2 (Arrow Mode)
-  //   -> Step 3: Group 1 (Detail Levels, LAST text!) -> Step 4: Compact Zoom (remove slider + "Fit" word)
-  const showCollapsedExtraText = headerWidth >= 2620;
-  const showPrimaryText = collapsed ? headerWidth >= 2120 : headerWidth >= 1240;
-  const showPhotoText = collapsed ? headerWidth >= 1900 : headerWidth >= 1520;
-  const showBrandText = collapsed ? headerWidth >= 1840 : headerWidth >= 1100;
-  const showGroup3ViewsText = collapsed ? headerWidth >= 1780 : headerWidth >= 1220;
-  const showGroup2ArrowsText = collapsed ? headerWidth >= 1560 : headerWidth >= 1140;
-  const showGroup1DetailText = collapsed ? headerWidth >= 1460 : headerWidth >= 1460;
-  const isCompactZoom = collapsed && !showGroup1DetailText && headerWidth < 1300;
+  // 6-level priority-based responsive text reduction (measured via ResizeObserver on available width).
+  // Text labels hide strictly in order 1 -> 6 BEFORE a horizontal scrollbar is needed:
+  //   1. Export, Einstellungen, Import (and Fotos/Farben toggle text)
+  //   2. Präsentation, Bearbeiten
+  //   3. Duckomat
+  //   4. Swimlane, Karten, Matrix, Fotos, Tabellen
+  //   5. Alles, Fokus, Aus
+  //   6. Ansichten 0–3 (0 · Minimal, 1 · Kompakt, 2 · Standard, 3 · Deep Dive)
+  const showCollapsedExtraText = headerWidth >= 2500;
+  const showUtilityText = collapsed ? headerWidth >= 2100 : headerWidth >= 1700;
+  const showPhotoText = showUtilityText;
+  const showModeText = collapsed ? headerWidth >= 1920 : headerWidth >= 1510;
+  const showBrandText = collapsed ? headerWidth >= 1760 : headerWidth >= 1360;
+  const showViewsText = collapsed ? headerWidth >= 1680 : headerWidth >= 1280;
+  const showArrowsText = collapsed ? headerWidth >= 1440 : headerWidth >= 1040;
+  const showDetailText = collapsed ? headerWidth >= 1320 : headerWidth >= 920;
+  const isCompactZoom = collapsed && !showDetailText && headerWidth < 1200;
 
   const isAllArrowsActive = arrowMode === 'all' || arrowMode === 'causal' || arrowMode === 'flow';
 
@@ -483,20 +488,12 @@ export const Header: React.FC<HeaderProps> = ({
           : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
       }`}
     >
-      {/* ROW 1: Strictly Single-Line Top Menu Bar (NEVER wraps; when collapsed, left & right live in ONE unified row so Zoom & right controls behave identically to left!) */}
+      {/* ROW 1: Unified Single-Line Top Menu Bar — ALL items from Brand to Import/Collapse are equal peers in ONE flex row */}
       <div
-        className={`flex w-full flex-nowrap items-center whitespace-nowrap px-2.5 ${
-          collapsed
-            ? 'gap-1 overflow-x-auto py-1'
-            : 'justify-between gap-1.5 py-1.5'
+        className={`flex w-full flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap px-2.5 ${
+          collapsed ? 'py-1' : 'py-1.5'
         }`}
       >
-        {/* Left Zone: Brand + View Tabs + Perspective + Detail + Fotos + Arrow Mode [+ ALL Row 2 controls when collapsed] */}
-        <div
-          className={`flex flex-nowrap items-center gap-1 ${
-            collapsed ? 'shrink-0' : 'min-w-0 flex-1 overflow-x-auto'
-          }`}
-        >
           <button
             type="button"
             onClick={() => onChangeView('swimlane2d')}
@@ -541,7 +538,7 @@ export const Header: React.FC<HeaderProps> = ({
                   }`}
                 >
                   {item.icon}
-                  {showGroup3ViewsText && <span>{item.shortLabel}</span>}
+                  {showViewsText && <span>{item.shortLabel}</span>}
                   {item.key === 'media' && mediaCount > 0 && (
                     <span className="rounded-full bg-teal-100 px-1 font-mono text-[9px] font-bold text-teal-800 dark:bg-teal-900/70 dark:text-teal-200">
                       {mediaCount}
@@ -610,7 +607,7 @@ export const Header: React.FC<HeaderProps> = ({
                   }`}
                 >
                   <span>{d.num}</span>
-                  {showGroup1DetailText && <span> · {d.text}</span>}
+                  {showDetailText && <span> · {d.text}</span>}
                 </button>
               ))}
             </div>
@@ -674,7 +671,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <Network className="h-3 w-3 shrink-0" />
-                {showGroup2ArrowsText && <span>Alles</span>}
+                {showArrowsText && <span>Alles</span>}
               </button>
               <button
                 type="button"
@@ -688,7 +685,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <Crosshair className="h-3 w-3 shrink-0" />
-                {showGroup2ArrowsText && <span>Fokus</span>}
+                {showArrowsText && <span>Fokus</span>}
               </button>
               <button
                 type="button"
@@ -702,7 +699,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <EyeOff className="h-3 w-3 shrink-0" />
-                {showGroup2ArrowsText && <span>Aus</span>}
+                {showArrowsText && <span>Aus</span>}
               </button>
             </div>
           )}
@@ -816,14 +813,10 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </>
           )}
-        </div>
 
-        {/* Right Zone (treated identically to left zone in collapsed unified row with ml-auto!) */}
-        <div
-          className={`flex shrink-0 flex-nowrap items-center gap-1 ${
-            collapsed ? 'ml-auto pl-1' : ''
-          }`}
-        >
+        {/* Flexible spacer pushing right-hand items flush right within the same unified flex row */}
+        <div className="min-w-1 flex-1" />
+
           {/* When collapsed: Deep Dives einklappen directly left of Zoom (compact once all texts are collapsed!) */}
           {collapsed && isSwimlane && (
             <>
@@ -855,7 +848,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Eye className="h-3.5 w-3.5 shrink-0" />
-              {showPrimaryText && <span>Präsentation</span>}
+              {showModeText && <span>Präsentation</span>}
             </button>
             <button
               type="button"
@@ -869,7 +862,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Pencil className="h-3.5 w-3.5 shrink-0" />
-              {showPrimaryText && <span>Bearbeiten</span>}
+              {showModeText && <span>Bearbeiten</span>}
               {changeCount > 0 && (
                 <span className="rounded-full bg-white/80 px-1 font-mono text-[9px] font-bold text-slate-900">
                   {changeCount}
@@ -889,7 +882,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-300 bg-white px-1.5 text-[11px] font-medium text-slate-900 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5 shrink-0" />
-              {showPrimaryText && <span>Export</span>}
+              {showUtilityText && <span>Export</span>}
               <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
             </button>
 
@@ -1085,7 +1078,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Settings className="h-3.5 w-3.5 shrink-0" />
-              {showPrimaryText && <span>Einstellungen</span>}
+              {showUtilityText && <span>Einstellungen</span>}
               <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
               {importErrorCount > 0 && (
                 <span
@@ -1266,7 +1259,7 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                   </div>
 
-                  {/* 5b) Spaltenbreite aller Inhaltsspalten (70 % – 150 %) */}
+                  {/* 5b) Spaltenbreite aller Inhaltsspalten (50 % – 120 %) */}
                   <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 p-2 dark:border-slate-800 dark:bg-slate-950/60">
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <span className="font-medium text-slate-700 dark:text-slate-200">
@@ -1278,8 +1271,8 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                     <input
                       type="range"
-                      min={70}
-                      max={150}
+                      min={50}
+                      max={120}
                       step={5}
                       value={Math.round(columnWidthScale * 100)}
                       onChange={(e) => onChangeColumnWidthScale(Number(e.target.value) / 100)}
@@ -1287,7 +1280,7 @@ export const Header: React.FC<HeaderProps> = ({
                       className="h-1.5 w-full cursor-pointer accent-blue-600"
                     />
                     <div className="mt-1.5 grid grid-cols-4 gap-1">
-                      {[0.8, 1.0, 1.2, 1.4].map((preset) => (
+                      {[0.5, 0.75, 1.0, 1.2].map((preset) => (
                         <button
                           key={preset}
                           type="button"
@@ -1385,7 +1378,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-900 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5 shrink-0" />
-            {showPrimaryText && <span>Import</span>}
+            {showUtilityText && <span>Import</span>}
           </button>
 
           {/* Collapse/Expand Menu Bar */}
@@ -1402,7 +1395,6 @@ export const Header: React.FC<HeaderProps> = ({
           >
             {collapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
           </button>
-        </div>
       </div>
 
       {/* ROW 2 (Expanded Menu Bar): Clean Swimlane workspace controls + dedicated PNG button in View 0 */}

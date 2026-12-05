@@ -175,10 +175,11 @@ function buildLegendElement(
   container.style.borderColor = darkMode ? '#334155' : '#CBD5E1';
 
   if (layout === 'attached') {
-    container.style.marginTop = '10px';
     container.style.borderRadius = '10px';
-    container.style.padding = '8px 12px';
+    container.style.padding = '10px 14px';
     container.style.width = '100%';
+    container.style.boxSizing = 'border-box';
+    container.style.flexShrink = '0';
   } else if (layout === 'row') {
     container.style.borderRadius = '10px';
     container.style.padding = '8px 12px';
@@ -344,133 +345,15 @@ function stripUiChrome(root: HTMLElement): void {
   root.querySelectorAll('input[type="file"]').forEach((el) => el.remove());
 }
 
-function measureTextIntrinsicWidth(el: HTMLElement): number {
-  let maxW = 0;
-  const spans = el.querySelectorAll<HTMLElement>('span, h4, p, button, div');
-  if (spans.length === 0) {
-    return el.scrollWidth;
-  }
-  spans.forEach((node) => {
-    // Only consider leaf-ish inline text elements or flex headers to avoid container widths
-    const style = window.getComputedStyle(node);
-    if (style.whiteSpace === 'nowrap' || node.classList.contains('truncate')) {
-      const prevOverflow = node.style.overflow;
-      const prevMaxW = node.style.maxWidth;
-      node.style.overflow = 'visible';
-      node.style.maxWidth = 'none';
-      const w = node.scrollWidth;
-      node.style.overflow = prevOverflow;
-      node.style.maxWidth = prevMaxW;
-      if (w > maxW) maxW = w;
-    }
-  });
-  return maxW;
-}
-
 /**
- * Tightens column widths on a mounted Swimlane export clone to the smallest readable width
- * actually required by each column's content, then re-measures every `[data-node-key]` tile
- * and re-routes all exported SVG arrows and KOMBI vertical tracks so they stay pixel-aligned.
+ * Re-measures every `[data-node-key]` tile on a mounted Swimlane export clone (preserving
+ * the user's exact configured column widths 1:1) and re-routes all exported SVG arrows and
+ * KOMBI vertical tracks so they stay pixel-aligned after stripping UI chrome.
  */
-function tightenSwimlaneExportColumns(
-  frame: HTMLElement,
-  headerClone: HTMLElement | null,
-  contentClone: HTMLElement
-): void {
-  const headerGridRows = headerClone
-    ? Array.from(headerClone.querySelectorAll<HTMLElement>('[data-export-grid-cols]'))
-    : [];
-  const contentGridRows = Array.from(contentClone.querySelectorAll<HTMLElement>('*')).filter(
-    (el) => Boolean(el.style.gridTemplateColumns)
-  );
-  const allGridRows = [...headerGridRows, ...contentGridRows];
-  if (allGridRows.length === 0) return;
-
-  // Find the engineering-generation header row (the grid row with the largest number of direct children = 1 + numCols)
-  const fullColRow =
-    headerGridRows.reduce<HTMLElement | null>(
-      (best, row) => (!best || row.children.length > best.children.length ? row : best),
-      null
-    ) ??
-    contentGridRows.reduce<HTMLElement | null>(
-      (best, row) => (!best || row.children.length > best.children.length ? row : best),
-      null
-    );
-
-  if (!fullColRow || fullColRow.children.length < 2) return;
-  const totalCols = fullColRow.children.length;
-
-  // Detect View 0 (Minimal): tiles are compact <button data-node-key> badges rather than full card <div>s
+function realignSwimlaneExportOverlays(contentClone: HTMLElement): void {
   const nodeEls = Array.from(contentClone.querySelectorAll<HTMLElement>('[data-node-key]'));
   const isMinimalView =
     nodeEls.length > 0 && nodeEls.every((el) => el.tagName === 'BUTTON');
-  const hasKombiRails = Boolean(
-    contentClone.querySelector('[data-export-kombi-lines-svg="true"]')
-  );
-
-  // Determine per-column tight width
-  const colWidths = new Array<number>(totalCols).fill(0);
-
-  // Measure column 0 (Teilsystem / RSE label column)
-  let maxLabelContent = 150;
-  for (const row of allGridRows) {
-    if (row.children.length !== totalCols) continue;
-    const cell = row.children[0] as HTMLElement | undefined;
-    if (!cell) continue;
-    const w = measureTextIntrinsicWidth(cell);
-    if (w > maxLabelContent) maxLabelContent = w;
-  }
-  colWidths[0] = Math.min(isMinimalView ? 310 : 210, Math.max(150, Math.ceil(maxLabelContent + 28)));
-
-  // Measure columns 1..totalCols-1
-  for (let c = 1; c < totalCols; c++) {
-    let headerNeed = 68;
-    const headerCell = fullColRow.children[c] as HTMLElement | undefined;
-    if (headerCell) {
-      headerNeed = Math.max(headerNeed, Math.ceil(measureTextIntrinsicWidth(headerCell) + 18));
-    }
-
-    let maxTileNeed = 0;
-    let hasPopulatedTile = false;
-
-    for (const row of contentGridRows) {
-      if (row.children.length !== totalCols) continue;
-      const cell = row.children[c] as HTMLElement | undefined;
-      if (!cell) continue;
-      const tile = cell.querySelector<HTMLElement>('[data-node-key]');
-      if (!tile) continue;
-      hasPopulatedTile = true;
-      if (isMinimalView) {
-        const badgeW = Math.ceil(tile.getBoundingClientRect().width + (hasKombiRails ? 28 : 16));
-        if (badgeW > maxTileNeed) maxTileNeed = badgeW;
-      } else {
-        // Check top tags minimum width so tags never collide or wrap tightly
-        const tagStrip = cell.querySelector<HTMLElement>('[data-sge-tile] > div:first-child');
-        const tagNeed = tagStrip ? Math.ceil(tagStrip.scrollWidth + 24) : 0;
-        const cardMin = Math.max(228, tagNeed + (hasKombiRails ? 18 : 0));
-        if (cardMin > maxTileNeed) maxTileNeed = cardMin;
-      }
-    }
-
-    if (isMinimalView) {
-      colWidths[c] = Math.min(148, Math.max(66, headerNeed, maxTileNeed));
-    } else if (!hasPopulatedTile) {
-      // Empty column in this view: shrink cleanly to header width instead of wasting 300px!
-      colWidths[c] = Math.min(150, Math.max(84, headerNeed));
-    } else {
-      colWidths[c] = Math.min(310, Math.max(headerNeed, maxTileNeed, 232));
-    }
-  }
-
-  const tightColsCss = colWidths.map((w) => `${w}px`).join(' ');
-  const tightTotalWidth = colWidths.reduce((acc, w) => acc + w, 0);
-
-  for (const row of allGridRows) {
-    row.style.gridTemplateColumns = tightColsCss;
-  }
-  frame.style.width = `${tightTotalWidth}px`;
-  if (headerClone) headerClone.style.width = `${tightTotalWidth}px`;
-  contentClone.style.width = `${tightTotalWidth}px`;
 
   // Force layout & re-measure all `[data-node-key]` boxes relative to contentClone
   const contentRect = contentClone.getBoundingClientRect();
@@ -478,7 +361,7 @@ function tightenSwimlaneExportColumns(
     string,
     { left: number; top: number; width: number; height: number; right: number; bottom: number; cx: number; cy: number }
   >();
-  contentClone.querySelectorAll<HTMLElement>('[data-node-key]').forEach((el) => {
+  nodeEls.forEach((el) => {
     const key = el.dataset.nodeKey;
     if (!key) return;
     const r = el.getBoundingClientRect();
@@ -496,9 +379,9 @@ function tightenSwimlaneExportColumns(
     });
   });
 
-  // Update SVG dimensions to new tight layout size
-  const newW = Math.ceil(contentClone.scrollWidth);
-  const newH = Math.ceil(contentClone.scrollHeight);
+  // Update SVG dimensions to exact flow content size
+  const newW = Math.ceil(contentClone.offsetWidth || contentClone.scrollWidth);
+  const newH = Math.ceil(contentClone.offsetHeight || contentClone.scrollHeight);
   contentClone.querySelectorAll<SVGSVGElement>('svg').forEach((svg) => {
     if (svg.classList.contains('absolute')) {
       svg.setAttribute('width', String(newW));
@@ -589,17 +472,6 @@ function tightenSwimlaneExportColumns(
   });
 }
 
-function tightenExportTables(root: HTMLElement): void {
-  root.querySelectorAll<HTMLTableElement>('table').forEach((table) => {
-    table.style.width = 'auto';
-    table.style.tableLayout = 'auto';
-    table.querySelectorAll<HTMLElement>('th, td').forEach((cell) => {
-      // Relax oversized min-width utility classes so columns hug their actual text cleanly
-      cell.style.minWidth = '0px';
-    });
-  });
-}
-
 /**
  * Builds a clean, unclipped, scale-1 clone of the currently active visualization.
  * Supports:
@@ -628,7 +500,10 @@ function buildCleanExportFragment(
     '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   outer.style.boxSizing = 'border-box';
   outer.style.padding = mode === 'legend-row' || mode === 'legend-box' ? '12px' : '16px';
-  outer.style.display = 'inline-block';
+  outer.style.display = 'flex';
+  outer.style.flexDirection = 'column';
+  outer.style.gap = '12px';
+  outer.style.width = 'max-content';
 
   // Copy computed --sge-font-scale so custom tile typography scaling is preserved
   const rootStyle = getComputedStyle(document.documentElement);
@@ -712,7 +587,7 @@ function buildCleanExportFragment(
 
     outer.appendChild(frame);
 
-    // Mount off-screen, tighten column widths to minimum actually needed & re-route arrows/KOMBI lines
+    // Mount off-screen, re-align arrows/KOMBI lines at exact preserved column widths, and attach legend if requested
     const host = document.createElement('div');
     host.style.position = 'fixed';
     host.style.left = '-99999px';
@@ -722,16 +597,17 @@ function buildCleanExportFragment(
     host.appendChild(outer);
     document.body.appendChild(host);
 
-    tightenSwimlaneExportColumns(frame, headerClone, contentClone);
+    realignSwimlaneExportOverlays(contentClone);
 
     if (includeLegend) {
       const legendEl = buildLegendElement(colorMode, palette, darkMode, 'attached');
-      legendEl.style.width = frame.style.width;
+      legendEl.style.width = `${naturalWidth}px`;
       outer.appendChild(legendEl);
     }
 
-    const measuredWidth = Math.ceil(outer.scrollWidth);
-    const measuredHeight = Math.ceil(outer.scrollHeight);
+    const outerRect = outer.getBoundingClientRect();
+    const measuredWidth = Math.ceil(Math.max(outer.scrollWidth, outerRect.width));
+    const measuredHeight = Math.ceil(Math.max(outer.scrollHeight, outerRect.height));
     document.body.removeChild(host);
 
     outer.style.width = `${measuredWidth}px`;
@@ -740,7 +616,7 @@ function buildCleanExportFragment(
     return { wrapper: outer, width: measuredWidth, height: measuredHeight };
   }
 
-  // Fallback for Board / Matrix / other views (optimize table column widths to tightest needed!)
+  // Fallback for Board / Matrix / other views (preserve current layout & column widths 1:1)
   const genericRoot =
     document.querySelector<HTMLElement>('[data-export-root="true"]') ??
     document.querySelector<HTMLElement>('[data-main-scroll-container="true"]');
@@ -751,18 +627,15 @@ function buildCleanExportFragment(
   clone.style.overflow = 'visible';
   clone.style.height = 'auto';
   clone.style.maxHeight = 'none';
-  const hasTables = clone.querySelectorAll('table').length > 0;
-  clone.style.width = hasTables
-    ? 'max-content'
-    : `${Math.max(genericRoot.scrollWidth, genericRoot.clientWidth, 960)}px`;
+  clone.style.flexShrink = '0';
+  const targetWidth = Math.max(genericRoot.scrollWidth, genericRoot.clientWidth, 960);
+  clone.style.width = `${targetWidth}px`;
   stripUiChrome(clone);
-  if (hasTables) {
-    tightenExportTables(clone);
-  }
   outer.appendChild(clone);
 
   if (includeLegend) {
     const legendEl = buildLegendElement(colorMode, palette, darkMode, 'attached');
+    legendEl.style.width = `${targetWidth}px`;
     outer.appendChild(legendEl);
   }
 
@@ -775,8 +648,9 @@ function buildCleanExportFragment(
   host.appendChild(outer);
   document.body.appendChild(host);
 
-  const measuredWidth = Math.max(640, Math.ceil(outer.scrollWidth));
-  const measuredHeight = Math.ceil(outer.scrollHeight);
+  const outerRect = outer.getBoundingClientRect();
+  const measuredWidth = Math.max(640, Math.ceil(Math.max(outer.scrollWidth, outerRect.width)));
+  const measuredHeight = Math.ceil(Math.max(outer.scrollHeight, outerRect.height));
   document.body.removeChild(host);
 
   outer.style.width = `${measuredWidth}px`;

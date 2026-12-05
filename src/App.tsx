@@ -170,7 +170,7 @@ export default function App() {
   const [columnWidthScale, setColumnWidthScale] = useState<number>(() => {
     try {
       const saved = Number(window.localStorage.getItem('sge_col_width_scale_v1'));
-      if (Number.isFinite(saved) && saved >= 0.7 && saved <= 1.5) return saved;
+      if (Number.isFinite(saved) && saved >= 0.5 && saved <= 1.2) return saved;
     } catch {
       // Ignore storage errors
     }
@@ -236,6 +236,13 @@ export default function App() {
     setDetailLevel(level);
     // Detail level 0 (Minimal) defaults to 'all' (Alles), all other views (1-3) default to 'focus' (Fokus)
     setArrowMode(level === 0 ? 'all' : 'focus');
+    // Always start in Fit-to-Screen when switching between views 0–3
+    setIsFitMode(true);
+  }, []);
+
+  const handleChangeView = useCallback((view: WorkspaceView) => {
+    setActiveView(view);
+    setIsFitMode(true);
   }, []);
 
   const handleCollapseAllDeepDives = useCallback(() => {
@@ -820,7 +827,7 @@ export default function App() {
       {report && dataset && (
         <Header
           activeView={activeView}
-          onChangeView={setActiveView}
+          onChangeView={handleChangeView}
           appMode={appMode}
           onChangeAppMode={setAppMode}
           detailLevel={detailLevel}

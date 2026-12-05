@@ -7,7 +7,10 @@ import {
   Lightbulb,
   Link2,
   RefreshCw,
+  Scan,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   ColorMode,
@@ -124,12 +127,18 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
   onClose,
 }) => {
   const stageRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({ width: 820, height: 640 });
+  const [scrollAreaSize, setScrollAreaSize] = useState({ width: 780, height: 560 });
   const [drawerWidth, setDrawerWidth] = useState(560);
   const [headerBottom, setHeaderBottom] = useState(86);
   const [rects, setRects] = useState<Map<string, MeasuredRect>>(new Map());
   const [canvasSize, setCanvasSize] = useState({ width: 760, height: 420 });
+  const [stageZoom, setStageZoom] = useState<number>(1);
+  const [isStageFit, setIsStageFit] = useState<boolean>(true);
+  const stageZoomRef = useRef<number>(1);
+  stageZoomRef.current = stageZoom;
 
   const kombiColorMap = useMemo(() => {
     const allIds: string[] = [];
@@ -226,6 +235,56 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
     return () => obs.disconnect();
   }, [drawerWidth]);
 
+  // Measure available scroll viewport inside the focus stage for accurate auto-fit scaling
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      setScrollAreaSize({ width: el.clientWidth, height: el.clientHeight });
+    };
+    update();
+    const obs = new ResizeObserver(update);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [drawerWidth, headerBottom]);
+
+  // Reset to auto-fit whenever a new tile is clicked
+  useEffect(() => {
+    setIsStageFit(true);
+  }, [centerNode.nodeKey]);
+
+  // Compute auto-fit scale so the entire focus network fits cleanly left of the Detail Drawer
+  const stageFitZoom = useMemo(() => {
+    const availW = Math.max(240, scrollAreaSize.width - 16);
+    const availH = Math.max(200, scrollAreaSize.height - 16);
+    const w = Math.max(1, canvasSize.width);
+    const h = Math.max(1, canvasSize.height);
+    const raw = Math.min(1, availW / w, availH / h);
+    return Math.max(0.35, Math.min(1, Number(raw.toFixed(3))));
+  }, [scrollAreaSize.width, scrollAreaSize.height, canvasSize.width, canvasSize.height]);
+
+  useEffect(() => {
+    if (isStageFit) {
+      setStageZoom(stageFitZoom);
+    }
+  }, [isStageFit, stageFitZoom]);
+
+  // Native Ctrl/Meta + Wheel zoom handler inside the focus stage
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const delta = e.deltaY < 0 ? 0.08 : -0.08;
+      setIsStageFit(false);
+      setStageZoom((prev) => Math.min(1.8, Math.max(0.35, Number((prev + delta).toFixed(2)))));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
   const hasIncoming = incoming.length > 0;
   const hasOutgoing = outgoing.length > 0;
   const activeColCount = 1 + (hasIncoming ? 1 : 0) + (hasOutgoing ? 1 : 0);
@@ -248,29 +307,32 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
   const measureBoxes = useCallback(() => {
     const container = canvasRef.current;
     if (!container) return;
+    const z = stageZoomRef.current || 1;
     const cRect = container.getBoundingClientRect();
     const next = new Map<string, MeasuredRect>();
     container.querySelectorAll<HTMLElement>('[data-focus-card-id]').forEach((el) => {
       const id = el.dataset.focusCardId;
       if (!id) return;
       const r = el.getBoundingClientRect();
-      const left = r.left - cRect.left;
-      const top = r.top - cRect.top;
+      const left = (r.left - cRect.left) / z;
+      const top = (r.top - cRect.top) / z;
+      const width = r.width / z;
+      const height = r.height / z;
       next.set(id, {
         left,
         top,
-        width: r.width,
-        height: r.height,
-        right: left + r.width,
-        bottom: top + r.height,
-        cx: left + r.width / 2,
-        cy: top + r.height / 2,
+        width,
+        height,
+        right: left + width,
+        bottom: top + height,
+        cx: left + width / 2,
+        cy: top + height / 2,
       });
     });
     setRects(next);
     setCanvasSize({
-      width: Math.max(container.scrollWidth, container.clientWidth),
-      height: Math.max(container.scrollHeight, container.clientHeight),
+      width: Math.max(container.offsetWidth, 320),
+      height: Math.max(container.offsetHeight, 180),
     });
   }, []);
 
@@ -812,6 +874,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
   return (
     <div
       ref={stageRef}
+      data-focus-stage-root="true"
       style={{ right: `${drawerWidth}px`, top: `${headerBottom}px` }}
       className="pointer-events-none fixed bottom-0 left-0 z-30 flex flex-col p-3 sm:p-4"
     >
@@ -829,24 +892,95 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          data-interactive-node="true"
-          data-export-hide="true"
-          onClick={onClose}
-          title="Fokus-Anordnung & Detailfenster schließen"
-          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200/70 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-        >
-          <X className="h-3.5 w-3.5" />
-          <span>Schließen</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* Focus Stage Zoom Controls (also supports Strg + Mausrad) */}
+          <div
+            data-interactive-node="true"
+            data-export-hide="true"
+            className="inline-flex h-6 items-center gap-0.5 rounded-md border border-slate-200 bg-slate-50 px-1 dark:border-slate-700 dark:bg-slate-800"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setIsStageFit(false);
+                setStageZoom((z) => Math.max(0.35, Number((z - 0.1).toFixed(2))));
+              }}
+              title="Verkleinern (Strg + Mausrad)"
+              aria-label="Fokusansicht verkleinern"
+              className="rounded p-0.5 text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-700"
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+            <span className="w-8 text-center font-mono text-[10px] font-bold tabular-nums text-slate-700 dark:text-slate-200">
+              {Math.round(stageZoom * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setIsStageFit(false);
+                setStageZoom((z) => Math.min(1.8, Number((z + 0.1).toFixed(2))));
+              }}
+              title="Vergrößern (Strg + Mausrad)"
+              aria-label="Fokusansicht vergrößern"
+              className="rounded p-0.5 text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-700"
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsStageFit(true);
+                setStageZoom(stageFitZoom);
+              }}
+              title="Automatisch in verfügbaren Bereich einpassen"
+              aria-label="Fokusansicht einpassen"
+              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                isStageFit
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-700'
+              }`}
+            >
+              <Scan className="h-3 w-3 shrink-0" />
+              <span>Fit</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            data-interactive-node="true"
+            data-export-hide="true"
+            onClick={onClose}
+            title="Fokus-Anordnung & Detailfenster schließen"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200/70 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            <X className="h-3.5 w-3.5" />
+            <span>Schließen</span>
+          </button>
+        </div>
       </div>
 
-      {/* Scrollable centered stage for arranged direct connections */}
-      <div className="pointer-events-none flex min-h-0 flex-1 items-center justify-center overflow-auto">
+      {/* Scrollable centered stage for arranged direct connections (auto-fitted & zoomable!) */}
+      <div
+        ref={scrollRef}
+        className="pointer-events-auto flex min-h-0 flex-1 overflow-auto p-1"
+      >
+        <div
+          style={{
+            width: Math.ceil(canvasSize.width * stageZoom),
+            height: Math.ceil(canvasSize.height * stageZoom),
+            position: 'relative',
+            flexShrink: 0,
+            margin: 'auto',
+          }}
+        >
         <div
           ref={canvasRef}
-          className="pointer-events-auto relative m-auto rounded-2xl border border-slate-300/80 bg-white/88 p-4 shadow-2xl backdrop-blur-[3px] dark:border-slate-700/80 dark:bg-slate-900/88"
+          style={{
+            transform: `scale(${stageZoom})`,
+            transformOrigin: '0 0',
+            width: 'max-content',
+          }}
+          className="pointer-events-auto relative rounded-2xl border border-slate-300/80 bg-white/88 p-4 shadow-2xl backdrop-blur-[3px] dark:border-slate-700/80 dark:bg-slate-900/88"
         >
           {/* SVG Direct Connector Arrows (with mathematically 90° perpendicular arrowheads) */}
           {connectorEdges.length > 0 && (
@@ -1027,6 +1161,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
               </div>
             )}
           </div>
+        </div>
         </div>
       </div>
     </div>
