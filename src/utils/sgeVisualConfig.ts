@@ -43,11 +43,11 @@ export function resolveLaneSystemDomain(
   explicitDomain?: string
 ): SystemDomainId {
   const exp = (explicitDomain || '').trim().toLowerCase();
-  if (exp.includes('wasch') || exp === 'wa') return 'waschanlage';
-  if (exp.includes('sortier') || exp === 'sm') return 'sortiermodul';
+  if (exp.includes('wasch') || exp.includes('wash') || exp === 'wa') return 'waschanlage';
+  if (exp.includes('sortier') || exp.includes('sort') || exp === 'sm') return 'sortiermodul';
   const raw = spurId.trim().toLowerCase();
   if (raw.startsWith('w') && /^w\d+/.test(raw)) return 'waschanlage';
-  if (raw.includes('wasch')) return 'waschanlage';
+  if (raw.includes('wasch') || raw.includes('wash')) return 'waschanlage';
   return 'sortiermodul';
 }
 

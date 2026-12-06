@@ -120,27 +120,48 @@ export function classifyArrowType(rawType: string, rationale = ''): EdgeCategory
   const t = normalizeKey(rawType);
   const r = normalizeKey(rationale);
 
-  // 1. Exact canonical 5-type matching (v15 two-layer arrow taxonomy)
-  if (t === 'problemfuererfordert' || t === 'problemfuer' || t === 'erfordert') {
+  // 1. Exact canonical 5-type matching (v15 two-layer arrow taxonomy — DE & EN)
+  if (
+    t === 'problemfuererfordert' ||
+    t === 'problemfuer' ||
+    t === 'erfordert' ||
+    t === 'problemforrequires' ||
+    t === 'problemfor' ||
+    t === 'requires'
+  ) {
     return 'problemFor';
   }
-  if (t === 'ermoeglichtbeguenstigt' || t === 'ermoeglicht' || t === 'beguenstigt') {
+  if (
+    t === 'ermoeglichtbeguenstigt' ||
+    t === 'ermoeglicht' ||
+    t === 'beguenstigt' ||
+    t === 'enablesfavors' ||
+    t === 'enables' ||
+    t === 'favors'
+  ) {
     return 'enables';
   }
-  if (t === 'kombiniertmit' || t === 'kombiniert') {
+  if (
+    t === 'kombiniertmit' ||
+    t === 'kombiniert' ||
+    t === 'combinedwith' ||
+    t === 'combined'
+  ) {
     return 'combinedWith';
   }
-  if (t === 'ueberarbeitet') {
+  if (t === 'ueberarbeitet' || t === 'revised') {
     return 'revised';
   }
-  if (t === 'uebernommen') {
+  if (t === 'uebernommen' || t === 'carriedover') {
     return 'carriedOver';
   }
 
   // 2. Explicit or legacy KOMBI / combinedWith
   if (
     t.includes('kombiniert') ||
+    t.includes('combined') ||
     t.includes('kombi') ||
+    t.includes('combi') ||
     t.includes('verschm') ||
     t.includes('integral') ||
     t.includes('integration')
@@ -152,6 +173,8 @@ export function classifyArrowType(rawType: string, rationale = ''): EdgeCategory
   if (
     t.includes('ermoeglicht') ||
     t.includes('beguenstigt') ||
+    t.includes('enables') ||
+    t.includes('favors') ||
     t.includes('voraussetzung') ||
     t.includes('bauraum')
   ) {
@@ -161,7 +184,9 @@ export function classifyArrowType(rawType: string, rationale = ''): EdgeCategory
   // 4. Explicit or legacy Problembehebung / Problem für / erfordert
   if (
     t.includes('problemfuer') ||
+    t.includes('problemfor') ||
     t.includes('erfordert') ||
+    t.includes('requires') ||
     t.includes('problembehebung') ||
     t.includes('fehlerreaktion') ||
     t.includes('fehler') ||
@@ -183,6 +208,8 @@ export function classifyArrowType(rawType: string, rationale = ''): EdgeCategory
     if (
       r.includes('ermoeglicht') ||
       r.includes('beguenstigt') ||
+      r.includes('enables') ||
+      r.includes('favors') ||
       r.includes('bauraum') ||
       r.includes('schafft') ||
       r.includes('voraussetzung') ||
@@ -197,6 +224,7 @@ export function classifyArrowType(rawType: string, rationale = ''): EdgeCategory
   // 6. Explicit or legacy Konzept-Transfer / übernommen
   if (
     t.includes('uebernommen') ||
+    t.includes('carriedover') ||
     t.includes('konzepttransfer') ||
     t.includes('transfer') ||
     t.includes('uebernehmen') ||
@@ -219,7 +247,7 @@ export function resolveCanonicalLane(rawSpur: string): string {
       return canonical;
     }
   }
-  const codeMatch = trimmed.match(/^(S\d+)(?:[_\-:\s]|$)/i);
+  const codeMatch = trimmed.match(/^([SW]\d+)(?:[_\-:\s]|$)/i);
   if (codeMatch) {
     const code = codeMatch[1].toUpperCase();
     const byCode = CANONICAL_SGE_LANES.find((c) => c.toUpperCase().startsWith(`${code}_`));
@@ -334,20 +362,24 @@ function inferDefaultGenerationMeta(
 
 function findSheet(
   workbook: XLSX.WorkBook,
-  candidates: string[],
+  deCandidates: string[],
+  enCandidates: string[] = [],
   lang: NomenclatureLang = 'de'
 ): { sheet?: XLSX.WorkSheet; matchedName?: string } {
-  // When English is active, prefer the dedicated *_EN worksheet set first
+  // When English is active, prefer dedicated *_EN worksheets (translated names or *_EN suffix)
   if (lang === 'en') {
-    const enCandidates = candidates.map((c) => normalizeKey(`${c}_EN`));
+    const allEnNorms = [
+      ...enCandidates.map(normalizeKey),
+      ...deCandidates.map((c) => normalizeKey(`${c}_EN`)),
+    ];
     for (const name of workbook.SheetNames) {
-      if (enCandidates.includes(normalizeKey(name))) {
+      if (allEnNorms.includes(normalizeKey(name))) {
         return { sheet: workbook.Sheets[name], matchedName: name };
       }
     }
   }
 
-  const normCandidates = candidates.map(normalizeKey);
+  const normCandidates = deCandidates.map(normalizeKey);
   const nonEnSheets = workbook.SheetNames.filter((n) => !/_en$/i.test(n.trim()));
   for (const name of nonEnSheets) {
     if (normCandidates.includes(normalizeKey(name))) {
@@ -905,26 +937,88 @@ export function parseExcelBuffer(
   const workbook = XLSX.read(buffer, { type: 'array' });
   const preIssues: IntegrityIssue[] = [];
 
-  const requiredSheets: { key: SheetNameV14; aliases: string[]; optional?: boolean }[] = [
-    { key: 'Überblick_Dashboard', aliases: ['Überblick_Dashboard', 'Ueberblick_Dashboard', 'Dashboard'] },
-    { key: 'Phasen_Konfiguration', aliases: ['Phasen_Konfiguration', 'PhasenKonfiguration'] },
-    { key: 'RSE_Stammdaten', aliases: ['RSE_Stammdaten', 'RSEStammdaten'] },
-    { key: 'RSE_Phasenwechsel', aliases: ['RSE_Phasenwechsel', 'RSEPhasenwechsel'] },
-    { key: 'RSE_Phasenmatrix', aliases: ['RSE_Phasenmatrix', 'RSEPhasenmatrix'] },
-    { key: 'RSE_Referenzen', aliases: ['RSE_Referenzen', 'Referenzen'], optional: true },
-    { key: 'Bauteil_Integrationen', aliases: ['Bauteil_Integrationen', 'BauteilIntegrationen'] },
-    { key: 'Mikro_Iterationen', aliases: ['Mikro_Iterationen', 'MikroIterationen'] },
-    { key: 'Entwicklungsschritte', aliases: ['Entwicklungsschritte'] },
-    { key: 'Ursachen_Tests_Befunde', aliases: ['Ursachen_Tests_Befunde'] },
-    { key: 'Verbindungen_Pfeile', aliases: ['Verbindungen_Pfeile'] },
-    { key: 'Methodik_Learnings', aliases: ['Methodik_Learnings'] },
-    { key: 'Vorab_Dimensionierung', aliases: ['Vorab_Dimensionierung'] },
-    { key: 'SGE_Auswertung', aliases: ['SGE_Auswertung'] },
+  const requiredSheets: {
+    key: SheetNameV14;
+    aliases: string[];
+    enAliases: string[];
+    optional?: boolean;
+  }[] = [
+    {
+      key: 'Überblick_Dashboard',
+      aliases: ['Überblick_Dashboard', 'Ueberblick_Dashboard', 'Dashboard'],
+      enAliases: ['Overview_Dashboard_EN', 'Overview_Dashboard'],
+    },
+    {
+      key: 'Phasen_Konfiguration',
+      aliases: ['Phasen_Konfiguration', 'PhasenKonfiguration'],
+      enAliases: ['Phase_Configuration_EN', 'Phase_Configuration'],
+    },
+    {
+      key: 'RSE_Stammdaten',
+      aliases: ['RSE_Stammdaten', 'RSEStammdaten'],
+      enAliases: ['RSE_Master_Data_EN', 'RSE_Master_Data'],
+    },
+    {
+      key: 'RSE_Phasenwechsel',
+      aliases: ['RSE_Phasenwechsel', 'RSEPhasenwechsel'],
+      enAliases: ['RSE_Phase_Changes_EN', 'RSE_Phase_Changes'],
+    },
+    {
+      key: 'RSE_Phasenmatrix',
+      aliases: ['RSE_Phasenmatrix', 'RSEPhasenmatrix'],
+      enAliases: ['RSE_Phase_Matrix_EN', 'RSE_Phase_Matrix'],
+    },
+    {
+      key: 'RSE_Referenzen',
+      aliases: ['RSE_Referenzen', 'Referenzen'],
+      enAliases: ['RSE_References_EN', 'RSE_References'],
+      optional: true,
+    },
+    {
+      key: 'Bauteil_Integrationen',
+      aliases: ['Bauteil_Integrationen', 'BauteilIntegrationen'],
+      enAliases: ['Component_Integrations_EN', 'Component_Integrations'],
+    },
+    {
+      key: 'Mikro_Iterationen',
+      aliases: ['Mikro_Iterationen', 'MikroIterationen'],
+      enAliases: ['Micro_Iterations_EN', 'Micro_Iterations'],
+    },
+    {
+      key: 'Entwicklungsschritte',
+      aliases: ['Entwicklungsschritte'],
+      enAliases: ['Development_Steps_EN', 'Development_Steps'],
+    },
+    {
+      key: 'Ursachen_Tests_Befunde',
+      aliases: ['Ursachen_Tests_Befunde'],
+      enAliases: ['Causes_Tests_Findings_EN', 'Causes_Tests_Findings'],
+    },
+    {
+      key: 'Verbindungen_Pfeile',
+      aliases: ['Verbindungen_Pfeile'],
+      enAliases: ['Connections_Arrows_EN', 'Connections_Arrows'],
+    },
+    {
+      key: 'Methodik_Learnings',
+      aliases: ['Methodik_Learnings'],
+      enAliases: ['Methodology_Learnings_EN', 'Methodology_Learnings'],
+    },
+    {
+      key: 'Vorab_Dimensionierung',
+      aliases: ['Vorab_Dimensionierung'],
+      enAliases: ['Preliminary_Sizing_EN', 'Preliminary_Sizing'],
+    },
+    {
+      key: 'SGE_Auswertung',
+      aliases: ['SGE_Auswertung'],
+      enAliases: ['SGE_Evaluation_EN', 'SGE_Evaluation'],
+    },
   ];
 
   const sheetMap = new Map<SheetNameV14, XLSX.WorkSheet>();
   for (const req of requiredSheets) {
-    const found = findSheet(workbook, req.aliases, lang);
+    const found = findSheet(workbook, req.aliases, req.enAliases, lang);
     if (found.sheet) {
       sheetMap.set(req.key, found.sheet);
     } else if (!req.optional) {
@@ -953,10 +1047,10 @@ export function parseExcelBuffer(
     for (const row of rows) {
       const acc = makeAccessor(row);
       const versionKey = acc.get(['Version_Key', 'Phase_Key']);
-      const phaseName = acc.get(['Phasen_Name']);
+      const phaseName = acc.get(['Phasen_Name', 'Phase_Name']);
       if (!versionKey || !phaseName) continue;
-      const sortOrder = parseNumber(acc.get(['Sortier_Nr']), versions.length + 1);
-      const milestoneBadgeRaw = acc.get(['Meilenstein_Badge']);
+      const sortOrder = parseNumber(acc.get(['Sortier_Nr', 'Sort_Order']), versions.length + 1);
+      const milestoneBadgeRaw = acc.get(['Meilenstein_Badge', 'Milestone_Badge']);
       const milestoneBadge = milestoneBadgeRaw === '-' ? '' : milestoneBadgeRaw;
       const inferred = inferDefaultGenerationMeta(versionKey, sortOrder, milestoneBadge);
 
@@ -973,7 +1067,9 @@ export function parseExcelBuffer(
       const normalizedGenName =
         normalizeSgeCodeKey(generationId) === 'g_1' &&
         (!rawGenName || /gsd-abschlusspr[aä]sentation/i.test(rawGenName))
-          ? 'GSD-Abschluss'
+          ? lang === 'en'
+            ? 'GSD Completion'
+            : 'GSD-Abschluss'
           : rawGenName;
       const generationName =
         !normalizedGenName || isLegacyRow
@@ -983,7 +1079,7 @@ export function parseExcelBuffer(
         !rawEngGen || isLegacyRow || /^G_?[03]$/i.test(rawEngGen) || /E_?\{?3,/i.test(rawEngGen)
           ? inferred.engineeringGenId
           : rawEngGen;
-      const milestoneLabelRaw = acc.get(['Meilenstein_Label']);
+      const milestoneLabelRaw = acc.get(['Meilenstein_Label', 'Milestone_Label']);
       const milestoneLabel =
         milestoneLabelRaw === '-'
           ? ''
@@ -1010,6 +1106,7 @@ export function parseExcelBuffer(
           'Technischer Systemstand & Einordnung',
           'Technischer Systemstand',
           'Einordnung',
+          'Technical_System_State_and_Context',
         ]),
         rowIndex: row.rowIndex,
       });
@@ -1025,27 +1122,39 @@ export function parseExcelBuffer(
     const { rows } = readSheetRow1Headers(dashSheet);
     for (const row of rows) {
       const acc = makeAccessor(row);
-      const spurIdRaw = acc.get(['Spur_ID']);
+      const spurIdRaw = acc.get(['Spur_ID', 'Lane_ID']);
       if (!spurIdRaw) continue;
-      const resolvedSpurId =
-        spurIdRaw.toUpperCase() === 'SUMME' ? 'SUMME' : resolveCanonicalLane(spurIdRaw);
-      const rawDomain = acc.get(['Systembereich', 'Subsystem_Bereich', 'Bereich']);
-      const rawName = acc.get(['Systemspur / Baugruppe', 'Systemspur']);
+      const isTotal = spurIdRaw.toUpperCase() === 'SUMME' || spurIdRaw.toUpperCase() === 'TOTAL';
+      const resolvedSpurId = isTotal ? 'SUMME' : resolveCanonicalLane(spurIdRaw);
+      const rawDomain = acc.get(['Systembereich', 'System_Area', 'Subsystem_Bereich', 'Bereich']);
+      const rawName = acc.get(['Systemspur / Baugruppe', 'System_Lane / Assembly', 'Systemspur']);
       const item: SpurDashboardRow = {
         spurId: resolvedSpurId,
         systemDomain: resolveLaneSystemDomain(resolvedSpurId, rawDomain),
         name: rawName.replace(/S0\s*Gesamtsystem/gi, 'Sortiermodul'),
-        role: acc.get(['Rolle im Gesamtsystem']),
-        totalRse: parseNumber(acc.get(['RSE gesamt'])),
+        role: acc.get(['Rolle im Gesamtsystem', 'Role_in_Overall_System']),
+        totalRse: parseNumber(acc.get(['RSE gesamt', 'Total_RSE'])),
         activeRseV22: parseNumber(
-          acc.get(['Aktive RSE (E_2,6)', 'Aktive RSE (E_{2,6})', 'Aktive RSE (v2.2)', 'Aktive RSE'])
+          acc.get([
+            'Aktive RSE (E_2,6)',
+            'Active_RSE (E_2,6)',
+            'Aktive RSE (E_{2,6})',
+            'Aktive RSE (v2.2)',
+            'Aktive RSE',
+          ])
         ),
-        removedOrReplaced: parseNumber(acc.get(['Entfernt / Ersetzt'])),
-        integratedRse: parseNumber(acc.get(['Integrierte RSE (Kombi)', 'Integrierte RSE'])),
-        versionEventsCount: parseNumber(acc.get(['Versions-Events'])),
-        microIterationsCount: parseNumber(acc.get(['Mikro-Iterationen'])),
-        eventsChecked: acc.get(['Events geprüft']),
-        maturitySummary: acc.get(['Aktueller Reifegrad (SGE-Überblick)', 'Reifegrad']),
+        removedOrReplaced: parseNumber(acc.get(['Entfernt / Ersetzt', 'Removed / Replaced'])),
+        integratedRse: parseNumber(
+          acc.get(['Integrierte RSE (Kombi)', 'Integrated_RSE (Combi)', 'Integrierte RSE'])
+        ),
+        versionEventsCount: parseNumber(acc.get(['Versions-Events', 'Version_Events'])),
+        microIterationsCount: parseNumber(acc.get(['Mikro-Iterationen', 'Micro_Iterations'])),
+        eventsChecked: acc.get(['Events geprüft', 'Events_Verified']),
+        maturitySummary: acc.get([
+          'Aktueller Reifegrad (SGE-Überblick)',
+          'Current_Maturity (SGE_Overview)',
+          'Reifegrad',
+        ]),
         rowIndex: row.rowIndex,
       };
       if (item.spurId === 'SUMME') dashboardTotal = item;
@@ -1062,41 +1171,50 @@ export function parseExcelBuffer(
       const acc = makeAccessor(row);
       const rseId = acc.get(['RSE_ID']);
       if (!rseId) continue;
-      const firstVerRaw = acc.get(['Erste_Version']);
+      const firstVerRaw = acc.get(['Erste_Version', 'First_Version']);
       const firstVerNrRaw = parseNumber(
-        acc.get(['Erste_Ver_Nr']),
+        acc.get(['Erste_Ver_Nr', 'First_Ver_Nr']),
         resolveVersionNrFromText(firstVerRaw, versions) ?? 1
       );
-      const removalVersion = acc.get(['Entfall_Version']);
-      const removalVerNrParsed = parseNumber(acc.get(['Entfall_Ver_Nr']), 999);
+      const removalVersion = acc.get(['Entfall_Version', 'Removal_Version']);
+      const removalVerNrParsed = parseNumber(acc.get(['Entfall_Ver_Nr', 'Removal_Ver_Nr']), 999);
       const removalVersionNr =
         removalVersion && removalVerNrParsed < 900
           ? removalVerNrParsed
           : removalVersion
             ? resolveVersionNrFromText(removalVersion, versions)
             : null;
-      const currentKombiIdRaw = acc.get(['Aktuelle_Kombi_ID']);
-      const resolvedSpur = resolveCanonicalLane(acc.get(['Spur']));
-      const rawDomain = acc.get(['Systembereich', 'Subsystem_Bereich', 'Bereich']);
+      const currentKombiIdRaw = acc.get(['Aktuelle_Kombi_ID', 'Current_Combi_ID']);
+      const resolvedSpur = resolveCanonicalLane(acc.get(['Spur', 'Lane']));
+      const rawDomain = acc.get(['Systembereich', 'System_Area', 'Subsystem_Bereich', 'Bereich']);
       rseList.push({
         rseId,
         spur: resolvedSpur,
         systemDomain: resolveLaneSystemDomain(resolvedSpur, rawDomain),
-        name: stripModelFromRseHeading(acc.get(['RSE_Bezeichnung'])),
-        origin: acc.get(['Herkunft']),
+        name: stripModelFromRseHeading(acc.get(['RSE_Bezeichnung', 'RSE_Name'])),
+        origin: acc.get(['Herkunft', 'Origin']),
         firstVersion: firstVerRaw,
         firstVersionNr: firstVerNrRaw,
         removalVersion,
         removalVersionNr,
-        currentLifecycle: acc.get(['Aktueller_Lebenszyklus']) || 'Aktiv',
-        predecessorOrReplacement: acc.get(['Vorgaenger_oder_Ersatz_RSE']),
+        currentLifecycle: acc.get(['Aktueller_Lebenszyklus', 'Current_Lifecycle']) || 'Aktiv',
+        predecessorOrReplacement: acc.get([
+          'Vorgaenger_oder_Ersatz_RSE',
+          'Predecessor_or_Replacement_RSE',
+        ]),
         currentKombiIdRaw,
         currentKombiIds: parseIdList(currentKombiIdRaw),
-        rseCountInPart: parseNumber(acc.get(['RSE_Anzahl_im_Bauteil']), 1),
-        versionEventsCount: parseNumber(acc.get(['Anzahl_Versions_Events']), 0),
-        microIterationsCount: parseNumber(acc.get(['Anzahl_Mikro_Iterationen']), 0),
-        reviewStatus: acc.get(['Pruefstatus_Inhalt']),
-        functionSummary: acc.get(['Kurzbeschreibung_Funktion']),
+        rseCountInPart: parseNumber(acc.get(['RSE_Anzahl_im_Bauteil', 'RSE_Count_in_Part']), 1),
+        versionEventsCount: parseNumber(
+          acc.get(['Anzahl_Versions_Events', 'Version_Events_Count']),
+          0
+        ),
+        microIterationsCount: parseNumber(
+          acc.get(['Anzahl_Mikro_Iterationen', 'Micro_Iterations_Count']),
+          0
+        ),
+        reviewStatus: acc.get(['Pruefstatus_Inhalt', 'Content_Review_Status']),
+        functionSummary: acc.get(['Kurzbeschreibung_Funktion', 'Short_Function_Description']),
         rowIndex: row.rowIndex,
       });
     }
@@ -1132,12 +1250,12 @@ export function parseExcelBuffer(
         });
       }
 
-      const rawSpur = acc.get(['Spur']) || rseById.get(rseId)?.spur || '';
-      const kombiPartIdRaw = acc.get(['Kombi_Bauteil_ID']);
-      const causeIdRaw = acc.get(['Ursache_ID']);
-      const stepIdRaw = acc.get(['Schritt_ID']);
-      const stateDescription = acc.get(['Kurzbeschreibung_Zustand']);
-      const shortTitle = acc.get(['Kurz_Titel', 'KurzTitel']) || stateDescription;
+      const rawSpur = acc.get(['Spur', 'Lane']) || rseById.get(rseId)?.spur || '';
+      const kombiPartIdRaw = acc.get(['Kombi_Bauteil_ID', 'Combi_Part_ID']);
+      const causeIdRaw = acc.get(['Ursache_ID', 'Cause_ID']);
+      const stepIdRaw = acc.get(['Schritt_ID', 'Step_ID']);
+      const stateDescription = acc.get(['Kurzbeschreibung_Zustand', 'Short_State_Description']);
+      const shortTitle = acc.get(['Kurz_Titel', 'KurzTitel', 'Short_Title']) || stateDescription;
 
       events.push({
         eventId: eventId || `EV_ROW_${row.rowIndex}`,
@@ -1155,17 +1273,17 @@ export function parseExcelBuffer(
         kombiPartIds: parseIdList(kombiPartIdRaw),
         shortTitle,
         stateDescription,
-        rationale: acc.get(['Begruendung']),
+        rationale: acc.get(['Begruendung', 'Rationale']),
         causeIdRaw,
         causeIds: parseIdList(causeIdRaw),
         stepIdRaw,
         stepIds: parseIdList(stepIdRaw),
-        reviewStatus: acc.get(['Pruefstatus_Inhalt']),
-        mediaRef: acc.get(['Medien_Ref']),
-        metricLabel: acc.get(['Kennwert_Label', 'Kennwert']),
-        plannedValue: acc.get(['Soll_Wert', 'Soll_Planungswert', 'Planungswert']),
-        actualValue: acc.get(['Ist_Wert', 'Ist_Messwert', 'Messwert']),
-        metricUnit: acc.get(['Einheit', 'Kennwert_Einheit']),
+        reviewStatus: acc.get(['Pruefstatus_Inhalt', 'Content_Review_Status']),
+        mediaRef: acc.get(['Medien_Ref', 'Media_Ref']),
+        metricLabel: acc.get(['Kennwert_Label', 'Kennwert', 'Metric_Label']),
+        plannedValue: acc.get(['Soll_Wert', 'Soll_Planungswert', 'Planungswert', 'Target_Value']),
+        actualValue: acc.get(['Ist_Wert', 'Ist_Messwert', 'Messwert', 'Actual_Value']),
+        metricUnit: acc.get(['Einheit', 'Kennwert_Einheit', 'Unit']),
         references: [],
         rowIndex: row.rowIndex,
       });
@@ -1183,16 +1301,20 @@ export function parseExcelBuffer(
       const refRseId = acc.get(['Ref_RSE_ID', 'RSE_ID']);
       if (!eventId || !refRseId) continue;
       const list = explicitRefsByEventId.get(eventId) ?? [];
-      const rawOrigin = acc.get(['Herkunft_Generation', 'Herkunft']) || 'G_1';
+      const rawOrigin = acc.get(['Herkunft_Generation', 'Herkunft', 'Origin_Generation']) || 'G_1';
       list.push({
         id: acc.get(['Ref_ID']) || `${eventId}_ref_${list.length + 1}`,
         refRseId,
         refName: stripModelFromRseHeading(
-          acc.get(['Ref_Bezeichnung', 'RSE_Bezeichnung']) || rseById.get(refRseId)?.name || refRseId
+          acc.get(['Ref_Bezeichnung', 'Ref_Name', 'RSE_Bezeichnung', 'RSE_Name']) ||
+            rseById.get(refRseId)?.name ||
+            refRseId
         ),
         originGeneration: rawOrigin.replace(/\bG_0\b/g, 'G_1').replace(/\bG_3\b/g, 'G_2'),
-        variationType: parseVariationKind(acc.get(['Variationsart', 'SGE_Variationsart']) || 'CV'),
-        rationale: acc.get(['Begruendung', 'Anpassungs_Begruendung']),
+        variationType: parseVariationKind(
+          acc.get(['Variationsart', 'SGE_Variationsart', 'Variation_Type']) || 'CV'
+        ),
+        rationale: acc.get(['Begruendung', 'Anpassungs_Begruendung', 'Rationale']),
       });
       explicitRefsByEventId.set(eventId, list);
     }
@@ -1254,11 +1376,13 @@ export function parseExcelBuffer(
           ? statusByVersionKey
           : deriveMatrixRowFromEvents(versions, eventsByRse.get(rseId) ?? []);
 
-      const kombiIdRaw = acc.get(['Kombi_ID']) || master?.currentKombiIdRaw || '';
+      const kombiIdRaw = acc.get(['Kombi_ID', 'Combi_ID']) || master?.currentKombiIdRaw || '';
       matrix.push({
         rseId,
-        spur: resolveCanonicalLane(acc.get(['Spur']) || master?.spur || ''),
-        name: stripModelFromRseHeading(acc.get(['RSE_Bezeichnung']) || master?.name || ''),
+        spur: resolveCanonicalLane(acc.get(['Spur', 'Lane']) || master?.spur || ''),
+        name: stripModelFromRseHeading(
+          acc.get(['RSE_Bezeichnung', 'RSE_Name']) || master?.name || ''
+        ),
         kombiIdRaw,
         kombiIds: parseIdList(kombiIdRaw),
         statusByVersionKey: finalStatuses,
@@ -1287,23 +1411,26 @@ export function parseExcelBuffer(
     const { rows } = readSheetRow1Headers(kombiSheet);
     for (const row of rows) {
       const acc = makeAccessor(row);
-      const kombiId = acc.get(['Kombi_ID']);
-      const partName = acc.get(['Bauteil_Bezeichnung']);
+      const kombiId = acc.get(['Kombi_ID', 'Combi_ID']);
+      const partName = acc.get(['Bauteil_Bezeichnung', 'Component_Name']);
       if (!kombiId || !partName) continue;
-      const involvedRseRaw = acc.get(['Beteiligte_RSE_IDs']);
+      const involvedRseRaw = acc.get(['Beteiligte_RSE_IDs', 'Involved_RSE_IDs']);
       const involvedRseIds = parseIdList(involvedRseRaw);
-      const rawVar = acc.get(['SGE_Variationsart']).replace(/\bGV\b/g, 'AV');
+      const rawVar = acc.get(['SGE_Variationsart', 'SGE_Variation_Type']).replace(/\bGV\b/g, 'AV');
       kombis.push({
         kombiId,
         partName,
-        integratedFromPhase: acc.get(['Integration_ab_Phase']),
-        rseCountInPart: parseNumber(acc.get(['Anzahl_RSE_im_Bauteil']), involvedRseIds.length),
+        integratedFromPhase: acc.get(['Integration_ab_Phase', 'Integrated_From_Phase']),
+        rseCountInPart: parseNumber(
+          acc.get(['Anzahl_RSE_im_Bauteil', 'RSE_Count_in_Part']),
+          involvedRseIds.length
+        ),
         involvedRseRaw,
         involvedRseIds,
-        involvedLanes: acc.get(['Beteiligte_Spuren']),
+        involvedLanes: acc.get(['Beteiligte_Spuren', 'Involved_Lanes']),
         variationType: rawVar,
-        rationale: acc.get(['Begruendung_Funktionsintegration']),
-        mediaRef: acc.get(['Medien_Ref']),
+        rationale: acc.get(['Begruendung_Funktionsintegration', 'Function_Integration_Rationale']),
+        mediaRef: acc.get(['Medien_Ref', 'Media_Ref']),
         rowIndex: row.rowIndex,
       });
     }
@@ -1322,12 +1449,13 @@ export function parseExcelBuffer(
       const change = acc.get([
         'Konstruktive / Fertigungstechnische Änderung',
         'Konstruktive / Fertigungstechnische Aenderung',
+        'Design / Manufacturing Change',
       ]);
       if (!detailBox && !rseId && !subVersionId && !change) continue;
 
       const version = acc.get(['Version']);
-      const evaluation = acc.get(['Bewertung']);
-      const rawVar = acc.get(['Variationsart', 'SGE_Variationsart']);
+      const evaluation = acc.get(['Bewertung', 'Evaluation']);
+      const rawVar = acc.get(['Variationsart', 'SGE_Variationsart', 'Variation_Type']);
       const isPlaceholder =
         detailBox.toUpperCase().startsWith('BOX PH_') ||
         evaluation.toLowerCase().includes('platzhalter') ||
@@ -1337,16 +1465,16 @@ export function parseExcelBuffer(
         id: subVersionId || `${detailBox}_${row.rowIndex}`,
         detailBox,
         rseId,
-        spur: resolveCanonicalLane(acc.get(['Spur']) || rseById.get(rseId)?.spur || ''),
+        spur: resolveCanonicalLane(acc.get(['Spur', 'Lane']) || rseById.get(rseId)?.spur || ''),
         version,
         versionNr: resolveVersionNrFromText(version, versions),
-        parentStepId: acc.get(['Gehört_zu_Schritt', 'Gehoert_zu_Schritt']),
+        parentStepId: acc.get(['Gehört_zu_Schritt', 'Gehoert_zu_Schritt', 'Belongs_to_Step']),
         subVersionId,
         variationType: rawVar ? parseVariationKind(rawVar) : 'AV',
         change,
-        result: acc.get(['Beobachtetes Ergebnis']),
+        result: acc.get(['Beobachtetes Ergebnis', 'Observed_Result']),
         evaluation,
-        mediaRef: acc.get(['Medien_Ref']),
+        mediaRef: acc.get(['Medien_Ref', 'Media_Ref']),
         isPlaceholder,
         rowIndex: row.rowIndex,
       });
@@ -1369,13 +1497,13 @@ export function parseExcelBuffer(
     const { rows } = readSheetRow1Headers(stepsSheet);
     for (const row of rows) {
       const acc = makeAccessor(row);
-      const id = acc.get(['Schritt_ID']);
+      const id = acc.get(['Schritt_ID', 'Step_ID']);
       if (!id) continue;
       const version = acc.get(['Version', 'Phase']);
       const rseIdRaw = acc.get(['RSE_ID']);
       steps.push({
         id,
-        spur: resolveCanonicalLane(acc.get(['Spur'])),
+        spur: resolveCanonicalLane(acc.get(['Spur', 'Lane'])),
         rseIdRaw,
         rseIds: parseIdList(rseIdRaw),
         version,
@@ -1383,19 +1511,20 @@ export function parseExcelBuffer(
           acc.get(['Version_Nr', 'Phase_Nr']),
           resolveVersionNrFromText(version, versions) ?? 1
         ),
-        stepType: acc.get(['Schritt_Typ']),
-        title: acc.get(['Kurz_Titel']),
+        stepType: acc.get(['Schritt_Typ', 'Step_Type']),
+        title: acc.get(['Kurz_Titel', 'Short_Title']),
         implementation: acc.get([
           'Konstruktive / Logische Ausführung (Was wurde gebaut/geändert?)',
           'Konstruktive / Logische Ausführung',
+          'Constructive / Logical Implementation (What Was Built/Changed?)',
         ]),
-        stand: acc.get(['Automatischer_Stand']),
+        stand: acc.get(['Automatischer_Stand', 'Automatic_Status']),
         detailBox: acc.get(['Detail_Box']),
         learnings: parseIdList(acc.get(['Learnings'])),
-        metricLabel: acc.get(['Kennwert_Label', 'Kennwert']),
-        plannedValue: acc.get(['Soll_Wert', 'Soll_Planungswert', 'Planungswert']),
-        actualValue: acc.get(['Ist_Wert', 'Ist_Messwert', 'Messwert']),
-        metricUnit: acc.get(['Einheit', 'Kennwert_Einheit']),
+        metricLabel: acc.get(['Kennwert_Label', 'Kennwert', 'Metric_Label']),
+        plannedValue: acc.get(['Soll_Wert', 'Soll_Planungswert', 'Planungswert', 'Target_Value']),
+        actualValue: acc.get(['Ist_Wert', 'Ist_Messwert', 'Messwert', 'Actual_Value']),
+        metricUnit: acc.get(['Einheit', 'Kennwert_Einheit', 'Unit']),
         rowIndex: row.rowIndex,
       });
     }
@@ -1408,22 +1537,35 @@ export function parseExcelBuffer(
     const { rows } = readSheetRow1Headers(causesSheet);
     for (const row of rows) {
       const acc = makeAccessor(row);
-      const id = acc.get(['Ursache_ID']);
+      const id = acc.get(['Ursache_ID', 'Cause_ID']);
       if (!id) continue;
       causes.push({
         id,
-        category: acc.get(['Kategorie']),
-        laneRef: acc.get(['Spur_Bezug']),
-        affectedStepId: acc.get(['Betroffener_Schritt']),
-        triggeredStepId: acc.get(['Ausgeloester_Schritt']),
-        title: acc.get(['Kurz_Titel (Befund / Test / Problem)', 'Kurz_Titel']),
-        observation: acc.get(['Dokumentierte Beobachtung / Fakt', 'Beobachtung']),
-        hypothesis: acc.get(['Hypothese / Grenze der Nachweiskraft', 'Hypothese']),
+        category: acc.get(['Kategorie', 'Category']),
+        laneRef: acc.get(['Spur_Bezug', 'Lane_Ref']),
+        affectedStepId: acc.get(['Betroffener_Schritt', 'Affected_Step']),
+        triggeredStepId: acc.get(['Ausgeloester_Schritt', 'Triggered_Step']),
+        title: acc.get([
+          'Kurz_Titel (Befund / Test / Problem)',
+          'Short_Title (Finding / Test / Issue)',
+          'Kurz_Titel',
+          'Short_Title',
+        ]),
+        observation: acc.get([
+          'Dokumentierte Beobachtung / Fakt',
+          'Documented Observation / Fact',
+          'Beobachtung',
+        ]),
+        hypothesis: acc.get([
+          'Hypothese / Grenze der Nachweiskraft',
+          'Hypothesis / Limit of Evidence',
+          'Hypothese',
+        ]),
         learnings: parseIdList(acc.get(['Learnings'])),
-        metricLabel: acc.get(['Kennwert_Label', 'Kennwert']),
-        plannedValue: acc.get(['Soll_Wert', 'Soll_Planungswert', 'Planungswert']),
-        actualValue: acc.get(['Ist_Wert', 'Ist_Messwert', 'Messwert']),
-        metricUnit: acc.get(['Einheit', 'Kennwert_Einheit']),
+        metricLabel: acc.get(['Kennwert_Label', 'Kennwert', 'Metric_Label']),
+        plannedValue: acc.get(['Soll_Wert', 'Soll_Planungswert', 'Planungswert', 'Target_Value']),
+        actualValue: acc.get(['Ist_Wert', 'Ist_Messwert', 'Messwert', 'Actual_Value']),
+        metricUnit: acc.get(['Einheit', 'Kennwert_Einheit', 'Unit']),
         rowIndex: row.rowIndex,
       });
     }
@@ -1447,19 +1589,25 @@ export function parseExcelBuffer(
 
     for (const row of rows) {
       const acc = makeAccessor(row);
-      const id = acc.get(['Pfeil_ID']);
-      const from = acc.get(['Von_Schritt_ID']);
-      const to = acc.get(['Nach_Schritt_ID']);
-      const fromRseId = acc.get(['Von_RSE_ID']);
-      const fromVersionRaw = acc.get(['Von_Version']);
-      const toRseId = acc.get(['Nach_RSE_ID']);
-      const toVersionRaw = acc.get(['Nach_Version']);
+      const id = acc.get(['Pfeil_ID', 'Arrow_ID']);
+      const from = acc.get(['Von_Schritt_ID', 'From_Step_ID']);
+      const to = acc.get(['Nach_Schritt_ID', 'To_Step_ID']);
+      const fromRseId = acc.get(['Von_RSE_ID', 'From_RSE_ID']);
+      const fromVersionRaw = acc.get(['Von_Version', 'From_Version']);
+      const toRseId = acc.get(['Nach_RSE_ID', 'To_RSE_ID']);
+      const toVersionRaw = acc.get(['Nach_Version', 'To_Version']);
       if (!id && !from && !to && !fromRseId && !toRseId) continue;
-      const arrowType = acc.get(['Pfeil_Typ (Visuelle Darstellung)', 'Pfeil_Typ']);
-      const causeIdRaw = acc.get(['Begruendung_Ursache_ID']);
+      const arrowType = acc.get([
+        'Pfeil_Typ (Visuelle Darstellung)',
+        'Arrow_Type (Visual Display)',
+        'Pfeil_Typ',
+        'Arrow_Type',
+      ]);
+      const causeIdRaw = acc.get(['Begruendung_Ursache_ID', 'Rationale_Cause_ID']);
       const rationale = acc.get([
         'Begründung des Entwicklungsschritts (Anzeige am Pfeil)',
         'Begruendung des Entwicklungsschritts',
+        'Development_Step_Rationale (Arrow Label)',
       ]);
       const fromVersionKey = resolveVerKey(fromVersionRaw);
       const toVersionKey = resolveVerKey(toVersionRaw);
@@ -1475,9 +1623,9 @@ export function parseExcelBuffer(
         category: classifyArrowType(arrowType, rationale),
         causeIdRaw,
         causeIds: parseIdList(causeIdRaw),
-        laneRef: acc.get(['Spur_Bezug']),
+        laneRef: acc.get(['Spur_Bezug', 'Lane_Ref']),
         rationale,
-        layoutDirection: acc.get(['Wirkrichtung_Layout']),
+        layoutDirection: acc.get(['Wirkrichtung_Layout', 'Layout_Direction']),
         rowIndex: row.rowIndex,
       });
     }
@@ -1494,15 +1642,24 @@ export function parseExcelBuffer(
       if (!id) continue;
       learnings.push({
         id,
-        topic: acc.get(['Themenfeld']),
-        title: acc.get(['Kurz_Titel_Learning']),
-        principle: acc.get(['Übertragbares Prinzip (losgelöst vom Duckomat)', 'Übertragbares Prinzip']),
-        projectExample: acc.get(['Konkretes Projektbeispiel (Anker in Datenbank)', 'Projektbeispiel']),
-        linkedStepIds: parseIdList(acc.get(['Verknuepfte_Schritte'])),
-        linkedCauseIds: parseIdList(acc.get(['Verknuepfte_Ursachen'])),
+        topic: acc.get(['Themenfeld', 'Topic_Area']),
+        title: acc.get(['Kurz_Titel_Learning', 'Short_Learning_Title']),
+        principle: acc.get([
+          'Übertragbares Prinzip (losgelöst vom Duckomat)',
+          'Übertragbares Prinzip',
+          'Transferable_Principle (Independent_of_Duckomat)',
+        ]),
+        projectExample: acc.get([
+          'Konkretes Projektbeispiel (Anker in Datenbank)',
+          'Projektbeispiel',
+          'Concrete_Project_Example (Database_Anchor)',
+        ]),
+        linkedStepIds: parseIdList(acc.get(['Verknuepfte_Schritte', 'Linked_Steps'])),
+        linkedCauseIds: parseIdList(acc.get(['Verknuepfte_Ursachen', 'Linked_Causes'])),
         scientificContext: acc.get([
           'Wissenschaftliche Einordnung (DRM / Paper-Mehrwert)',
           'Wissenschaftliche Einordnung',
+          'Scientific_Classification (DRM / Paper_Value)',
         ]),
         rowIndex: row.rowIndex,
       });
@@ -1520,13 +1677,16 @@ export function parseExcelBuffer(
       if (!id) continue;
       preDimensioning.push({
         id,
-        subDomain: acc.get(['Teilbereich']),
-        parameter: acc.get(['Größe / Parameter', 'Groesse / Parameter']),
-        value: acc.get(['Wert']),
-        unit: acc.get(['Einheit']),
-        formulaOrSource: acc.get(['Excel-Formel / Herkunft']),
-        evidenceType: acc.get(['Evidenz-Typ']),
-        methodicalNotes: acc.get(['Methodische Einordnung / Kritische Prüfung']),
+        subDomain: acc.get(['Teilbereich', 'Sub_Area']),
+        parameter: acc.get(['Größe / Parameter', 'Groesse / Parameter', 'Quantity / Parameter']),
+        value: acc.get(['Wert', 'Value']),
+        unit: acc.get(['Einheit', 'Unit']),
+        formulaOrSource: acc.get(['Excel-Formel / Herkunft', 'Excel_Formula / Source']),
+        evidenceType: acc.get(['Evidenz-Typ', 'Evidence_Type']),
+        methodicalNotes: acc.get([
+          'Methodische Einordnung / Kritische Prüfung',
+          'Methodological_Classification / Critical_Review',
+        ]),
         rowIndex: row.rowIndex,
       });
     }
@@ -1558,7 +1718,11 @@ export function parseExcelBuffer(
     }
     for (const row of rows) {
       const acc = makeAccessor(row);
-      const rawMetric = acc.get(['SGE_Kennzahl / Status_Code', 'SGE_Kennzahl']);
+      const rawMetric = acc.get([
+        'SGE_Kennzahl / Status_Code',
+        'SGE_Kennzahl',
+        'SGE_Metric / Status_Code',
+      ]);
       if (!rawMetric) continue;
       const metricLabel = rawMetric
         .replace(/EC-GV/g, 'EC-AV')
@@ -1573,7 +1737,7 @@ export function parseExcelBuffer(
       sgeSummary.push({
         metricLabel,
         valuesByVersionKey,
-        totalOrSummary: acc.get(['Gesamt_Events_oder_Stand']),
+        totalOrSummary: acc.get(['Gesamt_Events_oder_Stand', 'Total_Events_or_State']),
         rowIndex: row.rowIndex,
       });
     }

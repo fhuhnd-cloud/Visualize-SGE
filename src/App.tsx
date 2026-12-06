@@ -99,13 +99,8 @@ interface PublicXlsxCandidate {
 
 const FALLBACK_PUBLIC_XLSX: PublicXlsxCandidate[] = [
   {
-    url: '/SGE_Entwicklungsdatenbank_Befuellt.xlsx',
-    fileName: 'SGE_Entwicklungsdatenbank_Befuellt.xlsx',
-    mtimeMs: 0,
-  },
-  {
-    url: '/Duckomat_Entwicklungsdatenbank_SGE_v15.xlsx',
-    fileName: 'Duckomat_Entwicklungsdatenbank_SGE_v15.xlsx',
+    url: '/SGE_Entwicklungsdatenbank_Befuellt_DE_EN_v2.xlsx',
+    fileName: 'SGE_Entwicklungsdatenbank_Befuellt_DE_EN_v2.xlsx',
     mtimeMs: 0,
   },
 ];
@@ -146,10 +141,16 @@ export default function App() {
 
   const langRef = useRef<NomenclatureLang>(lang);
   langRef.current = lang;
+  const prevLangRef = useRef<NomenclatureLang>(lang);
 
   useEffect(() => {
     document.documentElement.lang = lang;
     saveLang(lang);
+    // Skip on initial mount: loadBundledDefault handles initial load using langRef.current
+    if (prevLangRef.current === lang) {
+      return;
+    }
+    prevLangRef.current = lang;
     // When switching language (DE <-> EN), re-parse from the corresponding worksheet set (DE vs *_EN)
     const wb = rawWorkbookRef.current;
     if (wb) {
@@ -422,7 +423,7 @@ export default function App() {
     url: string
   ): Promise<{ buffer: ArrayBuffer; fileName: string } | null> => {
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) return null;
       const buffer = await res.arrayBuffer();
       if (buffer.byteLength < 4) return null;
@@ -489,6 +490,9 @@ export default function App() {
           setIntegrityTriggerNonce((n) => n + 1);
           setLoading(false);
           return;
+        }
+        if (shouldUpgradeToNewestPublic) {
+          await clearPersistedDatasetInIndexedDb();
         }
       }
 
@@ -1085,17 +1089,27 @@ export default function App() {
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-slate-500">
             <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
             <p className="text-sm font-medium">
-              Lade Duckomat_Entwicklungsdatenbank_v14.xlsx (Model of SGE)...
+              {tr(
+                lang,
+                'Lade SGE_Entwicklungsdatenbank_Befuellt_DE_EN_v2.xlsx (Model of SGE)...',
+                'Loading SGE_Entwicklungsdatenbank_Befuellt_DE_EN_v2.xlsx (Model of SGE)...'
+              )}
             </p>
           </div>
         ) : !dataset || !selectedVersion ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
             <Upload className="h-10 w-10 text-slate-400" />
             <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
-              Keine SGE-Datenbank geladen
+              {tr(lang, 'Keine SGE-Datenbank geladen', 'No SGE database loaded')}
             </h2>
             <p className="max-w-md text-xs text-slate-500">
-              Ziehen Sie <code>Duckomat_Entwicklungsdatenbank_v14.xlsx</code> per Drag & Drop hierher.
+              {tr(
+                lang,
+                'Ziehen Sie ',
+                'Drag and drop '
+              )}
+              <code>SGE_Entwicklungsdatenbank_Befuellt_DE_EN_v2.xlsx</code>
+              {tr(lang, ' per Drag & Drop hierher.', ' here.')}
             </p>
           </div>
         ) : (
