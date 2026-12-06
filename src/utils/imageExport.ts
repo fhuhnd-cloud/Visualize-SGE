@@ -649,6 +649,142 @@ function lockLiveSwimlaneGeometry(liveRoot: HTMLElement, cloneRoot: HTMLElement)
   });
 }
 
+function parseFirstGridColumnWidth(gridTemplate: string): {
+  labelWidthPx: number;
+  restColumnsTrack: string;
+} | null {
+  const match = gridTemplate.trim().match(/^(\d+(?:\.\d+)?)px\s+(.+)$/);
+  if (!match) return null;
+  const labelWidthPx = Number(match[1]);
+  if (!Number.isFinite(labelWidthPx) || labelWidthPx <= 0) return null;
+  return { labelWidthPx, restColumnsTrack: match[2].trim() };
+}
+
+function unclipLabelCell(cell: HTMLElement): void {
+  cell.querySelectorAll<HTMLElement>('[data-export-hide="true"]').forEach((el) => {
+    el.style.setProperty('display', 'none', 'important');
+  });
+  cell.querySelectorAll<HTMLElement>('[class*="w-[38px]"]').forEach((idSpan) => {
+    idSpan.style.width = 'auto';
+    idSpan.style.minWidth = '38px';
+  });
+  const btn = cell.querySelector<HTMLElement>('button');
+  if (btn) {
+    btn.style.minWidth = '0';
+    btn.style.maxWidth = 'none';
+  }
+  cell.querySelectorAll<HTMLElement>('.truncate, .line-clamp-2').forEach((txt) => {
+    txt.style.whiteSpace = 'nowrap';
+    txt.style.overflow = 'visible';
+    txt.style.textOverflow = 'clip';
+    txt.style.maxWidth = 'none';
+    txt.style.setProperty('-webkit-line-clamp', 'unset');
+    txt.style.setProperty('-webkit-box-orient', 'horizontal');
+    if (txt.classList.contains('line-clamp-2')) {
+      txt.style.display = 'block';
+    }
+  });
+}
+
+async function measureFittedSwimlaneLabelColumn(
+  swimlaneContent: HTMLElement,
+  swimlaneHeader: HTMLElement | null,
+  fontScale: string
+): Promise<{
+  oldLabelWidthPx: number;
+  fittedLabelWidthPx: number;
+  restColumnsTrack: string;
+} | null> {
+  const rseRows = Array.from(swimlaneContent.querySelectorAll<HTMLElement>('[data-rse-row]'));
+  if (rseRows.length === 0) return null;
+
+  const sampleGridTemplate =
+    rseRows[0].style.gridTemplateColumns ||
+    swimlaneContent.querySelector<HTMLElement>('[style*="grid-template-columns"]')?.style
+      .gridTemplateColumns ||
+    swimlaneHeader?.querySelector<HTMLElement>('[data-export-grid-cols]')?.dataset.exportGridCols ||
+    '';
+
+  const parsed = parseFirstGridColumnWidth(sampleGridTemplate);
+  if (!parsed) return null;
+
+  const probeHost = document.createElement('div');
+  probeHost.style.position = 'fixed';
+  probeHost.style.left = '-99999px';
+  probeHost.style.top = '0';
+  probeHost.style.visibility = 'hidden';
+  probeHost.style.pointerEvents = 'none';
+  probeHost.style.width = 'max-content';
+
+  const probeRoot = document.createElement('div');
+  probeRoot.className = 'sge-export-root';
+  probeRoot.setAttribute('data-font-scale', fontScale);
+  probeRoot.style.margin = '0';
+  probeRoot.style.padding = '0';
+  probeRoot.style.display = 'flex';
+  probeRoot.style.flexDirection = 'column';
+  probeRoot.style.alignItems = 'flex-start';
+
+  const prepareProbeCell = (sourceCell: HTMLElement) => {
+    const probeCell = sourceCell.cloneNode(true) as HTMLElement;
+    probeCell.style.width = 'max-content';
+    probeCell.style.minWidth = '0';
+    probeCell.style.maxWidth = 'none';
+    probeCell.style.boxSizing = 'border-box';
+    unclipLabelCell(probeCell);
+    const btn = probeCell.querySelector<HTMLElement>('button');
+    if (btn) {
+      btn.style.flex = '0 0 auto';
+      btn.style.width = 'auto';
+    }
+    probeCell.querySelectorAll<HTMLElement>('.truncate, .line-clamp-2').forEach((txt) => {
+      txt.style.flex = '0 0 auto';
+    });
+    probeRoot.appendChild(probeCell);
+  };
+
+  for (const row of rseRows) {
+    const liveLabelCell = row.firstElementChild as HTMLElement | null;
+    if (liveLabelCell) prepareProbeCell(liveLabelCell);
+  }
+
+  // Ensure column header ("Teilsystem / RSE" / "Subsystem / RSE") never clips when visible RSEs are short
+  const headerColRows = swimlaneHeader
+    ? Array.from(swimlaneHeader.querySelectorAll<HTMLElement>('[data-export-grid-cols]'))
+    : [];
+  const subHeaderFirstCell = headerColRows[headerColRows.length - 1]?.firstElementChild as
+    | HTMLElement
+    | null;
+  if (subHeaderFirstCell) {
+    prepareProbeCell(subHeaderFirstCell);
+  }
+
+  if (probeRoot.children.length === 0) return null;
+
+  probeHost.appendChild(probeRoot);
+  document.body.appendChild(probeHost);
+
+  try {
+    await waitForLayoutAndFonts();
+    let maxMeasuredWidth = 0;
+    Array.from(probeRoot.children).forEach((child) => {
+      const w = (child as HTMLElement).getBoundingClientRect().width;
+      if (w > maxMeasuredWidth) maxMeasuredWidth = w;
+    });
+    if (maxMeasuredWidth <= 0) return null;
+
+    // Add a small clean right breathing buffer for cross-engine SVG text rasterization rounding
+    const fittedLabelWidthPx = Math.ceil(maxMeasuredWidth) + 6;
+    return {
+      oldLabelWidthPx: parsed.labelWidthPx,
+      fittedLabelWidthPx,
+      restColumnsTrack: parsed.restColumnsTrack,
+    };
+  } finally {
+    document.body.removeChild(probeHost);
+  }
+}
+
 /**
  * Hides UI chrome (`[data-export-hide="true"]`) using `visibility: hidden` instead of
  * removing nodes from the DOM, so tile/row geometry stays 100% identical to the live view
@@ -693,11 +829,14 @@ async function buildCleanExportFragment(
 } | null> {
   const { darkMode, mode } = options;
   const fontScale = document.documentElement.dataset.fontScale || 'md';
+  const activeFontScaleFactor =
+    getComputedStyle(document.documentElement).getPropertyValue('--sge-font-scale').trim() || '1';
 
   // Outer XHTML wrapper simulating <html> + <body> context so Tailwind `.dark` and `html[data-font-scale]` rules match!
   const outer = document.createElement('div');
   outer.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
   outer.setAttribute('data-font-scale', fontScale);
+  outer.style.setProperty('--sge-font-scale', activeFontScaleFactor);
   outer.className = `${darkMode ? 'dark ' : ''}sge-export-root`;
   outer.style.backgroundColor = bgColor;
   outer.style.color = darkMode ? '#F1F5F9' : '#0F172A';
@@ -746,8 +885,19 @@ async function buildCleanExportFragment(
 
   if (swimlaneContent) {
     const naturalWidthAttr = Number(swimlaneContent.dataset.exportNaturalWidth || '0');
-    const naturalWidth =
+    const baseNaturalWidth =
       naturalWidthAttr > 0 ? naturalWidthAttr : Math.max(swimlaneContent.scrollWidth, 960);
+
+    const fittedCol = await measureFittedSwimlaneLabelColumn(
+      swimlaneContent,
+      swimlaneHeader,
+      fontScale
+    );
+    const deltaLabelX = fittedCol ? fittedCol.fittedLabelWidthPx - fittedCol.oldLabelWidthPx : 0;
+    const naturalWidth = Math.max(320, Math.round(baseNaturalWidth + deltaLabelX));
+    const fittedGridTemplate = fittedCol
+      ? `${fittedCol.fittedLabelWidthPx}px ${fittedCol.restColumnsTrack}`
+      : null;
 
     const frame = document.createElement('div');
     frame.style.width = `${naturalWidth}px`;
@@ -771,7 +921,7 @@ async function buildCleanExportFragment(
       headerClone.style.marginLeft = '0px';
       headerClone.scrollLeft = 0;
       headerClone.querySelectorAll<HTMLElement>('[data-export-grid-cols]').forEach((row) => {
-        const cols = row.dataset.exportGridCols;
+        const cols = fittedGridTemplate ?? row.dataset.exportGridCols;
         if (cols) row.style.gridTemplateColumns = cols;
       });
       hideUiChromePreservingLayout(headerClone);
@@ -782,6 +932,41 @@ async function buildCleanExportFragment(
     // so fallback fonts inside SVG <foreignObject> can NEVER cause cumulative vertical drift vs. live SVG arrows!
     const contentClone = swimlaneContent.cloneNode(true) as HTMLElement;
     lockLiveSwimlaneGeometry(swimlaneContent, contentClone);
+
+    // Apply exact fitted RSE label column width and shift SVG overlays horizontally by deltaLabelX
+    // so every arrow & KOMBI anchor remains pixel-aligned with columns 1..N while row heights stay locked.
+    if (fittedGridTemplate) {
+      contentClone.style.width = `${naturalWidth}px`;
+      contentClone.querySelectorAll<HTMLElement>('[style*="grid-template-columns"]').forEach((row) => {
+        if (row.style.gridTemplateColumns) {
+          row.style.gridTemplateColumns = fittedGridTemplate;
+        }
+        const firstCell = row.firstElementChild as HTMLElement | null;
+        if (firstCell && firstCell.dataset.sgeTile === 'true') {
+          unclipLabelCell(firstCell);
+        }
+      });
+
+      if (deltaLabelX !== 0) {
+        contentClone.querySelectorAll<SVGSVGElement>('svg').forEach((svg) => {
+          if (!svg.classList.contains('absolute')) return;
+          const prevW = Number(svg.getAttribute('width')) || baseNaturalWidth;
+          const prevH = Number(svg.getAttribute('height')) || contentClone.scrollHeight || 1;
+          const nextW = Math.max(1, prevW + deltaLabelX);
+          svg.setAttribute('width', String(nextW));
+          svg.setAttribute('viewBox', `0 0 ${nextW} ${prevH}`);
+          svg.style.width = `${nextW}px`;
+
+          const shiftGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          shiftGroup.setAttribute('transform', `translate(${deltaLabelX}, 0)`);
+          while (svg.firstChild) {
+            shiftGroup.appendChild(svg.firstChild);
+          }
+          svg.appendChild(shiftGroup);
+        });
+      }
+    }
+
     hideUiChromePreservingLayout(contentClone);
     frame.appendChild(contentClone);
 
@@ -896,10 +1081,22 @@ export async function exportVisualizationAsPng(
   const { wrapper, width, height } = built;
   const css = collectSameOriginCss();
 
-  // Extra CSS inside the exported SVG ensuring font-scale rules also match our wrapper's data-font-scale
+  // Extra CSS inside the exported SVG ensuring crisp typography and matching font-scale rules
   const extraExportCss = `
-    .sge-export-root { margin: 0; padding: 16px; box-sizing: border-box; }
+    .sge-export-root {
+      margin: 0;
+      padding: 16px;
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: geometricPrecision;
+      font-kerning: normal;
+    }
     .sge-export-root * { box-sizing: border-box; }
+    .sge-export-root svg {
+      shape-rendering: geometricPrecision;
+      text-rendering: geometricPrecision;
+    }
     [data-export-hide="true"] { visibility: hidden !important; pointer-events: none !important; }
     .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\\[10\\.5px\\],
     .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"].text-\\[10\\.5px\\] {
@@ -908,6 +1105,15 @@ export async function exportVisualizationAsPng(
     .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\\[9\\.5px\\],
     .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"].text-\\[9\\.5px\\] {
       font-size: calc(9.5px * var(--sge-font-scale, 1));
+    }
+    .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\\[8px\\] {
+      font-size: calc(8px * var(--sge-font-scale, 1));
+    }
+    .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\\[8\\.5px\\] {
+      font-size: calc(8.5px * var(--sge-font-scale, 1));
+    }
+    .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\\[9px\\] {
+      font-size: calc(9px * var(--sge-font-scale, 1));
     }
     .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\\[10px\\] {
       font-size: calc(10px * var(--sge-font-scale, 1));
@@ -921,14 +1127,23 @@ export async function exportVisualizationAsPng(
     .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\\[12px\\] {
       font-size: calc(12px * var(--sge-font-scale, 1));
     }
+    .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\\[13px\\] {
+      font-size: calc(13px * var(--sge-font-scale, 1));
+    }
     .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-\\[13\\.5px\\] {
       font-size: calc(13.5px * var(--sge-font-scale, 1));
+    }
+    .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-xs {
+      font-size: calc(0.75rem * var(--sge-font-scale, 1));
+    }
+    .sge-export-root[data-font-scale]:not([data-font-scale="md"]) [data-sge-tile="true"] .text-sm {
+      font-size: calc(0.875rem * var(--sge-font-scale, 1));
     }
   `;
 
   const serializedHtml = new XMLSerializer().serializeToString(wrapper);
   const svgString = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">`,
     `<defs><style type="text/css"><![CDATA[\n${css}\n${extraExportCss}\n]]></style></defs>`,
     `<rect width="100%" height="100%" fill="${bgColor}" />`,
     `<foreignObject x="0" y="0" width="${width}" height="${height}">`,
@@ -937,39 +1152,45 @@ export async function exportVisualizationAsPng(
     `</svg>`,
   ].join('');
 
-  // Pick crisp DPR scale while respecting safe browser canvas limits (~14000px side / ~80M px area)
-  const desiredScale = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1.5));
-  const maxDimScale = Math.min(14000 / Math.max(1, width), 14000 / Math.max(1, height));
-  const maxAreaScale = Math.sqrt(64_000_000 / Math.max(1, width * height));
-  const scale = Math.max(1, Math.min(desiredScale, maxDimScale, maxAreaScale));
+  // High-resolution scale (target 4x, clamped gracefully to safe browser canvas limits ~16000px side / ~144M px area)
+  const desiredScale = 4;
+  const maxDimScale = Math.min(16000 / Math.max(1, width), 16000 / Math.max(1, height));
+  const maxAreaScale = Math.sqrt(144_000_000 / Math.max(1, width * height));
+  const primaryScale = Math.max(1, Math.min(desiredScale, maxDimScale, maxAreaScale));
+  const candidateScales = Array.from(
+    new Set([primaryScale, Math.min(primaryScale, 2.5), Math.min(primaryScale, 1.5), 1])
+  ).filter((s) => s >= 1);
 
   const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
 
   try {
     const img = await loadImage(svgDataUrl);
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas-Kontext nicht verfügbar.');
+    for (const scale of candidateScales) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) continue;
 
-    ctx.fillStyle = bgColor;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.scale(scale, scale);
-    ctx.drawImage(img, 0, 0, width, height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, width, height);
 
-    const pngBlob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), 'image/png')
-    );
-    if (!pngBlob) {
-      throw new Error('PNG-Kodierung fehlgeschlagen.');
+      const pngBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/png')
+      );
+      if (pngBlob) {
+        const safeFileName = options.fileName.endsWith('.png')
+          ? options.fileName
+          : `${options.fileName}.png`;
+        triggerDownload(pngBlob, safeFileName);
+        return { width: canvas.width, height: canvas.height, format: 'png' };
+      }
     }
-
-    const safeFileName = options.fileName.endsWith('.png')
-      ? options.fileName
-      : `${options.fileName}.png`;
-    triggerDownload(pngBlob, safeFileName);
-    return { width: canvas.width, height: canvas.height, format: 'png' };
+    throw new Error('PNG-Kodierung fehlgeschlagen.');
   } catch {
     // Graceful fallback: download clean SVG if browser blocks canvas serialization
     const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
