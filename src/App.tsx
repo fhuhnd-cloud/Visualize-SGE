@@ -89,6 +89,7 @@ import {
 } from './utils/storage';
 import { exportVisualizationAsPng, ImageExportMode } from './utils/imageExport';
 import { loadSavedLang, saveLang, tr } from './utils/i18n';
+import { localizeDatasetForDisplay } from './i18n/contentTranslations';
 
 interface PublicXlsxCandidate {
   url: string;
@@ -566,21 +567,29 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [report, integrityTriggerNonce, integrityManualOpen, integrityOpen, integrityDismissed]);
 
+  const displayDataset = useMemo(
+    () => (dataset ? localizeDatasetForDisplay(dataset, lang) : null),
+    [dataset, lang]
+  );
+
   const selectedVersion = useMemo(() => {
-    if (!dataset || dataset.versions.length === 0) return null;
-    const clamped = Math.min(Math.max(0, selectedVersionIndex), dataset.versions.length - 1);
-    return dataset.versions[clamped];
-  }, [dataset, selectedVersionIndex]);
+    const src = displayDataset ?? dataset;
+    if (!src || src.versions.length === 0) return null;
+    const clamped = Math.min(Math.max(0, selectedVersionIndex), src.versions.length - 1);
+    return src.versions[clamped];
+  }, [displayDataset, dataset, selectedVersionIndex]);
 
   const rseStates = useMemo(() => {
-    if (!dataset || !selectedVersion) return new Map();
-    return computeRseStatesAtVersion(dataset, selectedVersion);
-  }, [dataset, selectedVersion]);
+    const src = displayDataset ?? dataset;
+    if (!src || !selectedVersion) return new Map();
+    return computeRseStatesAtVersion(src, selectedVersion);
+  }, [displayDataset, dataset, selectedVersion]);
 
   const versionKpi = useMemo(() => {
-    if (!dataset || !selectedVersion) return null;
-    return computeVersionKpis(dataset, selectedVersion, rseStates);
-  }, [dataset, selectedVersion, rseStates]);
+    const src = displayDataset ?? dataset;
+    if (!src || !selectedVersion) return null;
+    return computeVersionKpis(src, selectedVersion, rseStates);
+  }, [displayDataset, dataset, selectedVersion, rseStates]);
 
   const rseIdSet = useMemo(
     () => new Set(dataset?.rseList.map((r) => r.rseId) ?? []),
@@ -1046,9 +1055,9 @@ export default function App() {
         />
       )}
 
-      {showTimelineBar && dataset && (
+      {showTimelineBar && displayDataset && (
         <VersionTimelineBar
-          versions={dataset.versions}
+          versions={displayDataset.versions}
           selectedVersionIndex={selectedVersionIndex}
           onSelectVersionIndex={setSelectedVersionIndex}
           appMode={appMode}
@@ -1092,9 +1101,9 @@ export default function App() {
         ) : (
           <>
             {/* View 1 (Default): Bereinigte 2D-Swimlane-Entwicklungsansicht (G_n / E_{n,m}, ohne CV-Kästen) */}
-            {activeView === 'swimlane2d' && (
+            {activeView === 'swimlane2d' && displayDataset && (
               <Swimlane2DGraphView
-                dataset={dataset}
+                dataset={displayDataset}
                 appMode={appMode}
                 detailLevel={detailLevel}
                 colorMode={colorMode}
@@ -1210,9 +1219,9 @@ export default function App() {
             )}
 
             {/* View 2: SGE-Karten & Versions-Slider */}
-            {activeView === 'board' && (
+            {activeView === 'board' && displayDataset && (
               <SwimlaneBoard
-                dataset={dataset}
+                dataset={displayDataset}
                 selectedVersion={selectedVersion}
                 rseStates={rseStates}
                 appMode={appMode}
@@ -1260,9 +1269,9 @@ export default function App() {
             )}
 
             {/* View 3: SGE-Matrix, gestapelte SGE-Balkendiagramme & KOMBI-Übersicht */}
-            {activeView === 'matrix' && (
+            {activeView === 'matrix' && displayDataset && (
               <RseMatrixView
-                dataset={dataset}
+                dataset={displayDataset}
                 appMode={appMode}
                 detailLevel={detailLevel}
                 lang={lang}
@@ -1291,9 +1300,9 @@ export default function App() {
             )}
 
             {/* View 4: Foto-Verwaltung & 20 Platzhalter-Hub */}
-            {activeView === 'media' && (
+            {activeView === 'media' && displayDataset && (
               <IntegrationsAndMediaView
-                dataset={dataset}
+                dataset={displayDataset}
                 appMode={appMode}
                 palette={palette}
                 mediaMap={mediaMap}
@@ -1313,10 +1322,10 @@ export default function App() {
             )}
 
             {/* View 5: Alle Tabellen */}
-            {activeView === 'tables' && (
+            {activeView === 'tables' && displayDataset && (
               <div className="flex-1 overflow-hidden">
                 <DataTablesView
-                  dataset={dataset}
+                  dataset={displayDataset}
                   appMode={appMode}
                   palette={palette}
                   onSelectRse={(id) => openRseDetail(id)}
@@ -1327,7 +1336,7 @@ export default function App() {
 
             {/* Non-Blocking Floating Detail Drawer (Right Sidebar OR Centered Near-Fullscreen Pop-up)
                 — Main view remains 100% scrollable while open; clicking outside closes automatically! */}
-            {(selectedRseId || selectedArrowId) && (
+            {(selectedRseId || selectedArrowId) && displayDataset && (
               <div
                 className={
                   drawerDisplayMode === 'popup'
@@ -1339,7 +1348,7 @@ export default function App() {
                   <RseDeepDiveDrawer
                     rseId={selectedRseId}
                     arrowId={selectedArrowId}
-                    dataset={dataset}
+                    dataset={displayDataset}
                     selectedVersion={selectedVersion}
                     appMode={appMode}
                     lang={lang}
