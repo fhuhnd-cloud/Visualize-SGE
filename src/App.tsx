@@ -36,7 +36,6 @@ import {
   downloadSampleProjectXlsx,
   downloadUpdatedXlsx,
   parseExcelBuffer,
-  parseExcelFile,
   validateSgeDataset,
 } from './utils/excelParser';
 import {
@@ -128,6 +127,11 @@ async function discoverNewestPublicXlsxCandidates(): Promise<PublicXlsxCandidate
 
 export default function App() {
   const [dataset, setDataset] = useState<SgeDataset | null>(null);
+  const rawWorkbookRef = useRef<{
+    buffer: ArrayBuffer;
+    fileName: string;
+    isBundledDefault: boolean;
+  } | null>(null);
   const [changeCount, setChangeCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [importError, setImportError] = useState<string | null>(null);
@@ -139,9 +143,40 @@ export default function App() {
   const [detailLevel, setDetailLevel] = useState<DetailLevel>(1);
   const [lang, setLang] = useState<NomenclatureLang>(() => loadSavedLang());
 
+  const langRef = useRef<NomenclatureLang>(lang);
+  langRef.current = lang;
+
   useEffect(() => {
     document.documentElement.lang = lang;
     saveLang(lang);
+    // When switching language (DE <-> EN), re-parse from the corresponding worksheet set (DE vs *_EN)
+    const wb = rawWorkbookRef.current;
+    if (wb) {
+      const { dataset: parsed } = parseExcelBuffer(wb.buffer, wb.fileName, wb.isBundledDefault, lang);
+      setDataset(parsed);
+      return;
+    }
+    // If initial dataset came from IndexedDB, fetch the bundled workbook buffer so language switching works immediately
+    let cancelled = false;
+    (async () => {
+      const candidates = await discoverNewestPublicXlsxCandidates();
+      for (const cand of candidates) {
+        const res = await fetchWorkbookBuffer(cand.url);
+        if (res && !cancelled) {
+          rawWorkbookRef.current = {
+            buffer: res.buffer,
+            fileName: cand.fileName,
+            isBundledDefault: true,
+          };
+          const { dataset: parsed } = parseExcelBuffer(res.buffer, cand.fileName, true, lang);
+          setDataset(parsed);
+          break;
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [lang]);
 
   const [darkMode, setDarkMode] = useState(false);
@@ -467,10 +502,16 @@ export default function App() {
       if (!loaded) {
         throw new Error('Keine gültige .xlsx-Datenbank im Ordner public/ gefunden');
       }
+      rawWorkbookRef.current = {
+        buffer: loaded.buffer,
+        fileName: loaded.fileName,
+        isBundledDefault: true,
+      };
       const { dataset: parsed, report: nextReport } = parseExcelBuffer(
         loaded.buffer,
         loaded.fileName,
-        true
+        true,
+        langRef.current
       );
       setDataset(parsed);
       setChangeCount(0);
@@ -613,7 +654,18 @@ export default function App() {
       }
       try {
         setImportError(null);
-        const { dataset: parsed, report: nextReport } = await parseExcelFile(file);
+        const buffer = await file.arrayBuffer();
+        rawWorkbookRef.current = {
+          buffer,
+          fileName: file.name,
+          isBundledDefault: false,
+        };
+        const { dataset: parsed, report: nextReport } = parseExcelBuffer(
+          buffer,
+          file.name,
+          false,
+          langRef.current
+        );
         await clearPersistedDatasetInIndexedDb();
         setDataset(parsed);
         setChangeCount(0);

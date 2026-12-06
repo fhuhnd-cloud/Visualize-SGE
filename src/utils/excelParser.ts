@@ -10,6 +10,7 @@ import {
   MediaAttachment,
   MethodikLearning,
   MicroIteration,
+  NomenclatureLang,
   PhaseVersionConfig,
   PreDimensioningRow,
   ProjectEditsOverlay,
@@ -333,15 +334,27 @@ function inferDefaultGenerationMeta(
 
 function findSheet(
   workbook: XLSX.WorkBook,
-  candidates: string[]
+  candidates: string[],
+  lang: NomenclatureLang = 'de'
 ): { sheet?: XLSX.WorkSheet; matchedName?: string } {
+  // When English is active, prefer the dedicated *_EN worksheet set first
+  if (lang === 'en') {
+    const enCandidates = candidates.map((c) => normalizeKey(`${c}_EN`));
+    for (const name of workbook.SheetNames) {
+      if (enCandidates.includes(normalizeKey(name))) {
+        return { sheet: workbook.Sheets[name], matchedName: name };
+      }
+    }
+  }
+
   const normCandidates = candidates.map(normalizeKey);
-  for (const name of workbook.SheetNames) {
+  const nonEnSheets = workbook.SheetNames.filter((n) => !/_en$/i.test(n.trim()));
+  for (const name of nonEnSheets) {
     if (normCandidates.includes(normalizeKey(name))) {
       return { sheet: workbook.Sheets[name], matchedName: name };
     }
   }
-  for (const name of workbook.SheetNames) {
+  for (const name of nonEnSheets) {
     const norm = normalizeKey(name);
     if (normCandidates.some((c) => norm.includes(c) || c.includes(norm))) {
       return { sheet: workbook.Sheets[name], matchedName: name };
@@ -886,7 +899,8 @@ export function validateSgeDataset(
 export function parseExcelBuffer(
   buffer: ArrayBuffer,
   sourceName: string,
-  isBundledDefault = false
+  isBundledDefault = false,
+  lang: NomenclatureLang = 'de'
 ): { dataset: SgeDataset; report: IntegrityReport } {
   const workbook = XLSX.read(buffer, { type: 'array' });
   const preIssues: IntegrityIssue[] = [];
@@ -910,7 +924,7 @@ export function parseExcelBuffer(
 
   const sheetMap = new Map<SheetNameV14, XLSX.WorkSheet>();
   for (const req of requiredSheets) {
-    const found = findSheet(workbook, req.aliases);
+    const found = findSheet(workbook, req.aliases, lang);
     if (found.sheet) {
       sheetMap.set(req.key, found.sheet);
     } else if (!req.optional) {
@@ -1607,10 +1621,11 @@ export function parseExcelBuffer(
 }
 
 export async function parseExcelFile(
-  file: File
+  file: File,
+  lang: NomenclatureLang = 'de'
 ): Promise<{ dataset: SgeDataset; report: IntegrityReport }> {
   const buffer = await file.arrayBuffer();
-  return parseExcelBuffer(buffer, file.name, false);
+  return parseExcelBuffer(buffer, file.name, false, lang);
 }
 
 /**
