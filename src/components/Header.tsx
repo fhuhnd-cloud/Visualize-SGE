@@ -51,13 +51,17 @@ import {
   DrawerDisplayMode,
   FontScale,
   LabelDisplayMode,
+  NomenclatureLang,
   WorkspaceView,
 } from '../types/sge';
 import { ImageExportMode } from '../utils/imageExport';
+import { getDetailLevelText, getViewLabels, tr } from '../utils/i18n';
 
 interface HeaderProps {
   activeView: WorkspaceView;
   onChangeView: (view: WorkspaceView) => void;
+  lang: NomenclatureLang;
+  onChangeLang: (lang: NomenclatureLang) => void;
   appMode: AppMode;
   onChangeAppMode: (mode: AppMode) => void;
   detailLevel: DetailLevel;
@@ -122,6 +126,8 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   activeView,
   onChangeView,
+  lang,
+  onChangeLang,
   appMode,
   onChangeAppMode,
   detailLevel,
@@ -312,23 +318,39 @@ export const Header: React.FC<HeaderProps> = ({
   const IMAGE_EXPORT_ITEMS: { mode: ImageExportMode; title: string; subtitle: string }[] = [
     {
       mode: 'view-with-legend',
-      title: 'Aktuelle Anzeige als Bild (mit Legende)',
-      subtitle: 'Bereinigte Darstellung inkl. passender ISEM-/SGE-Legende',
+      title: tr(lang, 'Aktuelle Anzeige als Bild (mit Legende)', 'Export Current View as Image (with Legend)'),
+      subtitle: tr(
+        lang,
+        'Bereinigte Darstellung inkl. passender ISEM-/SGE-Legende',
+        'Clean visualization including matching ISEM/SGE legend'
+      ),
     },
     {
       mode: 'view-without-legend',
-      title: 'Aktuelle Anzeige als Bild (ohne Legende)',
-      subtitle: 'Bereinigte Darstellung ohne Schaltflächen- & UI-Symbole',
+      title: tr(lang, 'Aktuelle Anzeige als Bild (ohne Legende)', 'Export Current View as Image (no Legend)'),
+      subtitle: tr(
+        lang,
+        'Bereinigte Darstellung ohne Schaltflächen- & UI-Symbole',
+        'Clean visualization without toolbar buttons & UI icons'
+      ),
     },
     {
       mode: 'legend-row',
-      title: 'Legende als Bild (Zeile)',
-      subtitle: `Alle ${colorMode === 'planning' ? 'ISEM' : 'SGE'}-Elemente in einer horizontalen Zeile`,
+      title: tr(lang, 'Legende als Bild (Zeile)', 'Export Legend as Image (Row)'),
+      subtitle: tr(
+        lang,
+        `Alle sichtbaren ${colorMode === 'planning' ? 'ISEM' : 'SGE'}-Elemente in einer horizontalen Zeile`,
+        `All visible ${colorMode === 'planning' ? 'ISEM' : 'SGE'} items in a single horizontal row`
+      ),
     },
     {
       mode: 'legend-box',
-      title: 'Legende als Bild (Kasten)',
-      subtitle: `Kompakte, schmalere ${colorMode === 'planning' ? 'ISEM' : 'SGE'}-Box über mehrere Zeilen`,
+      title: tr(lang, 'Legende als Bild (Kasten)', 'Export Legend as Image (Box)'),
+      subtitle: tr(
+        lang,
+        `Kompakte, schmalere ${colorMode === 'planning' ? 'ISEM' : 'SGE'}-Box über mehrere Zeilen`,
+        `Compact multi-row ${colorMode === 'planning' ? 'ISEM' : 'SGE'} legend box`
+      ),
     },
   ];
 
@@ -338,32 +360,27 @@ export const Header: React.FC<HeaderProps> = ({
   const viewItems: { key: WorkspaceView; label: string; shortLabel: string; icon: React.ReactNode }[] = [
     {
       key: 'swimlane2d',
-      label: '2D-Swimlane',
-      shortLabel: 'Swimlane',
+      ...getViewLabels('swimlane2d', lang),
       icon: <GitBranch className="h-3.5 w-3.5 shrink-0" />,
     },
     {
       key: 'board',
-      label: 'SGE-Karten',
-      shortLabel: 'Karten',
+      ...getViewLabels('board', lang),
       icon: <LayoutGrid className="h-3.5 w-3.5 shrink-0" />,
     },
     {
       key: 'matrix',
-      label: 'Matrix & Kennzahlen',
-      shortLabel: 'Matrix',
+      ...getViewLabels('matrix', lang),
       icon: <BarChart3 className="h-3.5 w-3.5 shrink-0" />,
     },
     {
       key: 'media',
-      label: 'Fotos',
-      shortLabel: 'Fotos',
+      ...getViewLabels('media', lang),
       icon: <Camera className="h-3.5 w-3.5 shrink-0" />,
     },
     {
       key: 'tables',
-      label: 'Tabellen',
-      shortLabel: 'Tabellen',
+      ...getViewLabels('tables', lang),
       icon: <Table2 className="h-3.5 w-3.5 shrink-0" />,
     },
   ];
@@ -398,12 +415,12 @@ export const Header: React.FC<HeaderProps> = ({
   const isAllArrowsActive = arrowMode === 'all' || arrowMode === 'causal' || arrowMode === 'flow';
 
   const FONT_STEPS: { id: FontScale; pct: string; label: string }[] = [
-    { id: 'sm', pct: '88 %', label: 'Klein (88 %)' },
-    { id: 'md', pct: '100 %', label: 'Normal (100 %)' },
-    { id: 'lg', pct: '114 %', label: 'Groß (114 %)' },
-    { id: 'xl', pct: '128 %', label: 'Sehr groß (128 %)' },
-    { id: '2xl', pct: '142 %', label: 'Extra groß (142 %)' },
-    { id: '3xl', pct: '156 %', label: 'Maximal (156 %)' },
+    { id: 'sm', pct: '88 %', label: tr(lang, 'Klein (88 %)', 'Small (88%)') },
+    { id: 'md', pct: '100 %', label: tr(lang, 'Normal (100 %)', 'Normal (100%)') },
+    { id: 'lg', pct: '114 %', label: tr(lang, 'Groß (114 %)', 'Large (114%)') },
+    { id: 'xl', pct: '128 %', label: tr(lang, 'Sehr groß (128 %)', 'Very Large (128%)') },
+    { id: '2xl', pct: '142 %', label: tr(lang, 'Extra groß (142 %)', 'Extra Large (142%)') },
+    { id: '3xl', pct: '156 %', label: tr(lang, 'Maximal (156 %)', 'Maximum (156%)') },
   ];
   const fontIdx = Math.max(0, FONT_STEPS.findIndex((f) => f.id === fontScale));
   const currentFontLabel = FONT_STEPS[fontIdx]?.label ?? 'Normal (100 %)';
@@ -588,10 +605,10 @@ export const Header: React.FC<HeaderProps> = ({
             >
               {(
                 [
-                  { level: 0, num: '0', text: 'Minimal' },
-                  { level: 1, num: '1', text: 'Kompakt' },
-                  { level: 2, num: '2', text: 'Standard' },
-                  { level: 3, num: '3', text: 'Deep Dive' },
+                  { level: 0, num: '0', text: getDetailLevelText(0, lang) },
+                  { level: 1, num: '1', text: getDetailLevelText(1, lang) },
+                  { level: 2, num: '2', text: getDetailLevelText(2, lang) },
+                  { level: 3, num: '3', text: getDetailLevelText(3, lang) },
                 ] as const
               ).map((d) => (
                 <button
@@ -627,7 +644,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Camera className="h-3.5 w-3.5 shrink-0" />
-              {showPhotoText && <span>Fotos</span>}
+              {showPhotoText && <span>{tr(lang, 'Fotos', 'Photos')}</span>}
             </button>
           )}
           {showMinimalColorsToggle && (
@@ -637,8 +654,16 @@ export const Header: React.FC<HeaderProps> = ({
               aria-pressed={showMinimalColors}
               title={
                 showMinimalColors
-                  ? 'Matrix-Hintergrundfarben (ISEM/SGE) in Ansicht 0 ausblenden'
-                  : 'Matrix-Hintergrundfarben (ISEM/SGE) in Ansicht 0 einblenden'
+                  ? tr(
+                      lang,
+                      'Matrix-Hintergrundfarben (ISEM/SGE) in Ansicht 0 ausblenden',
+                      'Hide matrix background colors (ISEM/SGE) in View 0'
+                    )
+                  : tr(
+                      lang,
+                      'Matrix-Hintergrundfarben (ISEM/SGE) in Ansicht 0 einblenden',
+                      'Show matrix background colors (ISEM/SGE) in View 0'
+                    )
               }
               className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
                 showMinimalColors
@@ -647,7 +672,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Palette className="h-3.5 w-3.5 shrink-0" />
-              {showPhotoText && <span>Farben</span>}
+              {showPhotoText && <span>{tr(lang, 'Farben', 'Colors')}</span>}
             </button>
           )}
 
@@ -671,13 +696,17 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <Network className="h-3 w-3 shrink-0" />
-                {showArrowsText && <span>Alles</span>}
+                {showArrowsText && <span>{tr(lang, 'Alles', 'All')}</span>}
               </button>
               <button
                 type="button"
                 onClick={() => onChangeArrowMode('focus')}
                 aria-pressed={arrowMode === 'focus'}
-                title="Fokus: Pfeile nur bei Hover oder Klick auf eine Kachel anzeigen"
+                title={tr(
+                  lang,
+                  'Fokus: Pfeile nur bei Hover oder Klick auf eine Kachel anzeigen',
+                  'Focus: show arrows only on hover or tile click'
+                )}
                 className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
                   arrowMode === 'focus'
                     ? 'bg-slate-900 text-white shadow-2xs dark:bg-blue-600'
@@ -685,13 +714,13 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <Crosshair className="h-3 w-3 shrink-0" />
-                {showArrowsText && <span>Fokus</span>}
+                {showArrowsText && <span>{tr(lang, 'Fokus', 'Focus')}</span>}
               </button>
               <button
                 type="button"
                 onClick={() => onChangeArrowMode('off')}
                 aria-pressed={arrowMode === 'off'}
-                title="Aus: alle Pfeile ausblenden"
+                title={tr(lang, 'Aus: alle Pfeile ausblenden', 'Off: hide all arrows')}
                 className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
                   arrowMode === 'off'
                     ? 'bg-slate-900 text-white shadow-2xs dark:bg-blue-600'
@@ -699,7 +728,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <EyeOff className="h-3 w-3 shrink-0" />
-                {showArrowsText && <span>Aus</span>}
+                {showArrowsText && <span>{tr(lang, 'Aus', 'Off')}</span>}
               </button>
             </div>
           )}
@@ -848,13 +877,13 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Eye className="h-3.5 w-3.5 shrink-0" />
-              {showModeText && <span>Präsentation</span>}
+              {showModeText && <span>{tr(lang, 'Präsentation', 'Presentation')}</span>}
             </button>
             <button
               type="button"
               onClick={() => onChangeAppMode('edit')}
               aria-pressed={isEditMode}
-              title="Bearbeitungsmodus"
+              title={tr(lang, 'Bearbeitungsmodus', 'Edit mode')}
               className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition-all whitespace-nowrap ${
                 isEditMode
                   ? 'bg-amber-500 text-slate-950 shadow-2xs'
@@ -862,7 +891,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Pencil className="h-3.5 w-3.5 shrink-0" />
-              {showModeText && <span>Bearbeiten</span>}
+              {showModeText && <span>{tr(lang, 'Bearbeiten', 'Edit')}</span>}
               {changeCount > 0 && (
                 <span className="rounded-full bg-white/80 px-1 font-mono text-[9px] font-bold text-slate-900">
                   {changeCount}
@@ -870,6 +899,17 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
           </div>
+
+          {/* Compact DE / EN Language Switcher */}
+          <button
+            type="button"
+            onClick={() => onChangeLang(lang === 'de' ? 'en' : 'de')}
+            title={tr(lang, 'Sprache auf Englisch (EN) umstellen', 'Switch language to German (DE)')}
+            aria-label={tr(lang, 'Sprache umschalten (DE/EN)', 'Switch language (DE/EN)')}
+            className="inline-flex h-7 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white px-1.5 font-mono text-[10.5px] font-bold text-slate-800 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+          >
+            {lang.toUpperCase()}
+          </button>
 
           {/* Export / Import Dropdown */}
           <div className="relative shrink-0">
@@ -1078,7 +1118,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Settings className="h-3.5 w-3.5 shrink-0" />
-              {showUtilityText && <span>Einstellungen</span>}
+              {showUtilityText && <span>{tr(lang, 'Einstellungen', 'Settings')}</span>}
               <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
               {importErrorCount > 0 && (
                 <span
@@ -1100,19 +1140,55 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5 dark:border-slate-800">
                   <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Einstellungen
+                    {tr(lang, 'Einstellungen', 'Settings')}
                   </span>
                 </div>
 
                 <div className="space-y-2.5 text-xs">
-                  {/* 1) Kennung / Laufnummer */}
+                  {/* 0) Sprache (DE / EN) */}
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-slate-700 dark:text-slate-200">
-                      Kachel-Beschriftung
+                      {tr(lang, 'Sprache', 'Language')}
                     </span>
                     <div
                       role="group"
-                      aria-label="Anzeigeformat Kennung oder Laufnummer"
+                      aria-label={tr(lang, 'Sprache wählen', 'Select language')}
+                      className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onChangeLang('de')}
+                        aria-pressed={lang === 'de'}
+                        className={`rounded-md px-2 py-0.5 font-mono font-bold transition-colors ${
+                          lang === 'de'
+                            ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        DE
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onChangeLang('en')}
+                        aria-pressed={lang === 'en'}
+                        className={`rounded-md px-2 py-0.5 font-mono font-bold transition-colors ${
+                          lang === 'en'
+                            ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        EN
+                      </button>
+                    </div>
+                  </div>
+                  {/* 1) Kennung / Laufnummer */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">
+                      {tr(lang, 'Kachel-Beschriftung', 'Tile Label')}
+                    </span>
+                    <div
+                      role="group"
+                      aria-label={tr(lang, 'Anzeigeformat Kennung oder Laufnummer', 'Display format ID or sequence number')}
                       className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
                     >
                       <button
@@ -1126,7 +1202,7 @@ export const Header: React.FC<HeaderProps> = ({
                         }`}
                       >
                         <Tag className="h-3 w-3 shrink-0" />
-                        <span>Kennung</span>
+                        <span>{tr(lang, 'Kennung', 'Code')}</span>
                       </button>
                       <button
                         type="button"
@@ -1139,7 +1215,7 @@ export const Header: React.FC<HeaderProps> = ({
                         }`}
                       >
                         <Hash className="h-3 w-3 shrink-0" />
-                        <span>Laufnr.</span>
+                        <span>{tr(lang, 'Laufnr.', 'Seq #')}</span>
                       </button>
                     </div>
                   </div>
@@ -1147,11 +1223,11 @@ export const Header: React.FC<HeaderProps> = ({
                   {/* 2) Rand / Pop-up */}
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-slate-700 dark:text-slate-200">
-                      Detailansicht
+                      {tr(lang, 'Detailansicht', 'Detail View')}
                     </span>
                     <div
                       role="group"
-                      aria-label="Standard-Öffnungsmodus für Detailinfos"
+                      aria-label={tr(lang, 'Standard-Öffnungsmodus für Detailinfos', 'Default detail view mode')}
                       className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
                     >
                       <button
@@ -1165,7 +1241,7 @@ export const Header: React.FC<HeaderProps> = ({
                         }`}
                       >
                         <PanelRight className="h-3 w-3 shrink-0" />
-                        <span>Rand</span>
+                        <span>{tr(lang, 'Rand', 'Sidebar')}</span>
                       </button>
                       <button
                         type="button"
@@ -1178,7 +1254,7 @@ export const Header: React.FC<HeaderProps> = ({
                         }`}
                       >
                         <Maximize2 className="h-3 w-3 shrink-0" />
-                        <span>Pop-up</span>
+                        <span>{tr(lang, 'Pop-up', 'Pop-up')}</span>
                       </button>
                     </div>
                   </div>
@@ -1233,7 +1309,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 p-2 dark:border-slate-800 dark:bg-slate-950/60">
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <span className="font-medium text-slate-700 dark:text-slate-200">
-                        Schriftgröße
+                        {tr(lang, 'Schriftgröße', 'Font Size')}
                       </span>
                       <span className="font-mono text-[10.5px] font-bold text-blue-700 dark:text-blue-300">
                         {currentFontLabel}
@@ -1263,7 +1339,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 p-2 dark:border-slate-800 dark:bg-slate-950/60">
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <span className="font-medium text-slate-700 dark:text-slate-200">
-                        Spaltenbreite
+                        {tr(lang, 'Spaltenbreite', 'Column Width')}
                       </span>
                       <span className="font-mono text-[10.5px] font-bold text-blue-700 dark:text-blue-300">
                         {Math.round(columnWidthScale * 100)} %
@@ -1416,7 +1492,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ) : (
                   <ImageDown className="h-3 w-3 shrink-0" />
                 )}
-                <span>Bild (PNG)</span>
+                <span>{tr(lang, 'Bild (PNG)', 'Image (PNG)')}</span>
                 <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
               </button>
               <div className="h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
@@ -1428,7 +1504,11 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onToggleFiltersOpen}
             aria-pressed={filtersOpen}
-            title="Filterzeilen (Pfeilfilter & ISEM/SGE-Kategorien) ein- oder ausblenden"
+            title={tr(
+              lang,
+              'Filterzeilen (Pfeilfilter & ISEM/SGE-Kategorien) ein- oder ausblenden',
+              'Show or hide filter rows (arrow filters & ISEM/SGE categories)'
+            )}
             className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
               filtersOpen || activeFilterCount > 0
                 ? 'border-blue-400 bg-blue-50 text-blue-800 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
@@ -1436,7 +1516,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <Filter className="h-3 w-3 shrink-0" />
-            <span>Filter</span>
+            <span>{tr(lang, 'Filter', 'Filters')}</span>
             {activeFilterCount > 0 && (
               <span className="rounded-full bg-blue-600 px-1.5 font-mono text-[9px] font-bold text-white">
                 {activeFilterCount}
@@ -1449,7 +1529,11 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onToggleShowLaneSummary}
             aria-pressed={showLaneSummary}
-            title="Spur-Zusammenfassungen direkt in der Spur-Überschriftszeile ein- oder ausblenden"
+            title={tr(
+              lang,
+              'Spur-Zusammenfassungen direkt in der Spur-Überschriftszeile ein- oder ausblenden',
+              'Show or hide lane summaries in lane headers'
+            )}
             className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
               showLaneSummary
                 ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
@@ -1457,7 +1541,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <ListChecks className="h-3 w-3 shrink-0" />
-            <span>Spur-Zusammenfassung</span>
+            <span>{tr(lang, 'Spur-Zusammenfassung', 'Lane Summary')}</span>
           </button>
 
           {/* Balkendiagramm */}
@@ -1465,7 +1549,11 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onToggleShowVariationBars}
             aria-pressed={showVariationBars}
-            title="Gestapelte Variations-Balkendiagramme ein- oder ausblenden"
+            title={tr(
+              lang,
+              'Gestapelte Variations-Balkendiagramme ein- oder ausblenden',
+              'Show or hide stacked variation bar charts'
+            )}
             className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
               showVariationBars
                 ? 'border-slate-400 bg-slate-200/80 text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
@@ -1473,7 +1561,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <BarChart2 className="h-3 w-3 shrink-0" />
-            <span>Balkendiagramm</span>
+            <span>{tr(lang, 'Balkendiagramm', 'Bar Chart')}</span>
           </button>
 
           {/* Alle Spuren ein-/ausklappen */}
@@ -1482,8 +1570,8 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={onToggleAllLanes}
             title={
               allLanesCollapsed
-                ? 'Alle Systemspuren ausklappen'
-                : 'Alle Systemspuren einklappen'
+                ? tr(lang, 'Alle Systemspuren ausklappen', 'Expand all system lanes')
+                : tr(lang, 'Alle Systemspuren einklappen', 'Collapse all system lanes')
             }
             className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
           >
@@ -1492,7 +1580,11 @@ export const Header: React.FC<HeaderProps> = ({
             ) : (
               <ChevronsDownUp className="h-3 w-3 shrink-0" />
             )}
-            <span>{allLanesCollapsed ? 'Alle Spuren ausklappen' : 'Alle Spuren einklappen'}</span>
+            <span>
+              {allLanesCollapsed
+                ? tr(lang, 'Alle Spuren ausklappen', 'Expand All Lanes')
+                : tr(lang, 'Alle Spuren einklappen', 'Collapse All Lanes')}
+            </span>
           </button>
 
           {/* Right-aligned: [Alle Deep Dives einklappen] directly left of Zoom Controls */}
@@ -1509,9 +1601,12 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex items-center gap-2 font-medium">
             <Pencil className="h-3 w-3 shrink-0" />
             <span>
-              <strong>Bearbeitungsmodus aktiv:</strong> Alle Texte, ISEM-Farbcodes, Pfeile,
-              Ursachen, Learnings & Fotos können direkt bearbeitet, hinzugefügt oder gelöscht
-              werden (automatisch lokal in IndexedDB gesichert).
+              <strong>{tr(lang, 'Bearbeitungsmodus aktiv:', 'Edit mode active:')}</strong>{' '}
+              {tr(
+                lang,
+                'Alle Texte, ISEM-Farbcodes, Pfeile, Ursachen, Learnings & Fotos können direkt bearbeitet, hinzugefügt oder gelöscht werden (automatisch lokal in IndexedDB gesichert).',
+                'All texts, ISEM color codes, arrows, causes, learnings & photos can be edited, added, or deleted directly (auto-saved locally in IndexedDB).'
+              )}
             </span>
           </div>
           <button
@@ -1519,7 +1614,7 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => onChangeAppMode('presentation')}
             className="rounded border border-amber-400 bg-white px-2 py-0.5 text-[10px] font-bold text-amber-950 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200"
           >
-            Zurück zur Präsentation
+            {tr(lang, 'Zurück zur Präsentation', 'Back to Presentation')}
           </button>
         </div>
       )}

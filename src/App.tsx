@@ -89,6 +89,7 @@ import {
   savePersistedDatasetToIndexedDb,
 } from './utils/storage';
 import { exportVisualizationAsPng, ImageExportMode } from './utils/imageExport';
+import { loadSavedLang, saveLang, tr } from './utils/i18n';
 
 interface PublicXlsxCandidate {
   url: string;
@@ -136,7 +137,12 @@ export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('swimlane2d');
   const [appMode, setAppMode] = useState<AppMode>('presentation');
   const [detailLevel, setDetailLevel] = useState<DetailLevel>(1);
-  const lang: NomenclatureLang = 'en';
+  const [lang, setLang] = useState<NomenclatureLang>(() => loadSavedLang());
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    saveLang(lang);
+  }, [lang]);
 
   const [darkMode, setDarkMode] = useState(false);
   const [fontScale, setFontScale] = useState<FontScale>(() => {
@@ -772,21 +778,21 @@ export default function App() {
       try {
         const viewTag =
           activeView === 'swimlane2d'
-            ? `Swimlane_Ansicht${detailLevel}`
+            ? tr(lang, `Swimlane_Ansicht${detailLevel}`, `Swimlane_View${detailLevel}`)
             : activeView === 'board'
-              ? `Karten_Ansicht${detailLevel}`
+              ? tr(lang, `Karten_Ansicht${detailLevel}`, `Cards_View${detailLevel}`)
               : activeView === 'matrix'
                 ? 'Matrix'
                 : activeView;
         const modeTag = colorMode === 'planning' ? 'ISEM' : 'SGE';
         const suffix =
           mode === 'view-with-legend'
-            ? `${viewTag}_${modeTag}_mit_Legende`
+            ? tr(lang, `${viewTag}_${modeTag}_mit_Legende`, `${viewTag}_${modeTag}_with_Legend`)
             : mode === 'view-without-legend'
               ? `${viewTag}_${modeTag}`
               : mode === 'legend-row'
-                ? `Legende_${modeTag}_Zeile`
-                : `Legende_${modeTag}_Kasten`;
+                ? tr(lang, `Legende_${modeTag}_Zeile`, `Legend_${modeTag}_Row`)
+                : tr(lang, `Legende_${modeTag}_Kasten`, `Legend_${modeTag}_Box`);
         const fileName = `Duckomat_${suffix}.png`;
         const result = await exportVisualizationAsPng({
           fileName,
@@ -794,6 +800,7 @@ export default function App() {
           mode,
           colorMode,
           palette,
+          lang,
           activeView,
           detailLevel,
           showMinimalColors,
@@ -805,19 +812,31 @@ export default function App() {
         });
         const label =
           mode === 'legend-row'
-            ? 'Legende (Zeile)'
+            ? tr(lang, 'Legende (Zeile)', 'Legend (Row)')
             : mode === 'legend-box'
-              ? 'Legende (Kasten)'
+              ? tr(lang, 'Legende (Kasten)', 'Legend (Box)')
               : mode === 'view-with-legend'
-                ? 'Anzeige mit Legende'
-                : 'Anzeige ohne Legende';
+                ? tr(lang, 'Anzeige mit Legende', 'View with Legend')
+                : tr(lang, 'Anzeige ohne Legende', 'View without Legend');
         showToast(
           result.format === 'png'
-            ? `${label} als PNG exportiert (${result.width} × ${result.height} px)`
-            : `${label} als SVG exportiert (${result.width} × ${result.height} px)`
+            ? tr(
+                lang,
+                `${label} als PNG exportiert (${result.width} × ${result.height} px)`,
+                `${label} exported as PNG (${result.width} × ${result.height} px)`
+              )
+            : tr(
+                lang,
+                `${label} als SVG exportiert (${result.width} × ${result.height} px)`,
+                `${label} exported as SVG (${result.width} × ${result.height} px)`
+              )
         );
       } catch (err) {
-        setImportError(err instanceof Error ? err.message : 'Bildexport fehlgeschlagen.');
+        setImportError(
+          err instanceof Error
+            ? err.message
+            : tr(lang, 'Bildexport fehlgeschlagen.', 'Image export failed.')
+        );
       } finally {
         setIsExportingPng(false);
       }
@@ -829,6 +848,7 @@ export default function App() {
       colorMode,
       darkMode,
       palette,
+      lang,
       showMinimalColors,
       showKombiLines,
       showCvCards,
@@ -850,6 +870,8 @@ export default function App() {
         <Header
           activeView={activeView}
           onChangeView={handleChangeView}
+          lang={lang}
+          onChangeLang={setLang}
           appMode={appMode}
           onChangeAppMode={setAppMode}
           detailLevel={detailLevel}
@@ -944,7 +966,7 @@ export default function App() {
             onClick={() => setImportError(null)}
             className="font-semibold underline whitespace-nowrap"
           >
-            Schließen
+            {tr(lang, 'Schließen', 'Close')}
           </button>
         </div>
       )}
@@ -1450,10 +1472,18 @@ export default function App() {
           <div className="flex flex-col items-center rounded-xl border-2 border-dashed border-blue-500 bg-white px-10 py-8 text-center shadow-2xl dark:border-blue-400 dark:bg-slate-900">
             <Upload className="h-9 w-9 text-blue-600 dark:text-blue-400" />
             <p className="mt-3 text-base font-semibold text-slate-900 dark:text-slate-100">
-              SGE Excel-Datenbank (.xlsx) oder Projektpaket (.json) ablegen
+              {tr(
+                lang,
+                'SGE Excel-Datenbank (.xlsx) oder Projektpaket (.json) ablegen',
+                'Drop SGE Excel Database (.xlsx) or Project Package (.json)'
+              )}
             </p>
             <p className="mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
-              Unterstützt Gₙ/Eₙ,ₘ, CV/AV/PV (inkl. automatischer GV→AV Migration) & RSE_Referenzen
+              {tr(
+                lang,
+                'Unterstützt Gₙ/Eₙ,ₘ, CV/AV/PV (inkl. automatischer GV→AV Migration) & RSE_Referenzen',
+                'Supports Gₙ/Eₙ,ₘ, CV/AV/PV (incl. automatic GV→AV migration) & RSE_References'
+              )}
             </p>
           </div>
         </div>
