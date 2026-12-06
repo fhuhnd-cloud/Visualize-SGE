@@ -16,6 +16,10 @@ import {
 /** Overall system wrapper above the two main collapsible domains */
 export const OVERALL_SYSTEM_NAME = 'Wasch- und Sortieranlage';
 
+export function getOverallSystemName(lang: NomenclatureLang = 'de'): string {
+  return lang === 'en' ? 'Washing & Sorting System' : OVERALL_SYSTEM_NAME;
+}
+
 export interface SystemDomainMeta {
   id: SystemDomainId;
   code: string;
@@ -37,6 +41,26 @@ export const SYSTEM_DOMAINS: SystemDomainMeta[] = [
     subtitle: 'Systemspuren S1–S9 (Duckomat-Sortierung)',
   },
 ];
+
+export function getSystemDomains(lang: NomenclatureLang = 'de'): SystemDomainMeta[] {
+  if (lang === 'en') {
+    return [
+      {
+        id: 'waschanlage',
+        code: 'WA',
+        title: 'Washing System',
+        subtitle: "Subsystems & RSEs (Miles' Scope)",
+      },
+      {
+        id: 'sortiermodul',
+        code: 'SM',
+        title: 'Sorting Module',
+        subtitle: 'System Lanes S1–S9 (Duckomat Sorting)',
+      },
+    ];
+  }
+  return SYSTEM_DOMAINS;
+}
 
 export function resolveLaneSystemDomain(
   spurId: string,
@@ -435,6 +459,98 @@ export const SGE_LEGEND_ITEMS: LegendItemMeta[] = [
   },
 ];
 
+export function getIsemLegendItems(lang: NomenclatureLang = 'de'): LegendItemMeta[] {
+  if (lang !== 'en') return ISEM_LEGEND_ITEMS;
+  return [
+    {
+      group: 'BASE',
+      codeLabel: 'BASE',
+      title: 'Reference System',
+      subtitle: 'Baseline / Reference System (G₁)',
+    },
+    {
+      group: 'CV',
+      codeLabel: 'CV',
+      title: 'Carryover / No Changes',
+      subtitle: 'Unchanged carryover (no box in 2D)',
+    },
+    {
+      group: 'EC',
+      codeLabel: 'EC',
+      title: 'Engineering Change',
+      subtitle: 'Planned change (EC-AV / EC-PV)',
+    },
+    {
+      group: 'UD',
+      codeLabel: 'UD',
+      title: 'Unplanned Deviation',
+      subtitle: 'Unplanned deviation (UD-AV / UD-PV)',
+    },
+    {
+      group: 'NEW',
+      codeLabel: 'NEW',
+      title: 'New / External',
+      subtitle: 'Newly added element',
+    },
+    {
+      group: 'REM',
+      codeLabel: 'REM',
+      title: 'Removed / Replaced',
+      subtitle: 'Element removed or superseded (dashed)',
+    },
+  ];
+}
+
+export function getModelSgeLegendItems(lang: NomenclatureLang = 'de'): ModelSgeLegendItemMeta[] {
+  if (lang !== 'en') return MODEL_SGE_LEGEND_ITEMS;
+  return [
+    {
+      group: 'BASE',
+      codeLabel: 'G₁ Reference',
+      title: 'Reference System',
+      subtitle: 'Reference System G₁ (GSD Completion)',
+    },
+    {
+      group: 'CV',
+      codeLabel: 'CV',
+      title: 'Carryover Variation',
+      subtitle: 'Carryover variation (no box in 2D)',
+    },
+    {
+      group: 'AV',
+      codeLabel: 'AV',
+      title: 'Attribute Variation',
+      subtitle: 'Attribute / property variation',
+    },
+    {
+      group: 'PV',
+      codeLabel: 'PV',
+      title: 'Principle Variation',
+      subtitle: 'Principle variation (incl. New / concept change)',
+    },
+    {
+      group: 'REM',
+      codeLabel: 'REM',
+      title: 'Removed / Replaced',
+      subtitle: 'Element removed or superseded (dashed)',
+      dashed: true,
+    },
+  ];
+}
+
+export function getSgeLegendItems(lang: NomenclatureLang = 'de'): LegendItemMeta[] {
+  if (lang !== 'en') return SGE_LEGEND_ITEMS;
+  return [
+    ...getIsemLegendItems('en'),
+    {
+      group: 'KOMBI',
+      codeLabel: 'KOMBI-xx',
+      title: 'Function Integration',
+      subtitle: 'Merged RSEs',
+    },
+  ];
+}
+
 export function statusCodeToSgeFilterGroup(code: StatusCode): SgeVariationFilterGroup {
   switch (code) {
     case 'BASE':
@@ -608,7 +724,9 @@ export function deriveVariationTypeFromStatus(
   code: StatusCode,
   lang: NomenclatureLang = 'en'
 ): string {
-  if (code === 'BASE') return 'Referenzsystem (G_1)';
+  if (code === 'BASE') {
+    return lang === 'en' ? 'Reference System (G_1)' : 'Referenzsystem (G_1)';
+  }
   if (code === 'NEW') {
     return lang === 'de' ? 'PV (Prinzipvariation · Neu)' : 'PV (Principle Variation · New)';
   }
@@ -661,12 +779,31 @@ export function getVariationShortLabel(
   }
 }
 
-export function formatLaneCodeAndLabel(raw: string): { code: string; label: string } {
+export const LANE_DISPLAY_NAMES_EN: Record<string, string> = {
+  S1_Rahmen_Peripherie: 'Frame & Peripherals',
+  S2_Band_vorne: 'Front Conveyor',
+  S3_Band_hinten: 'Rear Conveyor',
+  S4_NFC_Erkennung: 'NFC Detection',
+  S5_Objekterkennung: 'Object Detection',
+  S6_Auswurf: 'Ejection',
+  S7_Elektronik_Energie: 'Electronics & Power',
+  S8_Anlagen_Software: 'System Software',
+  S9_Benutzeroberflaeche: 'User Interface',
+  W1_Waschmodul: 'Washing Module',
+};
+
+export function formatLaneCodeAndLabel(
+  raw: string,
+  lang: NomenclatureLang = 'de'
+): { code: string; label: string } {
   if (/^S0(?:[_\s-]|$)/i.test(raw.trim())) {
-    return { code: 'SM', label: 'Sortiermodul' };
+    return { code: 'SM', label: lang === 'en' ? 'Sorting Module' : 'Sortiermodul' };
   }
   const match = raw.match(/^([SW]\d+)_(.*)$/i);
   if (match) {
+    if (lang === 'en' && LANE_DISPLAY_NAMES_EN[raw]) {
+      return { code: match[1].toUpperCase(), label: LANE_DISPLAY_NAMES_EN[raw] };
+    }
     return {
       code: match[1].toUpperCase(),
       label: match[2]
@@ -692,13 +829,33 @@ export const LANE_DISPLAY_NAMES: Record<string, string> = {
   S9_Benutzeroberflaeche: 'Benutzeroberfläche',
 };
 
-export function getLaneDisplayName(spurId: string, dashboardName?: string): string {
-  if (/^S0(?:[_\s-]|$)/i.test(spurId.trim())) return 'Sortiermodul';
+export function getLaneDisplayName(
+  spurId: string,
+  dashboardName?: string,
+  lang: NomenclatureLang = 'de'
+): string {
+  if (/^S0(?:[_\s-]|$)/i.test(spurId.trim())) {
+    return lang === 'en' ? 'Sorting Module' : 'Sortiermodul';
+  }
+  if (lang === 'en') {
+    if (dashboardName) {
+      const normalized = dashboardName
+        .replace(/S0\s*Gesamtsystem/gi, 'Sorting Module')
+        .replace(/Sortiermodul/gi, 'Sorting Module')
+        .replace(/Wasch- und Sortieranlage/gi, 'Washing & Sorting System')
+        .replace(/Waschmodul/gi, 'Washing Module');
+      if (normalized !== LANE_DISPLAY_NAMES[spurId]) {
+        return normalized;
+      }
+    }
+    if (LANE_DISPLAY_NAMES_EN[spurId]) return LANE_DISPLAY_NAMES_EN[spurId];
+    return formatLaneCodeAndLabel(spurId, 'en').label;
+  }
   if (dashboardName) {
     return dashboardName.replace(/S0\s*Gesamtsystem/gi, 'Sortiermodul');
   }
   if (LANE_DISPLAY_NAMES[spurId]) return LANE_DISPLAY_NAMES[spurId];
-  return formatLaneCodeAndLabel(spurId).label;
+  return formatLaneCodeAndLabel(spurId, 'de').label;
 }
 
 export interface EdgeStyleConfig {
@@ -1146,3 +1303,60 @@ export const ARROW_TYPE_OPTIONS: { category: EdgeCategory; label: string; layer:
   { category: 'revised', label: 'überarbeitet', layer: 'flow' },
   { category: 'carriedOver', label: 'übernommen', layer: 'flow' },
 ];
+
+export function getEdgeStyle(
+  cat: EdgeCategory,
+  lang: NomenclatureLang = 'de'
+): EdgeStyleConfig {
+  const base = EDGE_STYLES[cat];
+  if (lang !== 'en') return base;
+  switch (cat) {
+    case 'revised':
+      return {
+        ...base,
+        layerLabel: 'Development Flow',
+        label: 'revised (Development Flow)',
+        shortLabel: 'revised',
+      };
+    case 'carriedOver':
+      return {
+        ...base,
+        layerLabel: 'Development Flow',
+        label: 'carried over (Continuation / Concept Transfer)',
+        shortLabel: 'carried over',
+      };
+    case 'problemFor':
+      return {
+        ...base,
+        layerLabel: 'Causal Relationship',
+        label: 'problem for / requires',
+        shortLabel: 'problem for / requires',
+      };
+    case 'enables':
+      return {
+        ...base,
+        layerLabel: 'Causal Relationship',
+        label: 'enables / favors',
+        shortLabel: 'enables / favors',
+      };
+    case 'combinedWith':
+      return {
+        ...base,
+        layerLabel: 'Causal Relationship',
+        label: 'combined with (KOMBI integration)',
+        shortLabel: 'combined with',
+      };
+  }
+}
+
+export function getArrowTypeOptions(
+  lang: NomenclatureLang = 'de'
+): { category: EdgeCategory; label: string; layer: EdgeLayer }[] {
+  if (lang !== 'en') return ARROW_TYPE_OPTIONS;
+  return [
+    { category: 'problemFor', label: 'problem for / requires', layer: 'causal' },
+    { category: 'enables', label: 'enables / favors', layer: 'causal' },
+    { category: 'revised', label: 'revised', layer: 'flow' },
+    { category: 'carriedOver', label: 'carried over', layer: 'flow' },
+  ];
+}

@@ -39,8 +39,6 @@ import {
 } from '../utils/sgeAnalytics';
 import {
   ALL_STATUS_CODES,
-  OVERALL_SYSTEM_NAME,
-  SYSTEM_DOMAINS,
   buildKombiColorMap,
   buildKombiOutlineBoxShadow,
   formatLaneCodeAndLabel,
@@ -49,8 +47,10 @@ import {
   getCardBorderStyle,
   getKombiColor,
   getLaneDisplayName,
+  getOverallSystemName,
   getPerspectiveMarker,
   getSwatchForStatus,
+  getSystemDomains,
   getVariationShortLabel,
   makeCompactHeadline,
   resolveLaneSystemDomain,
@@ -59,6 +59,7 @@ import {
   stripRsePrefix,
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
+import { tr } from '../utils/i18n';
 import { ModalState } from './EntityEditModals';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
 import { ReferenceBarAndTable } from './ReferenceBarAndTable';
@@ -898,22 +899,22 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-900 px-4 py-2.5 text-white dark:border-slate-700 dark:bg-slate-950">
         <div className="flex items-center gap-2.5">
           <span className="rounded bg-blue-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-300 ring-1 ring-blue-400/40">
-            Gesamtsystem
+            {tr(lang, 'Gesamtsystem', 'Overall System')}
           </span>
-          <h2 className="text-sm font-bold tracking-tight">{OVERALL_SYSTEM_NAME}</h2>
+          <h2 className="text-sm font-bold tracking-tight">{getOverallSystemName(lang)}</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-300">
           <div
             role="group"
             data-export-hide="true"
-            aria-label="Anlagenteil auswählen"
+            aria-label={tr(lang, 'Anlagenteil auswählen', 'Select system domain')}
             className="inline-flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800/90 p-0.5 font-sans text-[11px]"
           >
             {(
               [
-                { id: 'all' as const, label: 'Alle' },
-                { id: 'waschanlage' as const, label: 'Waschanlage' },
-                { id: 'sortiermodul' as const, label: 'Sortiermodul' },
+                { id: 'all' as const, label: tr(lang, 'Alle', 'All') },
+                { id: 'waschanlage' as const, label: tr(lang, 'Waschanlage', 'Washing System') },
+                { id: 'sortiermodul' as const, label: tr(lang, 'Sortiermodul', 'Sorting Module') },
               ]
             ).map((opt) => (
               <button
@@ -941,7 +942,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
       </div>
 
       <div className="space-y-4">
-        {SYSTEM_DOMAINS.filter(
+        {getSystemDomains(lang).filter(
           (domain) => domainFilter === 'all' || domain.id === domainFilter
         ).map((domain) => {
           const domainLanes = lanesByDomain[domain.id];
@@ -990,7 +991,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                 </button>
                 <div className="flex items-center gap-2 text-[11px] font-mono">
                   <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                    {domainLanes.length} Spuren · {domainActiveCount} aktiv
+                    {domainLanes.length} {tr(lang, 'Spuren', 'Lanes')} · {domainActiveCount} {tr(lang, 'aktiv', 'active')}
                   </span>
                   {isEdit && (
                     <button
@@ -1016,8 +1017,12 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
 
               {!isDomCollapsed && domainLanes.length === 0 && (
                 <div className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
-                  Noch keine Spuren/RSE für <strong>{domain.title}</strong> geladen (im Datenmodell
-                  & Excel-Template über <code>Systembereich = Waschanlage</code> vorbereitet).
+                  {tr(lang, 'Noch keine Spuren/RSE für', 'No lanes/RSEs loaded yet for')} <strong>{domain.title}</strong>{' '}
+                  {tr(
+                    lang,
+                    'geladen (im Datenmodell & Excel-Template über Systembereich = Waschanlage vorbereitet).',
+                    '(prepared in the data model & Excel template via System Domain = Washing System).'
+                  )}
                 </div>
               )}
 
@@ -1026,8 +1031,8 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                   {domainLanes.map((spurId) => {
           const laneItems = activeByLane.get(spurId) ?? [];
           const dash = dashboardBySpur.get(spurId);
-          const { code } = formatLaneCodeAndLabel(spurId);
-          const laneTitle = getLaneDisplayName(spurId, dash?.name);
+          const { code } = formatLaneCodeAndLabel(spurId, lang);
+          const laneTitle = getLaneDisplayName(spurId, dash?.name, lang);
           const isExpanded = expandedLanes.has(spurId);
 
           if (searchMatchesRse && laneItems.length === 0) return null;
@@ -1074,7 +1079,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
 
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums shrink-0">
                   <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                    {laneItems.length} aktiv
+                    {laneItems.length} {tr(lang, 'aktiv', 'active')}
                   </span>
                   {changedInVersion > 0 && (
                     <span
@@ -1085,7 +1090,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                       }}
                       className="rounded-md border px-2 py-0.5 font-semibold"
                     >
-                      {changedInVersion} geändert
+                      {changedInVersion} {tr(lang, 'geändert', 'changed')}
                     </span>
                   )}
                   {udInVersion > 0 && (
@@ -1116,7 +1121,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenModal({ kind: 'edit-spur', spur: dash })}
-                      title="Spur bearbeiten"
+                      title={tr(lang, 'Spur bearbeiten', 'Edit lane')}
                       className="rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
@@ -1146,13 +1151,13 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                   <div className="grid gap-2 md:grid-cols-2">
                     <div>
                       <span className="font-semibold text-slate-600 dark:text-slate-400">
-                        Rolle im Gesamtsystem:{' '}
+                        {tr(lang, 'Rolle im Gesamtsystem:', 'Role in Overall System:')}{' '}
                       </span>
                       <span className="text-slate-800 dark:text-slate-200">{dash.role}</span>
                     </div>
                     <div>
                       <span className="font-semibold text-slate-600 dark:text-slate-400">
-                        SGE-Reifegrad:{' '}
+                        {tr(lang, 'SGE-Reifegrad:', 'SGE Maturity:')}{' '}
                       </span>
                       <span className="text-slate-800 dark:text-slate-200">
                         {dash.maturitySummary}
@@ -1165,7 +1170,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
               <div className="p-3">
                 {laneItems.length === 0 ? (
                   <p className="py-2 text-xs italic text-slate-400 dark:text-slate-500">
-                    Keine aktiven RSE in dieser Spur bei{' '}
+                    {tr(lang, 'Keine aktiven RSE in dieser Spur bei', 'No active RSEs in this lane at')}{' '}
                     {formatSgeCodeUnicode(selectedVersion.engineeringGenId)}.
                   </p>
                 ) : (
@@ -1197,7 +1202,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             <div className="flex items-center gap-2">
               <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
               <h3 className="text-sm font-bold text-red-900 dark:text-red-200">
-                Entfernte / Ersetzte RSE (Stand{' '}
+                {tr(lang, 'Entfernte / Ersetzte RSE (Stand', 'Removed / Replaced RSEs (as of')}{' '}
                 {formatSgeCodeUnicode(selectedVersion.engineeringGenId)})
               </h3>
               <span className="rounded-full bg-red-200/80 px-2 py-0.5 font-mono text-[11px] font-bold text-red-900 dark:bg-red-900/70 dark:text-red-100">
@@ -1222,7 +1227,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             <span className="inline-flex items-center gap-2">
               <Clock className="h-3.5 w-3.5" />
               <span>
-                Noch nicht eingeführte RSE bei{' '}
+                {tr(lang, 'Noch nicht eingeführte RSE bei', 'RSEs not yet introduced at')}{' '}
                 {formatSgeCodeUnicode(selectedVersion.engineeringGenId)}:{' '}
                 <strong className="font-mono">{futureList.length}</strong>
               </span>

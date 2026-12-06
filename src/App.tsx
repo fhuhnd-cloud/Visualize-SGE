@@ -1041,6 +1041,7 @@ export default function App() {
           sourceName={dataset.sourceName}
           isBundledDefault={dataset.isBundledDefault && changeCount === 0}
           report={report}
+          lang={lang}
           isExpanded={integrityOpen}
           onToggleExpand={() => {
             setIntegrityManualOpen(true);
@@ -1318,6 +1319,7 @@ export default function App() {
               <IntegrationsAndMediaView
                 dataset={displayDataset}
                 appMode={appMode}
+                lang={lang}
                 palette={palette}
                 mediaMap={mediaMap}
                 onSelectRse={(id) => openRseDetail(id)}
@@ -1341,6 +1343,7 @@ export default function App() {
                 <DataTablesView
                   dataset={displayDataset}
                   appMode={appMode}
+                  lang={lang}
                   palette={palette}
                   onSelectRse={(id) => openRseDetail(id)}
                   onOpenModal={setModal}

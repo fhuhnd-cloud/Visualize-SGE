@@ -11,8 +11,10 @@ import {
   CustomPalette,
   MediaAttachment,
   MicroIterationEditPatch,
+  NomenclatureLang,
   SgeDataset,
 } from '../types/sge';
+import { tr } from '../utils/i18n';
 import { ModalState } from './EntityEditModals';
 import { EventMediaCarousel } from './EventMediaCarousel';
 import { LightboxPayload } from './LightboxModal';
@@ -22,6 +24,7 @@ import { ScrollToTopButton } from './ScrollToTopButton';
 interface IntegrationsAndMediaViewProps {
   dataset: SgeDataset;
   appMode: AppMode;
+  lang?: NomenclatureLang;
   palette: CustomPalette;
   mediaMap: Record<string, MediaAttachment>;
   onSelectRse: (rseId: string) => void;
@@ -38,6 +41,7 @@ type MediaSlotFilter = 'events' | 'all_micro' | 'uploaded';
 export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> = ({
   dataset,
   appMode,
+  lang = 'de',
   palette,
   mediaMap,
   onSelectRse,
@@ -92,11 +96,14 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
           <div>
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
               <Link2 className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-              <span>Bauteil-Integrationen (KOMBI-01 bis KOMBI-06)</span>
+              <span>{tr(lang, 'Bauteil-Integrationen (KOMBI-01 bis KOMBI-06)', 'Component Integrations (KOMBI-01 to KOMBI-06)')}</span>
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Spurübergreifende Funktionsintegrationen – Klick auf ein RSE öffnet direkt dessen
-              vollständigen Deep-Dive.
+              {tr(
+                lang,
+                'Spurübergreifende Funktionsintegrationen – Klick auf ein RSE öffnet direkt dessen vollständigen Deep-Dive.',
+                'Cross-lane function integrations – click an RSE to open its full deep dive directly.'
+              )}
             </p>
           </div>
         </div>
@@ -185,20 +192,22 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
           <div>
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
               <Camera className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <span>Foto-Verwaltung (IndexedDB)</span>
+              <span>{tr(lang, 'Foto-Verwaltung (IndexedDB)', 'Photo Management (IndexedDB)')}</span>
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Lokale Fotos: <strong className="font-mono">{uploadedTotalCount}</strong> (per Export als ZIP in{' '}
-              <code className="font-mono text-[11px]">public/media/</code> sicherbar)
+              {tr(lang, 'Lokale Fotos:', 'Local photos:')} <strong className="font-mono">{uploadedTotalCount}</strong> (
+              {tr(lang, 'per Export als ZIP in', 'exportable as ZIP in')}{' '}
+              <code className="font-mono text-[11px]">public/media/</code>
+              {tr(lang, ' sicherbar)', ')')}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { id: 'uploaded', label: `Hochgeladen (${uploadedTotalCount})` },
-                { id: 'events', label: `Event-Medien (${eventsWithMediaRef.length})` },
-                { id: 'all_micro', label: `Mikro-Iterationen (${realMicroIterations.length})` },
+                { id: 'uploaded', label: `${tr(lang, 'Hochgeladen', 'Uploaded')} (${uploadedTotalCount})` },
+                { id: 'events', label: `${tr(lang, 'Event-Medien', 'Event Media')} (${eventsWithMediaRef.length})` },
+                { id: 'all_micro', label: `${tr(lang, 'Mikro-Iterationen', 'Micro-Iterations')} (${realMicroIterations.length})` },
               ] as const
             ).map((tab) => (
               <button
@@ -379,10 +388,13 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
             (uploadedTotalCount === 0 ? (
               <div className="col-span-full flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 py-10 text-center text-xs text-slate-500 dark:border-slate-700">
                 <RefreshCw className="h-6 w-6 opacity-40" />
-                <p className="mt-2 font-medium">Noch keine lokalen Fotos hochgeladen.</p>
+                <p className="mt-2 font-medium">{tr(lang, 'Noch keine lokalen Fotos hochgeladen.', 'No local photos uploaded yet.')}</p>
                 <p className="mt-0.5 text-[11px]">
-                  Ziehen Sie PNG/JPG/WebP-Dateien auf beliebige Platzhalter-, Event- oder
-                  KOMBI-Dropzones.
+                  {tr(
+                    lang,
+                    'Ziehen Sie PNG/JPG/WebP-Dateien auf beliebige Platzhalter-, Event- oder KOMBI-Dropzones.',
+                    'Drag and drop PNG/JPG/WebP files onto any placeholder, event, or KOMBI dropzone.'
+                  )}
                 </p>
               </div>
             ) : (

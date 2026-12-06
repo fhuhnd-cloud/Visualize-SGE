@@ -22,14 +22,15 @@ import {
 import { VersionKpiSnapshot } from '../utils/sgeAnalytics';
 import {
   DEFAULT_SGE_PALETTE,
-  ISEM_LEGEND_ITEMS,
-  MODEL_SGE_LEGEND_ITEMS,
-  SGE_LEGEND_ITEMS,
   VARIATION_MARKER_COLORS,
   formatSgeCodeUnicode,
   formatVariationCode,
+  getIsemLegendItems,
+  getModelSgeLegendItems,
+  getSgeLegendItems,
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
+import { tr } from '../utils/i18n';
 import { ModalState } from './EntityEditModals';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
 
@@ -112,8 +113,8 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                 type="button"
                 disabled={selectedVersionIndex <= 0}
                 onClick={() => onSelectVersionIndex(Math.max(0, selectedVersionIndex - 1))}
-                aria-label="Vorherige System-Version"
-                title="Vorherige Generation (←)"
+                aria-label={tr(lang, 'Vorherige System-Version', 'Previous system version')}
+                title={tr(lang, 'Vorherige Generation (←)', 'Previous generation (←)')}
                 className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -124,8 +125,8 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                 onClick={() =>
                   onSelectVersionIndex(Math.min(versions.length - 1, selectedVersionIndex + 1))
                 }
-                aria-label="Nächste System-Version"
-                title="Nächste Generation (→)"
+                aria-label={tr(lang, 'Nächste System-Version', 'Next system version')}
+                title={tr(lang, 'Nächste Generation (→)', 'Next generation (→)')}
                 className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -144,7 +145,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                 step={1}
                 value={selectedVersionIndex}
                 onChange={(e) => onSelectVersionIndex(Number(e.target.value))}
-                aria-label="System-Generation auswählen"
+                aria-label={tr(lang, 'System-Generation auswählen', 'Select system generation')}
                 className="h-1.5 w-32 cursor-pointer accent-blue-600 sm:w-44 dark:accent-blue-400"
               />
               <span className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -172,17 +173,17 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                   }`}
                 >
                   <Info className="h-3 w-3" />
-                  <span>Systemstand</span>
+                  <span>{tr(lang, 'Systemstand', 'System State')}</span>
                 </button>
                 {isEdit && onOpenModal && (
                   <button
                     type="button"
                     onClick={() => onOpenModal({ kind: 'edit-version', version: currentVersion })}
-                    title="Aktuelle Generation / Meilenstein bearbeiten"
+                    title={tr(lang, 'Aktuelle Generation / Meilenstein bearbeiten', 'Edit current generation / milestone')}
                     className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
                   >
                     <Edit3 className="h-3 w-3" />
-                    <span>Phase</span>
+                    <span>{tr(lang, 'Phase', 'Phase')}</span>
                   </button>
                 )}
               </div>
@@ -193,7 +194,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
           {kpi && (
             <div className="flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
               <span className="rounded-md border border-slate-200 bg-white px-2 py-1 font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                Aktiv: <strong className="font-mono">{kpi.activeCount}</strong>
+                {tr(lang, 'Aktiv:', 'Active:')} <strong className="font-mono">{kpi.activeCount}</strong>
               </span>
               <span
                 className="rounded-md border px-2 py-1 font-medium"
@@ -240,7 +241,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                     color: palette.REM.text,
                   }}
                 >
-                  Entfernt: <strong className="font-mono">{kpi.removedTotalCount}</strong>
+                  {tr(lang, 'Entfernt:', 'Removed:')} <strong className="font-mono">{kpi.removedTotalCount}</strong>
                 </span>
               )}
             </div>
@@ -288,13 +289,13 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                 </span>
               </div>
               <p className="mt-1 leading-relaxed text-slate-700 dark:text-slate-200">
-                {currentVersion.systemStateSummary || 'Keine Systemstand-Einordnung hinterlegt.'}
+                {currentVersion.systemStateSummary || tr(lang, 'Keine Systemstand-Einordnung hinterlegt.', 'No system state summary recorded.')}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setInfoOpen(false)}
-              aria-label="Systemstand schließen"
+              aria-label={tr(lang, 'Systemstand schließen', 'Close system state')}
               className="rounded p-1 text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 shrink-0"
             >
               <X className="h-3.5 w-3.5" />
@@ -309,7 +310,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           {colorMode === 'planning' ? (
             <>
-              {ISEM_LEGEND_ITEMS.map((item) => {
+              {getIsemLegendItems(lang).map((item) => {
                 const swatch = palette[item.group];
                 const isActive = activeColorFilters.includes(item.group);
                 const count = kpi?.countsByGroup[item.group] ?? 0;
@@ -321,7 +322,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                     type="button"
                     onClick={() => onToggleColorFilter(item.group)}
                     aria-pressed={isActive}
-                    title={`${item.codeLabel} – ${item.title}: ${item.subtitle} (Klicken zum Filtern/Hervorheben)`}
+                    title={`${item.codeLabel} – ${item.title}: ${item.subtitle} (${tr(lang, 'Klicken zum Filtern/Hervorheben', 'Click to filter/highlight')})`}
                     style={{
                       backgroundColor: swatch.bg,
                       borderColor: swatch.border,
@@ -359,9 +360,9 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                       ? 'bg-amber-500 text-white'
                       : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                   }`}
-                  title="Nur ungeplante Abweichungen (UD)"
+                  title={tr(lang, 'Nur ungeplante Abweichungen (UD)', 'Only Unplanned Deviations (UD)')}
                 >
-                  Nur UD
+                  {tr(lang, 'Nur UD', 'UD Only')}
                 </button>
                 <button
                   type="button"
@@ -377,15 +378,15 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                       ? 'bg-teal-600 text-white'
                       : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                   }`}
-                  title="Nur Funktionsintegrationen (KOMBI-xx)"
+                  title={tr(lang, 'Nur Funktionsintegrationen (KOMBI-xx)', 'Only Function Integrations (KOMBI-xx)')}
                 >
-                  Nur KOMBI
+                  {tr(lang, 'Nur KOMBI', 'KOMBI Only')}
                 </button>
               </div>
             </>
           ) : (
             <>
-              {MODEL_SGE_LEGEND_ITEMS.map((item) => {
+              {getModelSgeLegendItems(lang).map((item) => {
                 const vc = VARIATION_MARKER_COLORS[item.group];
                 const isActive = activeVariationFilters.includes(item.group);
                 const count = kpi?.countsBySgeFilter[item.group] ?? 0;
@@ -397,7 +398,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                     type="button"
                     onClick={() => onToggleVariationFilter?.(item.group)}
                     aria-pressed={isActive}
-                    title={`${item.codeLabel} – ${item.title}: ${item.subtitle} (Klicken zum Filtern/Hervorheben)`}
+                    title={`${item.codeLabel} – ${item.title}: ${item.subtitle} (${tr(lang, 'Klicken zum Filtern/Hervorheben', 'Click to filter/highlight')})`}
                     style={{
                       backgroundColor: vc.bg,
                       borderColor: vc.border,
@@ -433,8 +434,8 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="RSE, Event, KOMBI, U01..."
-              aria-label="SGE-Elemente durchsuchen"
+              placeholder={tr(lang, 'RSE, Event, KOMBI, U01...', 'RSE, Event, KOMBI, U01...')}
+              aria-label={tr(lang, 'SGE-Elemente durchsuchen', 'Search SGE elements')}
               className="h-7 w-44 rounded-md border border-slate-200 bg-slate-50 pl-8 pr-6 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:w-48"
             />
             {searchQuery && (
@@ -451,7 +452,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
           {/* Perspective Switcher: ISEM vs Model of SGE */}
           <div
             role="group"
-            aria-label="Perspektive umschalten"
+            aria-label={tr(lang, 'Perspektive umschalten', 'Switch perspective')}
             className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-800"
           >
             {(
@@ -480,7 +481,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
             <button
               type="button"
               onClick={() => setPaletteOpen((p) => !p)}
-              title="Benutzerdefinierte SGE-Farbpalette anpassen"
+              title={tr(lang, 'Benutzerdefinierte SGE-Farbpalette anpassen', 'Customize SGE color palette')}
               className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${
                 paletteOpen
                   ? 'border-blue-500 bg-blue-50 text-blue-800 dark:border-blue-400 dark:bg-blue-950/60 dark:text-blue-200'
@@ -496,7 +497,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
                     <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-                    <span>Custom SGE-Farbpalette</span>
+                    <span>{tr(lang, 'Custom SGE-Farbpalette', 'Custom SGE Color Palette')}</span>
                   </div>
                   <button
                     type="button"
@@ -504,12 +505,12 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline dark:text-blue-400"
                   >
                     <RotateCcw className="h-3 w-3" />
-                    <span>Standard</span>
+                    <span>{tr(lang, 'Standard', 'Default')}</span>
                   </button>
                 </div>
 
                 <div className="mt-2.5 space-y-2">
-                  {SGE_LEGEND_ITEMS.map((item) => {
+                  {getSgeLegendItems(lang).map((item) => {
                     const sw = palette[item.group];
                     return (
                       <div
@@ -540,7 +541,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
                             />
                           </label>
                           <label className="flex items-center gap-1 text-[10px] text-slate-500">
-                            <span>Rand</span>
+                            <span>{tr(lang, 'Rand', 'Border')}</span>
                             <input
                               type="color"
                               value={sw.border}

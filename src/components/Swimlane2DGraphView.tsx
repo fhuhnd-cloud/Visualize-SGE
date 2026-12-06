@@ -62,10 +62,6 @@ import {
   CAUSAL_EDGE_CATEGORIES,
   EDGE_STYLES,
   FLOW_EDGE_CATEGORIES,
-  ISEM_LEGEND_ITEMS,
-  MODEL_SGE_LEGEND_ITEMS,
-  OVERALL_SYSTEM_NAME,
-  SYSTEM_DOMAINS,
   VARIATION_MARKER_COLORS,
   buildKombiColorMap,
   buildKombiOutlineBoxShadow,
@@ -75,10 +71,15 @@ import {
   formatStatusCodeDisplay,
   formatVariationCode,
   getCardBorderStyle,
+  getEdgeStyle,
+  getIsemLegendItems,
   getKombiColor,
   getLaneDisplayName,
+  getModelSgeLegendItems,
+  getOverallSystemName,
   getPerspectiveMarker,
   getSwatchForStatus,
+  getSystemDomains,
   makeCompactHeadline,
   normalizeSgeCodeKey,
   resolveLaneSystemDomain,
@@ -87,6 +88,7 @@ import {
   stripRsePrefix,
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
+import { getLifecycleLabel, tr } from '../utils/i18n';
 import { CompactBarLegend } from './CompactBarLegend';
 import {
   DirectConnectionsStage,
@@ -2052,14 +2054,14 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             className="inline-flex items-center gap-1 rounded-md bg-violet-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-violet-700"
           >
             <GitBranch className="h-3 w-3" />
-            <span>Pfeil</span>
+            <span>{tr(lang, 'Pfeil', 'Arrow')}</span>
           </button>
           <button
             type="button"
             onClick={() =>
               onOpenModal({ kind: 'add-version', isNewProductGeneration: true })
             }
-            title="Neue Produktgeneration (Gₙ) hinzufügen"
+            title={tr(lang, 'Neue Produktgeneration (Gₙ) hinzufügen', 'Add new product generation (Gₙ)')}
             className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
           >
             <Plus className="h-3 w-3" />
@@ -2073,7 +2075,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-3 py-1 text-xs dark:border-slate-800 dark:bg-slate-950/60">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Pfeilfilter:
+              {tr(lang, 'Pfeilfilter:', 'Arrow Filters:')}
             </span>
 
             {/* Layer Presets: Nur Wirkbeziehungen | Nur Entwicklungsfluss */}
@@ -2092,14 +2094,18 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                 }
               }}
               aria-pressed={arrowMode === 'causal'}
-              title="Nur kausale Wirkbeziehungen anzeigen (Problem für / ermöglicht)"
+              title={tr(
+                lang,
+                'Nur kausale Wirkbeziehungen anzeigen (Problem für / ermöglicht)',
+                'Show only causal relationships (problem for / enables)'
+              )}
               className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition-all whitespace-nowrap ${
                 arrowMode === 'causal'
                   ? 'border-orange-500 bg-orange-50 text-orange-900 ring-2 ring-slate-900 ring-offset-1 dark:border-orange-600 dark:bg-orange-950/70 dark:text-orange-200 dark:ring-white'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
               }`}
             >
-              <span>Nur Wirkbeziehungen</span>
+              <span>{tr(lang, 'Nur Wirkbeziehungen', 'Causal Relations Only')}</span>
             </button>
 
             <button
@@ -2117,21 +2123,25 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                 }
               }}
               aria-pressed={arrowMode === 'flow'}
-              title="Nur Entwicklungsfluss anzeigen (überarbeitet / übernommen)"
+              title={tr(
+                lang,
+                'Nur Entwicklungsfluss anzeigen (überarbeitet / übernommen)',
+                'Show only development flow (revised / carried over)'
+              )}
               className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition-all whitespace-nowrap ${
                 arrowMode === 'flow'
                   ? 'border-blue-500 bg-blue-50 text-blue-900 ring-2 ring-slate-900 ring-offset-1 dark:border-blue-600 dark:bg-blue-950/70 dark:text-blue-200 dark:ring-white'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
               }`}
             >
-              <span>Nur Entwicklungsfluss</span>
+              <span>{tr(lang, 'Nur Entwicklungsfluss', 'Development Flow Only')}</span>
             </button>
 
             <span className="mx-0.5 h-3.5 w-px bg-slate-300 dark:bg-slate-700" />
 
             {/* 5 Individual Arrow Category Chips */}
             {ALL_EDGE_CATEGORIES.map((cat) => {
-              const st = EDGE_STYLES[cat];
+              const st = getEdgeStyle(cat, lang);
               const layerAllowed =
                 arrowMode === 'all' ||
                 arrowMode === 'focus' ||
@@ -2192,13 +2202,13 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                 className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-blue-700 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-950/60"
               >
                 <RotateCcw className="h-3 w-3" />
-                <span>Zurücksetzen</span>
+                <span>{tr(lang, 'Zurücksetzen', 'Reset')}</span>
               </button>
             )}
             <button
               type="button"
               onClick={closeArrowFilterRow}
-              title="Pfeilfilter-Zeile schließen"
+              title={tr(lang, 'Pfeilfilter-Zeile schließen', 'Close arrow filter row')}
               className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-800"
             >
               <X className="h-3.5 w-3.5" />
@@ -2215,7 +2225,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               {colorMode === 'planning' ? 'ISEM:' : 'SGE:'}
             </span>
             {colorMode === 'planning'
-              ? ISEM_LEGEND_ITEMS.map((item) => {
+              ? getIsemLegendItems(lang).map((item) => {
                   const sw = palette[item.group];
                   const isActive = activeColorFilters.includes(item.group);
                   const count = swimlaneFilterCounts.isem[item.group] ?? 0;
@@ -2249,7 +2259,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     </button>
                   );
                 })
-              : MODEL_SGE_LEGEND_ITEMS.map((item) => {
+              : getModelSgeLegendItems(lang).map((item) => {
                   const vc = VARIATION_MARKER_COLORS[item.group];
                   const isActive = activeVariationFilters.includes(item.group);
                   const count = swimlaneFilterCounts.sge[item.group] ?? 0;
@@ -2291,7 +2301,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               type="button"
               onClick={() => onToggleColorFilter('KOMBI')}
               aria-pressed={activeColorFilters.includes('KOMBI')}
-              title="KOMBI-Integration (Funktionsintegration mehrerer RSE in einem Bauteil)"
+              title={tr(
+                lang,
+                'KOMBI-Integration (Funktionsintegration mehrerer RSE in einem Bauteil)',
+                'KOMBI integration (function integration of multiple RSEs into one component)'
+              )}
               style={{
                 backgroundColor: palette.KOMBI.bg,
                 borderColor: palette.KOMBI.border,
@@ -2313,7 +2327,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               type="button"
               onClick={() => toggleLifecycleFilter('final')}
               aria-pressed={activeLifecycleFilters.includes('final')}
-              title="Finale Kacheln (grüner Rahmen + hellgrüne Füllung)"
+              title={tr(lang, 'Finale Kacheln (grüner Rahmen + hellgrüne Füllung)', 'Final tiles (green border + light green fill)')}
               className={`inline-flex items-center gap-1 rounded-md border-[1.5px] border-emerald-600 bg-emerald-50/85 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-950 transition-all whitespace-nowrap dark:bg-emerald-950/40 dark:text-emerald-200 ${
                 activeLifecycleFilters.includes('final')
                   ? 'ring-2 ring-slate-900 ring-offset-1 dark:ring-white'
@@ -2322,14 +2336,14 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     : 'hover:brightness-95'
               }`}
             >
-              <span>Final</span>
+              <span>{getLifecycleLabel('final', lang)}</span>
             </button>
 
             <button
               type="button"
               onClick={() => toggleLifecycleFilter('revised')}
               aria-pressed={activeLifecycleFilters.includes('revised')}
-              title="Überarbeitete Zwischenstände (dunkelgrauer Rahmen)"
+              title={tr(lang, 'Überarbeitete Zwischenstände (dunkelgrauer Rahmen)', 'Revised intermediate states (dark gray border)')}
               className={`inline-flex items-center gap-1 rounded-md border-[1.5px] border-slate-500 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-800 transition-all whitespace-nowrap dark:bg-slate-900 dark:text-slate-200 ${
                 activeLifecycleFilters.includes('revised')
                   ? 'ring-2 ring-slate-900 ring-offset-1 dark:ring-white'
@@ -2338,14 +2352,14 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     : 'hover:bg-slate-50'
               }`}
             >
-              <span>Überarbeitet</span>
+              <span>{getLifecycleLabel('revised', lang)}</span>
             </button>
 
             <button
               type="button"
               onClick={() => toggleLifecycleFilter('removed')}
               aria-pressed={activeLifecycleFilters.includes('removed')}
-              title="Entfernte / abgelöste Elemente (gestrichelter Rahmen)"
+              title={tr(lang, 'Entfernte / abgelöste Elemente (gestrichelter Rahmen)', 'Removed / superseded elements (dashed border)')}
               className={`inline-flex items-center gap-1 rounded-md border-[1.5px] border-dashed border-slate-500 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-800 transition-all whitespace-nowrap dark:bg-slate-900 dark:text-slate-200 ${
                 activeLifecycleFilters.includes('removed')
                   ? 'ring-2 ring-slate-900 ring-offset-1 dark:ring-white'
@@ -2354,7 +2368,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     : 'hover:bg-slate-50'
               }`}
             >
-              <span>Entfernt</span>
+              <span>{getLifecycleLabel('removed', lang)}</span>
             </button>
           </div>
 
@@ -2370,13 +2384,13 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                 className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-blue-700 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-950/60"
               >
                 <RotateCcw className="h-3 w-3" />
-                <span>Zurücksetzen</span>
+                <span>{tr(lang, 'Zurücksetzen', 'Reset')}</span>
               </button>
             )}
             <button
               type="button"
               onClick={closeCategoryFilterRow}
-              title="Kategorie-Filterzeile schließen"
+              title={tr(lang, 'Kategorie-Filterzeile schließen', 'Close category filter row')}
               className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-800"
             >
               <X className="h-3.5 w-3.5" />
@@ -2393,9 +2407,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
         >
           <div className="flex items-center gap-2.5">
             <span className="rounded bg-blue-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-300 ring-1 ring-blue-400/40">
-              Gesamtsystem
+              {tr(lang, 'Gesamtsystem', 'Overall System')}
             </span>
-            <span className="text-sm font-bold tracking-tight">{OVERALL_SYSTEM_NAME}</span>
+            <span className="text-sm font-bold tracking-tight">{getOverallSystemName(lang)}</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -2403,19 +2417,19 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             <div
               role="group"
               data-export-hide="true"
-              aria-label="Anlagenteil auswählen"
+              aria-label={tr(lang, 'Anlagenteil auswählen', 'Select system domain')}
               className="inline-flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800/90 p-0.5 text-[11px]"
             >
               {(
                 [
-                  { id: 'all' as const, label: 'Alle' },
+                  { id: 'all' as const, label: tr(lang, 'Alle', 'All') },
                   {
                     id: 'waschanlage' as const,
-                    label: `Waschanlage (${lanesByDomain.waschanlage.length})`,
+                    label: `${tr(lang, 'Waschanlage', 'Washing System')} (${lanesByDomain.waschanlage.length})`,
                   },
                   {
                     id: 'sortiermodul' as const,
-                    label: `Sortiermodul (${lanesByDomain.sortiermodul.length})`,
+                    label: `${tr(lang, 'Sortiermodul', 'Sorting Module')} (${lanesByDomain.sortiermodul.length})`,
                   },
                 ]
               ).map((opt) => (
@@ -2467,7 +2481,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     onClick={() =>
                       onOpenModal({ kind: 'add-version', isNewProductGeneration: true })
                     }
-                    title="Neue Produktgeneration (Gₙ) anlegen"
+                    title={tr(lang, 'Neue Produktgeneration (Gₙ) anlegen', 'Create new product generation (Gₙ)')}
                     className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-600 px-1.5 py-0.5 text-[9.5px] font-bold text-white hover:bg-emerald-700"
                   >
                     <Plus className="h-2.5 w-2.5" />
@@ -2477,11 +2491,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                 <div
                   role="separator"
                   aria-orientation="vertical"
-                  aria-label="Breite der ersten Spalte anpassen"
+                  aria-label={tr(lang, 'Breite der ersten Spalte anpassen', 'Resize first column width')}
                   data-export-hide="true"
                   onPointerDown={handleStartLabelColResize}
                   onDoubleClick={() => setCustomLabelWidthPx(null)}
-                  title="Spaltenbreite ziehen (Doppelklick zum Zurücksetzen)"
+                  title={tr(lang, 'Spaltenbreite ziehen (Doppelklick zum Zurücksetzen)', 'Drag column width (double-click to reset)')}
                   className={`absolute -right-[4px] top-0 z-30 h-full w-[8px] cursor-col-resize transition-colors ${
                     isResizingLabelCol ? 'bg-blue-500/40' : 'hover:bg-blue-500/30'
                   }`}
@@ -2523,7 +2537,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onReorderGeneration(grp.generationId, 'left')}
-                              title="Produktgeneration nach links verschieben"
+                              title={tr(lang, 'Produktgeneration nach links verschieben', 'Move product generation left')}
                               className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-700"
                             >
                               <ArrowLeft className="h-3 w-3" />
@@ -2533,7 +2547,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onReorderGeneration(grp.generationId, 'right')}
-                              title="Produktgeneration nach rechts verschieben"
+                              title={tr(lang, 'Produktgeneration nach rechts verschieben', 'Move product generation right')}
                               className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-700"
                             >
                               <ArrowRight className="h-3 w-3" />
@@ -2548,7 +2562,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                 defaultGenerationName: grp.generationName,
                               })
                             }
-                            title={`Neue Engineering-Generation (Eₙ,ₘ) in ${formatSgeCodeUnicode(grp.generationId)} hinzufügen`}
+                            title={tr(
+                              lang,
+                              `Neue Engineering-Generation (Eₙ,ₘ) in ${formatSgeCodeUnicode(grp.generationId)} hinzufügen`,
+                              `Add new engineering generation (Eₙ,ₘ) in ${formatSgeCodeUnicode(grp.generationId)}`
+                            )}
                             className="inline-flex items-center gap-0.5 rounded bg-blue-600 px-1 py-0.5 font-mono text-[9px] font-bold text-white hover:bg-blue-700"
                           >
                             <Plus className="h-2.5 w-2.5" />
@@ -2565,7 +2583,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                 columnCount: grp.versions.length,
                               })
                             }
-                            title={`Produktgeneration ${formatSgeCodeUnicode(grp.generationId)} bearbeiten`}
+                            title={tr(
+                              lang,
+                              `Produktgeneration ${formatSgeCodeUnicode(grp.generationId)} bearbeiten`,
+                              `Edit product generation ${formatSgeCodeUnicode(grp.generationId)}`
+                            )}
                             className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-700"
                           >
                             <Edit3 className="h-3 w-3" />
@@ -2576,13 +2598,21 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                               onClick={() => {
                                 if (
                                   window.confirm(
-                                    `Gesamte Produktgeneration "${formatSgeCodeUnicode(grp.generationId)}" (${grp.versions.length} Spalten) inkl. zugehöriger Events wirklich entfernen?`
+                                    tr(
+                                      lang,
+                                      `Gesamte Produktgeneration "${formatSgeCodeUnicode(grp.generationId)}" (${grp.versions.length} Spalten) inkl. zugehöriger Events wirklich entfernen?`,
+                                      `Really remove entire product generation "${formatSgeCodeUnicode(grp.generationId)}" (${grp.versions.length} columns) incl. associated events?`
+                                    )
                                   )
                                 ) {
                                   onDeleteGeneration(grp.generationId);
                                 }
                               }}
-                              title={`Produktgeneration ${formatSgeCodeUnicode(grp.generationId)} entfernen`}
+                              title={tr(
+                                lang,
+                                `Produktgeneration ${formatSgeCodeUnicode(grp.generationId)} entfernen`,
+                                `Remove product generation ${formatSgeCodeUnicode(grp.generationId)}`
+                              )}
                               className="rounded p-0.5 text-red-500 hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-950/60"
                             >
                               <Trash2 className="h-3 w-3" />
@@ -2598,19 +2628,23 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                           className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 shrink-0 whitespace-nowrap"
                           title={
                             isCollapsed
-                              ? `Entwicklungsgenerationen (${grp.versions.map((v) => formatSgeCodeUnicode(v.engineeringGenId)).join(', ')}) einblenden`
-                              : `Entwicklungsgenerationen ausblenden`
+                              ? tr(
+                                  lang,
+                                  `Entwicklungsgenerationen (${grp.versions.map((v) => formatSgeCodeUnicode(v.engineeringGenId)).join(', ')}) einblenden`,
+                                  `Show engineering generations (${grp.versions.map((v) => formatSgeCodeUnicode(v.engineeringGenId)).join(', ')})`
+                                )
+                              : tr(lang, 'Entwicklungsgenerationen ausblenden', 'Hide engineering generations')
                           }
                         >
                           {isCollapsed ? (
                             <>
                               <ChevronRight className="h-3 w-3 shrink-0" />
-                              <span>Entwicklungsgenerationen einblenden</span>
+                              <span>{tr(lang, 'Entwicklungsgenerationen einblenden', 'Show Engineering Generations')}</span>
                             </>
                           ) : (
                             <>
                               <ChevronDown className="h-3 w-3 shrink-0" />
-                              <span>Entwicklungsgenerationen ausblenden</span>
+                              <span>{tr(lang, 'Entwicklungsgenerationen ausblenden', 'Hide Engineering Generations')}</span>
                             </>
                           )}
                         </button>
@@ -2629,15 +2663,15 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             className="grid items-stretch border-t border-slate-200 bg-sky-50/75 dark:border-slate-700 dark:bg-slate-800/80"
           >
             <div className="relative flex items-center border-r border-slate-200/90 px-2.5 py-1 text-xs font-bold text-slate-800 dark:border-slate-700 dark:text-slate-100">
-              <span className="truncate">Teilsystem / RSE</span>
+              <span className="truncate">{tr(lang, 'Teilsystem / RSE', 'Subsystem / RSE')}</span>
               <div
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="Breite der ersten Spalte (RSE-Bezeichnungen) anpassen"
+                aria-label={tr(lang, 'Breite der ersten Spalte (RSE-Bezeichnungen) anpassen', 'Resize first column (RSE labels)')}
                 data-export-hide="true"
                 onPointerDown={handleStartLabelColResize}
                 onDoubleClick={() => setCustomLabelWidthPx(null)}
-                title="Spaltenbreite ziehen (Doppelklick zum Zurücksetzen)"
+                title={tr(lang, 'Spaltenbreite ziehen (Doppelklick zum Zurücksetzen)', 'Drag column width (double-click to reset)')}
                 className={`group/resizer absolute -right-[4px] top-0 z-30 flex h-full w-[9px] cursor-col-resize items-center justify-center transition-colors ${
                   isResizingLabelCol ? 'bg-blue-500/35' : 'hover:bg-blue-500/25'
                 }`}
@@ -2688,7 +2722,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                               onClick={() =>
                                 onReorderVersion(col.primaryVersion.versionKey, 'left')
                               }
-                              title="Spalte nach links verschieben"
+                              title={tr(lang, 'Spalte nach links verschieben', 'Move column left')}
                               className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
                             >
                               <ArrowLeft className="h-2.5 w-2.5" />
@@ -2700,7 +2734,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                               onClick={() =>
                                 onReorderVersion(col.primaryVersion.versionKey, 'right')
                               }
-                              title="Spalte nach rechts verschieben"
+                              title={tr(lang, 'Spalte nach rechts verschieben', 'Move column right')}
                               className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
                             >
                               <ArrowRight className="h-2.5 w-2.5" />
@@ -2711,7 +2745,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                             onClick={() =>
                               onOpenModal({ kind: 'edit-version', version: col.primaryVersion })
                             }
-                            title="Spalte bearbeiten"
+                            title={tr(lang, 'Spalte bearbeiten', 'Edit column')}
                             className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
                           >
                             <Edit3 className="h-2.5 w-2.5" />
@@ -2722,13 +2756,17 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                               onClick={() => {
                                 if (
                                   window.confirm(
-                                    `Spalte "${formatSgeCodeUnicode(col.labelTop)} (${col.labelSub})" inkl. zugehöriger Events wirklich entfernen?`
+                                    tr(
+                                      lang,
+                                      `Spalte "${formatSgeCodeUnicode(col.labelTop)} (${col.labelSub})" inkl. zugehöriger Events wirklich entfernen?`,
+                                      `Really remove column "${formatSgeCodeUnicode(col.labelTop)} (${col.labelSub})" incl. associated events?`
+                                    )
                                   )
                                 ) {
                                   onDeleteVersion(col.primaryVersion.versionKey);
                                 }
                               }}
-                              title="Spalte entfernen"
+                              title={tr(lang, 'Spalte entfernen', 'Remove column')}
                               className="rounded p-0.5 text-red-400 hover:bg-red-100 hover:text-red-700"
                             >
                               <Trash2 className="h-2.5 w-2.5" />
@@ -3101,7 +3139,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
           {/* Y-AXIS: TWO-LEVEL SYSTEM HIERARCHY (Filtered by domainFilter: Alle | Waschanlage | Sortiermodul) */}
           <div className="divide-y-2 divide-slate-300 rounded-b-xl border-x border-b border-slate-300 bg-white/95 dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-900/95">
-            {SYSTEM_DOMAINS.filter(
+            {getSystemDomains(lang).filter(
               (domain) => domainFilter === 'all' || domain.id === domainFilter
             ).map((domain) => {
               const domainLanes = lanesByDomain[domain.id];
@@ -3155,7 +3193,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                             — {domain.subtitle}
                           </span>
                           <span className="rounded-full border border-slate-300/80 bg-white/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                            {domainLanes.length} Spuren · {domainRseCount} RSE
+                            {domainLanes.length} {tr(lang, 'Spuren', 'Lanes')} · {domainRseCount} RSE
                           </span>
                         </button>
 
@@ -3175,7 +3213,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                             className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                           >
                             <Plus className="h-3 w-3" />
-                            <span>RSE in {domain.title}</span>
+                            <span>{`RSE in ${domain.title}`}</span>
                           </button>
                         )}
                       </div>
@@ -3186,10 +3224,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                   {!isDomainCollapsed && domainLanes.length === 0 && (
                     <div className="flex items-center justify-between gap-3 bg-sky-50/25 px-5 py-3 text-xs text-slate-500 dark:bg-sky-950/10 dark:text-slate-400">
                       <span>
-                        Bereich <strong>{domain.title}</strong> ({domain.subtitle}) ist im Datenmodell
-                        und Excel-Template (<code>Systembereich = Waschanlage</code>, z. B.{' '}
-                        <code>W1_Waschmodul</code>) vorgesehen. Importieren Sie entsprechende Spuren
-                        oder legen Sie im Bearbeitungsmodus neue RSE an.
+                        {tr(lang, 'Bereich', 'Domain')} <strong>{domain.title}</strong> ({domain.subtitle}){' '}
+                        {tr(
+                          lang,
+                          'ist im Datenmodell und Excel-Template (Systembereich = Waschanlage, z. B. W1_Waschmodul) vorgesehen. Importieren Sie entsprechende Spuren oder legen Sie im Bearbeitungsmodus neue RSE an.',
+                          'is supported in the data model and Excel template (System Domain = Washing System, e.g., W1_Waschmodul). Import matching lanes or add new RSEs in edit mode.'
+                        )}
                       </span>
                       {isEdit && (
                         <button
@@ -3200,7 +3240,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                           className="inline-flex shrink-0 items-center gap-1 rounded-md bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700"
                         >
                           <Plus className="h-3 w-3" />
-                          <span>Erstes Waschanlagen-RSE</span>
+                          <span>{tr(lang, 'Erstes Waschanlagen-RSE', 'First Washing System RSE')}</span>
                         </button>
                       )}
                     </div>
@@ -3215,8 +3255,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
 
                         const isCollapsed = collapsedLanes.has(spurId);
                         const dash = dashboardBySpur.get(spurId);
-                        const { code } = formatLaneCodeAndLabel(spurId);
-                        const laneName = getLaneDisplayName(spurId, dash?.name);
+                        const { code } = formatLaneCodeAndLabel(spurId, lang);
+                        const laneName = getLaneDisplayName(spurId, dash?.name, lang);
                         const isLaneDeepDive = deepDiveLanes.has(spurId);
                         const laneDetailLevel: DetailLevel = isLaneDeepDive ? 3 : detailLevel;
                         const isLaneTight = laneDetailLevel <= 1;
@@ -3287,13 +3327,13 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                       aria-pressed={isLaneDeepDive}
                                       aria-label={
                                         isLaneDeepDive
-                                          ? 'Deep Dive für diese Spur beenden'
-                                          : 'Nur diese Spur in den Deep Dive ausklappen'
+                                          ? tr(lang, 'Deep Dive für diese Spur beenden', 'Exit deep dive for this lane')
+                                          : tr(lang, 'Nur diese Spur in den Deep Dive ausklappen', 'Expand only this lane into deep dive')
                                       }
                                       title={
                                         isLaneDeepDive
-                                          ? 'Deep Dive für diese Spur beenden'
-                                          : 'Nur diese Spur in den Deep Dive ausklappen'
+                                          ? tr(lang, 'Deep Dive für diese Spur beenden', 'Exit deep dive for this lane')
+                                          : tr(lang, 'Nur diese Spur in den Deep Dive ausklappen', 'Expand only this lane into deep dive')
                                       }
                                       className={`inline-flex items-center justify-center rounded border transition-colors ${
                                         detailLevel === 0 ? 'h-4 w-4' : 'h-5 w-5'
@@ -3332,7 +3372,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                 </div>
                                 {showLaneSummary && (
                                   <span className="pl-5 truncate text-[10px] font-medium text-indigo-800/80 dark:text-indigo-300/80">
-                                    Zusammenfassung ({laneRses.length} RSE)
+                                    {tr(lang, 'Zusammenfassung', 'Summary')} ({laneRses.length} RSE)
                                   </span>
                                 )}
                               </div>
@@ -3409,12 +3449,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                   const activeInLane = laneShare.activeCount;
                                   const summaryLine =
                                     laneShare.total === 0
-                                      ? 'Noch keine aktiven Elemente'
+                                      ? tr(lang, 'Noch keine aktiven Elemente', 'No active elements yet')
                                       : changedInLane > 0
-                                        ? `${changedInLane} Änderungen · ${cvInLane} Übernahmen`
+                                        ? tr(lang, `${changedInLane} Änderungen · ${cvInLane} Übernahmen`, `${changedInLane} changes · ${cvInLane} carryovers`)
                                         : col.generationId === 'G_1'
-                                          ? `Referenzstand (${activeInLane} RSE)`
-                                          : `${activeInLane} unverändert übernommen`;
+                                          ? tr(lang, `Referenzstand (${activeInLane} RSE)`, `Baseline (${activeInLane} RSEs)`)
+                                          : tr(lang, `${activeInLane} unverändert übernommen`, `${activeInLane} carried over unchanged`);
 
                                   return (
                                     <div
@@ -3518,7 +3558,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                 className="rounded-b-md border border-t-0 px-2.5 py-[3.5px] font-mono text-[8.5px] font-bold leading-none whitespace-nowrap"
                                               >
                                                 {colorMode === 'variation'
-                                                  ? `G₁ Referenz ${baseCount}`
+                                                  ? tr(lang, `G₁ Referenz ${baseCount}`, `G₁ Reference ${baseCount}`)
                                                   : `BASE ${baseCount}`}
                                               </span>
                                             );
@@ -3616,7 +3656,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                   >
                                     {devCount > 0 ? (
                                       <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 shadow-2xs dark:bg-slate-900 dark:text-slate-200">
-                                        <span>{devCount} Änderungen</span>
+                                        <span>{devCount} {tr(lang, 'Änderungen', 'Changes')}</span>
                                       </span>
                                     ) : (
                                       <span className="font-mono text-[10px] text-slate-400">·</span>
@@ -3727,13 +3767,13 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                             aria-pressed={isRseDeepDive}
                                             aria-label={
                                               isRseDeepDive
-                                                ? `Deep Dive für ${rse.rseId} beenden`
-                                                : `${rse.rseId} in den Deep Dive ausklappen`
+                                                ? tr(lang, `Deep Dive für ${rse.rseId} beenden`, `Exit deep dive for ${rse.rseId}`)
+                                                : tr(lang, `${rse.rseId} in den Deep Dive ausklappen`, `Expand ${rse.rseId} into deep dive`)
                                             }
                                             title={
                                               isRseDeepDive
-                                                ? `Deep Dive für ${rse.rseId} beenden`
-                                                : `${rse.rseId} in den Deep Dive ausklappen`
+                                                ? tr(lang, `Deep Dive für ${rse.rseId} beenden`, `Exit deep dive for ${rse.rseId}`)
+                                                : tr(lang, `${rse.rseId} in den Deep Dive ausklappen`, `Expand ${rse.rseId} into deep dive`)
                                             }
                                             className={`inline-flex items-center justify-center rounded border transition-colors ${
                                               isRowMinimal ? 'h-[15px] w-[15px]' : 'h-5 w-5'
@@ -3985,7 +4025,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         const sublineLeft =
                                           primaryStep?.stepType ||
                                           (incomingArrow
-                                            ? EDGE_STYLES[incomingArrow.category].shortLabel
+                                            ? getEdgeStyle(incomingArrow.category, lang).shortLabel
                                             : perspMarker.shortCode);
                                         const tileSeqNum = tileNumberByNodeKey.get(
                                           `${rse.rseId}::${col.primaryVersion.versionKey}`
@@ -4190,13 +4230,13 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   <div className="mb-1 flex items-center justify-between gap-1 border-b border-slate-200/80 pb-1 dark:border-slate-700/80">
                                                     <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-800 dark:text-slate-100">
                                                       <Link2 className="h-3 w-3 text-teal-600 dark:text-teal-400" />
-                                                      <span>Kombiniert mit:</span>
+                                                      <span>{tr(lang, 'Kombiniert mit:', 'Combined with:')}</span>
                                                     </span>
                                                     <button
                                                       type="button"
                                                       data-export-hide="true"
                                                       onClick={() => setKombiMenuNodeKey(null)}
-                                                      title="Schließen"
+                                                      title={tr(lang, 'Schließen', 'Close')}
                                                       className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
                                                     >
                                                       <X className="h-3 w-3" />
@@ -4315,8 +4355,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                         }}
                                                         title={
                                                           colorMode === 'planning'
-                                                            ? `${rseTab.totalRse} betroffene Systemelemente – Details öffnen`
-                                                            : `${rseTab.totalRse} betroffene Systemelemente${rseTab.addedCount ? `, +${rseTab.addedCount} neu` : ''}${rseTab.removedCount ? `, ×${rseTab.removedCount} entfallen` : ''} – Details öffnen`
+                                                            ? tr(lang, `${rseTab.totalRse} betroffene Systemelemente – Details öffnen`, `${rseTab.totalRse} affected system elements – open details`)
+                                                            : tr(lang, `${rseTab.totalRse} betroffene Systemelemente${rseTab.addedCount ? `, +${rseTab.addedCount} neu` : ''}${rseTab.removedCount ? `, ×${rseTab.removedCount} entfallen` : ''} – Details öffnen`, `${rseTab.totalRse} affected system elements${rseTab.addedCount ? `, +${rseTab.addedCount} new` : ''}${rseTab.removedCount ? `, ×${rseTab.removedCount} removed` : ''} – open details`)
                                                         }
                                                         className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-slate-50 px-1.5 py-[2.5px] font-mono text-[8.5px] font-bold leading-none text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                                                       >
@@ -4343,7 +4383,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                           setSelectedNodeKey(nodeKey);
                                                           onSelectRse(rse.rseId, verIdx, 'micros');
                                                         }}
-                                                        title={`${micros.length} Mikro-Iterationen${uniqueMicroBoxLabels.length > 0 ? ` (${uniqueMicroBoxLabels.join(', ')})` : ''} – direkt zu Mikro-Iterationen springen`}
+                                                        title={tr(
+                                                          lang,
+                                                          `${micros.length} Mikro-Iterationen${uniqueMicroBoxLabels.length > 0 ? ` (${uniqueMicroBoxLabels.join(', ')})` : ''} – direkt zu Mikro-Iterationen springen`,
+                                                          `${micros.length} micro-iterations${uniqueMicroBoxLabels.length > 0 ? ` (${uniqueMicroBoxLabels.join(', ')})` : ''} – jump to micro-iterations`
+                                                        )}
                                                         className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-blue-300 bg-blue-50 px-1.5 py-[2.5px] font-mono text-[8.5px] font-bold leading-none text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
                                                       >
                                                         <RefreshCw className="h-2.5 w-2.5 shrink-0 text-blue-600 dark:text-blue-400" />
@@ -4359,7 +4403,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                           setSelectedNodeKey(nodeKey);
                                                           onSelectRse(rse.rseId, verIdx, 'causes');
                                                         }}
-                                                        title={`${flapCount} Tests, Ursachen & Befunde – direkt zu Befunden springen`}
+                                                        title={tr(
+                                                          lang,
+                                                          `${flapCount} Tests, Ursachen & Befunde – direkt zu Befunden springen`,
+                                                          `${flapCount} tests, causes & findings – jump to findings`
+                                                        )}
                                                         className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-white px-1.5 py-[2.5px] font-mono text-[8.5px] font-extrabold leading-none text-slate-950 transition-colors hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
                                                       >
                                                         <FlaskConical className="h-2.5 w-2.5 shrink-0 text-slate-950 dark:text-slate-100" />
@@ -4541,7 +4589,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                                 e.stopPropagation();
                                                                 collapseSingleCard();
                                                               }}
-                                                              title="Kachel wieder einklappen"
+                                                              title={tr(lang, 'Kachel wieder einklappen', 'Collapse tile')}
                                                               className="inline-flex h-4 w-4 items-center justify-center rounded border border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200"
                                                             >
                                                               <Minimize2 className="h-2.5 w-2.5" />
@@ -4556,7 +4604,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                                   setQuickPhotoEventId(activeEv.eventId);
                                                                   quickPhotoInputRef.current?.click();
                                                                 }}
-                                                                title={`Foto zu ${seqLabel} hinzufügen`}
+                                                                title={tr(lang, `Foto zu ${seqLabel} hinzufügen`, `Add photo to ${seqLabel}`)}
                                                                 className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
                                                               >
                                                                 <Camera className="h-2.5 w-2.5" />
@@ -4573,7 +4621,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                                     existing: activeEv,
                                                                   });
                                                                 }}
-                                                                title="Schritt / Soll-Ist bearbeiten"
+                                                                title={tr(lang, 'Schritt / Soll-Ist bearbeiten', 'Edit step / target-actual')}
                                                                 className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
                                                               >
                                                                 <Edit3 className="h-2.5 w-2.5" />
@@ -4625,8 +4673,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                               e.stopPropagation();
                                                               collapseSingleCard();
                                                             }}
-                                                            title="Diese Kachel einklappen"
-                                                            aria-label="Diese Kachel einklappen"
+                                                            title={tr(lang, 'Diese Kachel einklappen', 'Collapse this tile')}
+                                                            aria-label={tr(lang, 'Diese Kachel einklappen', 'Collapse this tile')}
                                                             className="inline-flex h-4 w-4 items-center justify-center rounded border border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
                                                           >
                                                             <Minimize2 className="h-2.5 w-2.5" />
@@ -4831,7 +4879,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                       <div className="w-full space-y-1 border-t border-slate-100 px-2.5 pb-2 pt-1.5 dark:border-slate-800">
                                                         {rowDetailLevel === 3 && activeEv.rationale && (
                                                           <p className="w-full line-clamp-2 text-[10px] italic text-slate-500 dark:text-slate-400">
-                                                            Begründung: {activeEv.rationale}
+                                                            {tr(lang, 'Begründung:', 'Rationale:')} {activeEv.rationale}
                                                           </p>
                                                         )}
 
@@ -4839,11 +4887,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                           activeEv.actualValue) && (
                                                           <div className="flex w-full items-center justify-between gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-[9.5px] text-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
                                                             <span className="truncate font-sans font-medium text-slate-500">
-                                                              {activeEv.metricLabel || 'Kennwert'}
+                                                              {activeEv.metricLabel || tr(lang, 'Kennwert', 'Metric')}
                                                             </span>
                                                             <span className="shrink-0 font-bold">
-                                                              Soll {activeEv.plannedValue || '—'} →
-                                                              Ist {activeEv.actualValue || '—'}{' '}
+                                                              {tr(lang, 'Soll', 'Target')} {activeEv.plannedValue || '—'} →
+                                                              {tr(lang, 'Ist', 'Actual')} {activeEv.actualValue || '—'}{' '}
                                                               {activeEv.metricUnit || ''}
                                                             </span>
                                                           </div>
@@ -4895,14 +4943,14 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                             : 'text-slate-400 hover:text-slate-600'
                                                         }`}
                                                       >
-                                                        Ursachen, Tests & Befunde ·{' '}
+                                                        {tr(lang, 'Ursachen, Tests & Befunde', 'Causes, Tests & Findings')} ·{' '}
                                                         {linkedCauses.length}
                                                       </button>
                                                       {isIndividuallyExpanded && (
                                                         <button
                                                           type="button"
                                                           onClick={collapseSingleCard}
-                                                          title="Diese Kachel einklappen"
+                                                          title={tr(lang, 'Diese Kachel einklappen', 'Collapse this tile')}
                                                           className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 text-[8.5px] font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 shrink-0"
                                                         >
                                                           <Minimize2 className="h-2.5 w-2.5" />
@@ -4942,9 +4990,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                               </span>
                                                               <div className="min-w-0 flex-1">
                                                                 <div className="truncate text-[9px] font-semibold text-slate-500 dark:text-slate-400">
-                                                                  {cause.category || 'Befund'}
+                                                                  {cause.category || tr(lang, 'Befund', 'Finding')}
                                                                   {cause.triggeredStepId
-                                                                    ? ` · Ausgelöster Schritt ${cause.triggeredStepId}`
+                                                                    ? tr(lang, ` · Ausgelöster Schritt ${cause.triggeredStepId}`, ` · Triggered step ${cause.triggeredStepId}`)
                                                                     : ''}
                                                                 </div>
                                                                 <div className="line-clamp-1 text-[10.5px] font-bold text-slate-800 dark:text-slate-100">
@@ -4977,13 +5025,13 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                             </span>
                                                             <div className="min-w-0 flex-1">
                                                               <div className="text-[9px] font-semibold text-slate-500">
-                                                                Dokumentierter Entwicklungsschritt ·{' '}
+                                                                {tr(lang, 'Dokumentierter Entwicklungsschritt', 'Documented Development Step')} ·{' '}
                                                                 {seqLabel}
                                                               </div>
                                                               <div className="truncate text-[10.5px] font-bold text-slate-800 dark:text-slate-100">
                                                                 {activeEv.rationale ||
                                                                   activeEv.stateDescription ||
-                                                                  'Detailansicht öffnen'}
+                                                                  tr(lang, 'Detailansicht öffnen', 'Open detail view')}
                                                               </div>
                                                             </div>
                                                             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 group-hover/item:text-blue-600" />
@@ -5002,7 +5050,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                             className="mt-1 inline-flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-amber-300 bg-amber-50/60 py-1 text-[10px] font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300"
                                                           >
                                                             <Plus className="h-3 w-3" />
-                                                            <span>Ursache / Befund verknüpfen</span>
+                                                            <span>{tr(lang, 'Ursache / Befund verknüpfen', 'Link Cause / Finding')}</span>
                                                           </button>
                                                         )}
                                                       </div>
@@ -5033,7 +5081,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                         }));
                                                       }
                                                     }}
-                                                    title="Referenzsystem G₁ (BASE) – klicken für Details"
+                                                    title={tr(lang, 'Referenzsystem G₁ (BASE) – klicken für Details', 'Reference system G₁ (BASE) – click for details')}
                                                     style={{
                                                       backgroundColor: palette.BASE.bg,
                                                       borderColor: palette.BASE.border,
@@ -5042,7 +5090,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     className="rounded-b-md border border-t-0 px-3 py-[3.5px] font-mono text-[8.5px] font-bold leading-none whitespace-nowrap"
                                                   >
                                                     {colorMode === 'variation'
-                                                      ? 'G₁ Referenz'
+                                                      ? tr(lang, 'G₁ Referenz', 'G₁ Reference')
                                                       : 'BASE'}
                                                   </button>
                                                 </div>
@@ -5083,7 +5131,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                                 }));
                                                               }
                                                             }}
-                                                            title={`ISEM ${key}: ${count} – klicken für Details`}
+                                                            title={tr(lang, `ISEM ${key}: ${count} – klicken für Details`, `ISEM ${key}: ${count} – click for details`)}
                                                             style={{
                                                               backgroundColor: sw.bg,
                                                               borderColor: sw.border,
@@ -5136,7 +5184,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                                 }));
                                                               }
                                                             }}
-                                                            title={`${formatVariationCode(kind, lang)}: ${count} Referenz(en) – klicken für Referenztabelle`}
+                                                            title={tr(
+                                                              lang,
+                                                              `${formatVariationCode(kind, lang)}: ${count} Referenz(en) – klicken für Referenztabelle`,
+                                                              `${formatVariationCode(kind, lang)}: ${count} reference(s) – click for reference table`
+                                                            )}
                                                             style={{
                                                               backgroundColor: vc.bg,
                                                               borderColor: vc.border,
@@ -5164,13 +5216,13 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                   <div className="mb-1 flex items-center justify-between gap-1 border-b border-slate-200/80 pb-1 dark:border-slate-700/80">
                                                     <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-800 dark:text-slate-100">
                                                       <Link2 className="h-3 w-3 text-teal-600 dark:text-teal-400" />
-                                                      <span>Kombiniert mit:</span>
+                                                      <span>{tr(lang, 'Kombiniert mit:', 'Combined with:')}</span>
                                                     </span>
                                                     <button
                                                       type="button"
                                                       data-export-hide="true"
                                                       onClick={() => setKombiMenuNodeKey(null)}
-                                                      title="Schließen"
+                                                      title={tr(lang, 'Schließen', 'Close')}
                                                       className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
                                                     >
                                                       <X className="h-3 w-3" />
@@ -5249,7 +5301,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                     defaultFromVer: col.primaryVersion.versionKey,
                                                   });
                                                 }}
-                                                title="Kausalpfeil ab diesem Entwicklungsschritt hinzufügen"
+                                                title={tr(lang, 'Kausalpfeil ab diesem Entwicklungsschritt hinzufügen', 'Add causal arrow from this development step')}
                                                 className="absolute -right-2.5 top-1/2 z-30 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full border border-violet-400 bg-white text-violet-700 opacity-0 shadow transition-opacity hover:bg-violet-600 hover:text-white group-hover/cell:opacity-100"
                                               >
                                                 <Plus className="h-3 w-3" />

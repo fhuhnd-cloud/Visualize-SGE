@@ -1,17 +1,19 @@
 import React, { useRef, useState } from 'react';
 import { Edit3, Plus } from 'lucide-react';
-import { AppMode, CustomPalette, SgeDataset } from '../types/sge';
+import { AppMode, CustomPalette, NomenclatureLang, SgeDataset } from '../types/sge';
 import {
   formatSgeCodeUnicode,
   getSwatchForStatus,
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
+import { tr } from '../utils/i18n';
 import { ModalState } from './EntityEditModals';
 import { ScrollToTopButton } from './ScrollToTopButton';
 
 interface DataTablesViewProps {
   dataset: SgeDataset;
   appMode: AppMode;
+  lang?: NomenclatureLang;
   palette: CustomPalette;
   onSelectRse: (rseId: string) => void;
   onOpenModal: (modal: ModalState) => void;
@@ -35,6 +37,7 @@ type SheetTab =
 export const DataTablesView: React.FC<DataTablesViewProps> = ({
   dataset,
   appMode,
+  lang = 'de',
   palette,
   onSelectRse,
   onOpenModal,
@@ -44,19 +47,19 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const tabs: { key: SheetTab; label: string; count: number }[] = [
-    { key: 'dashboard', label: 'Überblick_Dashboard', count: dataset.dashboard.length },
-    { key: 'phases', label: 'Phasen_Konfiguration', count: dataset.versions.length },
-    { key: 'rse', label: 'RSE_Stammdaten', count: dataset.rseList.length },
-    { key: 'events', label: 'RSE_Phasenwechsel', count: dataset.events.length },
-    { key: 'matrix', label: 'RSE_Phasenmatrix', count: dataset.matrix.length },
-    { key: 'kombi', label: 'Bauteil_Integrationen', count: dataset.kombis.length },
-    { key: 'micro', label: 'Mikro_Iterationen', count: dataset.microIterations.length },
-    { key: 'steps', label: 'Entwicklungsschritte', count: dataset.steps.length },
-    { key: 'causes', label: 'Ursachen_Tests_Befunde', count: dataset.causes.length },
-    { key: 'arrows', label: 'Verbindungen_Pfeile', count: dataset.arrows.length },
-    { key: 'learnings', label: 'Methodik_Learnings', count: dataset.learnings.length },
-    { key: 'predim', label: 'Vorab_Dimensionierung', count: dataset.preDimensioning.length },
-    { key: 'summary', label: 'SGE_Auswertung', count: dataset.sgeSummary.length },
+    { key: 'dashboard', label: tr(lang, 'Überblick_Dashboard', 'Overview_Dashboard'), count: dataset.dashboard.length },
+    { key: 'phases', label: tr(lang, 'Phasen_Konfiguration', 'Phase_Configuration'), count: dataset.versions.length },
+    { key: 'rse', label: tr(lang, 'RSE_Stammdaten', 'RSE_Master_Data'), count: dataset.rseList.length },
+    { key: 'events', label: tr(lang, 'RSE_Phasenwechsel', 'RSE_Phase_Changes'), count: dataset.events.length },
+    { key: 'matrix', label: tr(lang, 'RSE_Phasenmatrix', 'RSE_Phase_Matrix'), count: dataset.matrix.length },
+    { key: 'kombi', label: tr(lang, 'Bauteil_Integrationen', 'Component_Integrations'), count: dataset.kombis.length },
+    { key: 'micro', label: tr(lang, 'Mikro_Iterationen', 'Micro_Iterations'), count: dataset.microIterations.length },
+    { key: 'steps', label: tr(lang, 'Entwicklungsschritte', 'Development_Steps'), count: dataset.steps.length },
+    { key: 'causes', label: tr(lang, 'Ursachen_Tests_Befunde', 'Causes_Tests_Findings'), count: dataset.causes.length },
+    { key: 'arrows', label: tr(lang, 'Verbindungen_Pfeile', 'Connections_Arrows'), count: dataset.arrows.length },
+    { key: 'learnings', label: tr(lang, 'Methodik_Learnings', 'Methodology_Learnings'), count: dataset.learnings.length },
+    { key: 'predim', label: tr(lang, 'Vorab_Dimensionierung', 'Preliminary_Sizing'), count: dataset.preDimensioning.length },
+    { key: 'summary', label: tr(lang, 'SGE_Auswertung', 'SGE_Evaluation'), count: dataset.sgeSummary.length },
   ];
 
   return (
@@ -91,7 +94,11 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
         {isEdit && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs dark:border-amber-900/60 dark:bg-amber-950/30">
             <span className="font-medium text-amber-950 dark:text-amber-200">
-              Tabellen-Bearbeitung aktiv – Einträge direkt hinzufügen oder über Klick auf ein RSE/Element bearbeiten:
+              {tr(
+                lang,
+                'Tabellen-Bearbeitung aktiv – Einträge direkt hinzufügen oder über Klick auf ein RSE/Element bearbeiten:',
+                'Table editing active – add entries directly or click an RSE/element to edit:'
+              )}
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               <button

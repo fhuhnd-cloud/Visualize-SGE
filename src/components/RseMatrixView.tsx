@@ -41,6 +41,7 @@ import { LightboxPayload } from './LightboxModal';
 import { MediaDropzone } from './MediaDropzone';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
+import { tr } from '../utils/i18n';
 
 interface RseMatrixViewProps {
   dataset: SgeDataset;
@@ -412,12 +413,20 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
           <div>
             <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <BarChart3 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <span>SGE-Kennzahlen & Gestapelte Generations-Auswertung (G₁ – G₂)</span>
+              <span>{tr(lang, 'SGE-Kennzahlen & Gestapelte Generations-Auswertung (G₁ – G₂)', 'SGE Metrics & Stacked Generation Analysis (G₁ – G₂)')}</span>
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               {colorMode === 'planning'
-                ? 'Perspektive ISEM: Verteilung der Entwicklungs- & Planungskategorien (BASE, CV, EC, UD, NEW, REM).'
-                : 'Perspektive SGE: Verteilung der drei Variationsarten (CV, AV, PV – ohne REM).'}
+                ? tr(
+                    lang,
+                    'Perspektive ISEM: Verteilung der Entwicklungs- & Planungskategorien (BASE, CV, EC, UD, NEW, REM).',
+                    'Perspective ISEM: Distribution of development & planning categories (BASE, CV, EC, UD, NEW, REM).'
+                  )
+                : tr(
+                    lang,
+                    'Perspektive SGE: Verteilung der drei Variationsarten (CV, AV, PV – ohne REM).',
+                    'Perspective SGE: Distribution of the three variation types (CV, AV, PV – excl. REM).'
+                  )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[10px]">
@@ -432,7 +441,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                         }}
                         className="h-2.5 w-2.5 rounded-xs"
                       />
-                      {seg.label}
+                      {seg.group === 'BASE' ? tr(lang, 'G₁ Referenz', 'G₁ Reference') : seg.label}
                     </span>
                   );
                 })
@@ -446,7 +455,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                         }}
                         className="h-2.5 w-2.5 rounded-xs"
                       />
-                      {seg.label}
+                      {seg.group === 'BASE' ? tr(lang, 'G₁ Referenz', 'G₁ Reference') : seg.label}
                     </span>
                   );
                 })}
@@ -577,29 +586,29 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                 <>
                   <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/50">
                     <div className="text-[10px] font-semibold uppercase text-slate-500">
-                      Aktive RSE ({formatSgeCodeUnicode(selectedVersion.engineeringGenId)})
+                      {tr(lang, 'Aktive RSE', 'Active RSEs')} ({formatSgeCodeUnicode(selectedVersion.engineeringGenId)})
                     </div>
                     <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
                       {selKpi.activeCount}
                     </div>
                     <div className="text-[11px] text-slate-500">
-                      {selKpi.countsByGroup.KOMBI} davon in KOMBI integriert
+                      {selKpi.countsByGroup.KOMBI} {tr(lang, 'davon in KOMBI integriert', 'integrated into KOMBI')}
                     </div>
                   </div>
                   <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-3 dark:border-blue-900/60 dark:bg-blue-950/30">
                     <div className="text-[10px] font-semibold uppercase text-blue-800 dark:text-blue-300">
-                      Carryover-Quote (CV)
+                      {tr(lang, 'Carryover-Quote (CV)', 'Carryover Rate (CV)')}
                     </div>
                     <div className="mt-1 font-mono text-2xl font-bold text-blue-900 dark:text-blue-200">
                       {Math.round(selKpi.carryoverRatio * 100)}%
                     </div>
                     <div className="text-[11px] text-blue-800/80 dark:text-blue-300/80">
-                      {selKpi.countsByCode.CV} unverändert übernommen
+                      {selKpi.countsByCode.CV} {tr(lang, 'unverändert übernommen', 'carried over unchanged')}
                     </div>
                   </div>
                   <div className="rounded-lg border border-orange-200 bg-orange-50/60 p-3 dark:border-orange-900/60 dark:bg-orange-950/30">
                     <div className="text-[10px] font-semibold uppercase text-orange-800 dark:text-orange-300">
-                      Geplante Änderungen (EC)
+                      {tr(lang, 'Geplante Änderungen (EC)', 'Planned Changes (EC)')}
                     </div>
                     <div className="mt-1 font-mono text-2xl font-bold text-orange-900 dark:text-orange-200">
                       {selKpi.plannedChanges}
@@ -610,13 +619,13 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                   </div>
                   <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-3 dark:border-amber-900/60 dark:bg-amber-950/30">
                     <div className="text-[10px] font-semibold uppercase text-amber-900 dark:text-amber-300">
-                      Ungeplante Abweichungen (UD)
+                      {tr(lang, 'Ungeplante Abweichungen (UD)', 'Unplanned Deviations (UD)')}
                     </div>
                     <div className="mt-1 font-mono text-2xl font-bold text-amber-950 dark:text-amber-200">
                       {selKpi.unplannedDeviations}
                     </div>
                     <div className="text-[11px] text-amber-900/80 dark:text-amber-300/80">
-                      {Math.round(selKpi.unplannedRatio * 100)}% Anteil an Änderungen
+                      {Math.round(selKpi.unplannedRatio * 100)}% {tr(lang, 'Anteil an Änderungen', 'share of changes')}
                     </div>
                   </div>
                 </>
@@ -628,14 +637,14 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
         {/* Live Reactive Systemstand Description (updates automatically whenever selectedVersion changes) */}
         <div className="mt-3 flex flex-wrap items-start gap-2 rounded-lg border border-sky-200/80 bg-sky-50/60 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/70">
           <span className="shrink-0 rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-blue-600">
-            Systemstand <SgeIndexSpan code={selectedVersion.engineeringGenId} />
+            {tr(lang, 'Systemstand', 'System State')} <SgeIndexSpan code={selectedVersion.engineeringGenId} />
           </span>
           <div className="min-w-0 flex-1">
             <span className="font-bold text-slate-900 dark:text-white">
               {stripVersionPrefix(selectedVersion.phaseName)}:{' '}
             </span>
             <span className="text-slate-700 dark:text-slate-200">
-              {selectedVersion.systemStateSummary || 'Keine Systemstand-Einordnung hinterlegt.'}
+              {selectedVersion.systemStateSummary || tr(lang, 'Keine Systemstand-Einordnung hinterlegt.', 'No system state summary recorded.')}
             </span>
           </div>
         </div>
@@ -701,7 +710,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                 RSE_ID
               </th>
               <th className="min-w-[220px] px-3 py-2.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
-                Teilsystem / RSE
+                {tr(lang, 'Teilsystem / RSE', 'Subsystem / RSE')}
               </th>
               <th className="min-w-[95px] px-2.5 py-2.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
                 KOMBI / It.
@@ -735,9 +744,9 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
 
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
             {groupedRows.map(({ spurId, rows }) => {
-              const { code } = formatLaneCodeAndLabel(spurId);
+              const { code } = formatLaneCodeAndLabel(spurId, lang);
               const dash = dashboardBySpur.get(spurId);
-              const laneLabel = getLaneDisplayName(spurId, dash?.name);
+              const laneLabel = getLaneDisplayName(spurId, dash?.name, lang);
 
               return (
                 <React.Fragment key={spurId}>
@@ -956,11 +965,14 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
           <div>
             <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <Link2 className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-              <span>Bauteil-Integrationen ({dataset.kombis.length} KOMBI-Bauteile)</span>
+              <span>{tr(lang, 'Bauteil-Integrationen', 'Component Integrations')} ({dataset.kombis.length} {tr(lang, 'KOMBI-Bauteile', 'KOMBI Components')})</span>
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Spurübergreifende Funktionsintegrationen – Klick auf ein RSE öffnet direkt dessen
-              Deep-Dive.
+              {tr(
+                lang,
+                'Spurübergreifende Funktionsintegrationen – Klick auf ein RSE öffnet direkt dessen Deep-Dive.',
+                'Cross-lane function integrations – click an RSE to open its deep dive directly.'
+              )}
             </p>
           </div>
           {isEdit && (
@@ -970,7 +982,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
               className="inline-flex items-center gap-1 rounded-md bg-teal-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-700"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Neues KOMBI</span>
+              <span>{tr(lang, 'Neues KOMBI', 'New KOMBI')}</span>
             </button>
           )}
         </div>

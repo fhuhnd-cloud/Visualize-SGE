@@ -455,7 +455,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
       statusCode === 'REM' || (primaryStep?.stand || '').toLowerCase().includes('entfall');
     const isFinal = event ? isEventFinalState(event, allRseEvents, primaryStep) : !isRemoved;
     const borderVisual = getCardBorderStyle(isFinal, isRemoved);
-    const laneName = getLaneDisplayName(rse.spur);
+    const laneName = getLaneDisplayName(rse.spur, undefined, lang);
     const tileSeqNum = tileNumberByNodeKey.get(`${rse.rseId}::${version.versionKey}`);
     const seqLabel = tileSeqNum !== undefined ? `#${tileSeqNum}` : stripRsePrefix(rse.rseId);
 
@@ -922,8 +922,8 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                 setIsStageFit(false);
                 setStageZoom((z) => Math.min(1.8, Number((z + 0.1).toFixed(2))));
               }}
-              title="Vergrößern (Strg + Mausrad)"
-              aria-label="Fokusansicht vergrößern"
+              title={tr(lang, 'Vergrößern (Strg + Mausrad)', 'Zoom in (Ctrl + wheel)')}
+              aria-label={tr(lang, 'Fokusansicht vergrößern', 'Zoom in focus view')}
               className="rounded p-0.5 text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-700"
             >
               <ZoomIn className="h-3.5 w-3.5" />
@@ -934,8 +934,8 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                 setIsStageFit(true);
                 setStageZoom(stageFitZoom);
               }}
-              title="Automatisch in verfügbaren Bereich einpassen"
-              aria-label="Fokusansicht einpassen"
+              title={tr(lang, 'Automatisch in verfügbaren Bereich einpassen', 'Auto-fit into available area')}
+              aria-label={tr(lang, 'Fokusansicht einpassen', 'Fit focus view')}
               className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
                 isStageFit
                   ? 'bg-blue-600 text-white'
@@ -952,7 +952,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
             data-interactive-node="true"
             data-export-hide="true"
             onClick={onClose}
-            title="Fokus-Anordnung & Detailfenster schließen"
+            title={tr(lang, 'Fokus-Anordnung & Detailfenster schließen', 'Close focus layout & detail overlay')}
             className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200/70 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
             <X className="h-3.5 w-3.5" />

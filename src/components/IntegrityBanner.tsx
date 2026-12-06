@@ -9,12 +9,14 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { IntegrityReport } from '../types/sge';
+import { IntegrityReport, NomenclatureLang } from '../types/sge';
+import { tr } from '../utils/i18n';
 
 interface IntegrityBannerProps {
   sourceName: string;
   isBundledDefault: boolean;
   report: IntegrityReport;
+  lang?: NomenclatureLang;
   isExpanded: boolean;
   onToggleExpand: () => void;
   onReloadDefault: () => void;
@@ -27,6 +29,7 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
   sourceName,
   isBundledDefault,
   report,
+  lang = 'de',
   isExpanded,
   onToggleExpand,
   onReloadDefault,
@@ -40,7 +43,7 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
   // Compact strip shown always on smaller screens or when expanded / has issues
   return (
     <section
-      aria-label="Datenintegrität"
+      aria-label={tr(lang, 'Datenintegrität', 'Data Integrity')}
       className={`border-b text-xs transition-colors ${
         hasErrors
           ? 'border-red-200 bg-red-50/90 text-red-900 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-200'
@@ -59,29 +62,34 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
           </span>
           <span className="text-slate-300 dark:text-slate-700">·</span>
           <span className="text-[11px] text-slate-600 tabular-nums dark:text-slate-400">
-            {report.sheetsDetected}/13 Blätter · {report.stats.laneCount} Spuren ·{' '}
-            {report.stats.versionCount} Versionen · {report.stats.rseCount} RSE ·{' '}
-            {report.stats.eventCount} Events · {report.stats.kombiCount} KOMBI ·{' '}
-            {report.stats.microIterationCount} Mikro-It.
+            {report.sheetsDetected}/13 {tr(lang, 'Blätter', 'Sheets')} · {report.stats.laneCount}{' '}
+            {tr(lang, 'Spuren', 'Lanes')} · {report.stats.versionCount} {tr(lang, 'Versionen', 'Versions')} ·{' '}
+            {report.stats.rseCount} RSE · {report.stats.eventCount} {tr(lang, 'Events', 'Events')} ·{' '}
+            {report.stats.kombiCount} KOMBI · {report.stats.microIterationCount}{' '}
+            {tr(lang, 'Mikro-It.', 'Micro-It.')}
           </span>
           <span className="hidden sm:inline text-slate-300 dark:text-slate-700">·</span>
           <span className="inline-flex items-center gap-1 font-medium">
             {hasErrors ? (
               <>
                 <AlertCircle className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
-                <span>{report.errorCount} Fremdschlüssel-Fehler</span>
+                <span>
+                  {report.errorCount} {tr(lang, 'Fremdschlüssel-Fehler', 'Foreign Key Errors')}
+                </span>
               </>
             ) : hasWarnings ? (
               <>
                 <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                <span>{report.warningCount} Hinweise</span>
+                <span>
+                  {report.warningCount} {tr(lang, 'Hinweise', 'Warnings')}
+                </span>
               </>
             ) : (
               <>
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span className="text-emerald-800 dark:text-emerald-300">
-                  Datenmodell konsistent: {report.stats.rseCount} RSE, {report.stats.eventCount}{' '}
-                  Events, 0 Fehler
+                  {tr(lang, 'Datenmodell konsistent:', 'Data model consistent:')} {report.stats.rseCount} RSE,{' '}
+                  {report.stats.eventCount} Events, {tr(lang, '0 Fehler', '0 Errors')}
                 </span>
               </>
             )}
@@ -96,7 +104,7 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
               className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
             >
               <RotateCcw className="h-3 w-3" />
-              <span>Standard laden</span>
+              <span>{tr(lang, 'Standard laden', 'Load Default')}</span>
             </button>
           )}
           <button
@@ -106,10 +114,10 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
           >
             <span>
               {isExpanded
-                ? 'Prüfdetails ausblenden'
+                ? tr(lang, 'Prüfdetails ausblenden', 'Hide Details')
                 : report.issues.length > 0
-                  ? `Prüfdetails (${report.issues.length})`
-                  : 'Integritäts-Check'}
+                  ? `${tr(lang, 'Prüfdetails', 'Check Details')} (${report.issues.length})`
+                  : tr(lang, 'Integritäts-Check', 'Integrity Check')}
             </span>
             {isExpanded ? (
               <ChevronUp className="h-3.5 w-3.5" />
@@ -121,8 +129,8 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
             <button
               type="button"
               onClick={onDismiss}
-              title="Datenbank-Zeile schließen"
-              aria-label="Datenbank-Zeile schließen"
+              title={tr(lang, 'Datenbank-Zeile schließen', 'Close status bar')}
+              aria-label={tr(lang, 'Datenbank-Zeile schließen', 'Close status bar')}
               className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             >
               <X className="h-3.5 w-3.5" />

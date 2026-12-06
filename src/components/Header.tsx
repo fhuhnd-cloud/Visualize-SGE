@@ -423,7 +423,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: '3xl', pct: '156 %', label: tr(lang, 'Maximal (156 %)', 'Maximum (156%)') },
   ];
   const fontIdx = Math.max(0, FONT_STEPS.findIndex((f) => f.id === fontScale));
-  const currentFontLabel = FONT_STEPS[fontIdx]?.label ?? 'Normal (100 %)';
+  const currentFontLabel = FONT_STEPS[fontIdx]?.label ?? 'Normal (100%)';
   const showDirectPngButton = isSwimlane;
 
   /** Zoom widget: full (-, slider, %, +, Fit) or compact (-, %, +, icon-only Fit) once all menu texts are already collapsed */
@@ -432,8 +432,8 @@ export const Header: React.FC<HeaderProps> = ({
       <button
         type="button"
         onClick={() => onChangeZoom(Math.max(0.35, +(zoom - 0.1).toFixed(2)))}
-        title="Verkleinern"
-        aria-label="Verkleinern"
+        title={tr(lang, 'Verkleinern', 'Zoom out')}
+        aria-label={tr(lang, 'Verkleinern', 'Zoom out')}
         className="rounded p-0.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
       >
         <ZoomOut className="h-3.5 w-3.5" />
@@ -446,7 +446,7 @@ export const Header: React.FC<HeaderProps> = ({
           step={5}
           value={Math.round(zoom * 100)}
           onChange={(e) => onChangeZoom(Number(e.target.value) / 100)}
-          aria-label="Zoomfaktor"
+          aria-label={tr(lang, 'Zoomfaktor', 'Zoom factor')}
           className="h-1 w-20 shrink-0 cursor-pointer accent-blue-600"
         />
       )}
@@ -456,8 +456,8 @@ export const Header: React.FC<HeaderProps> = ({
       <button
         type="button"
         onClick={() => onChangeZoom(Math.min(1.6, +(zoom + 0.1).toFixed(2)))}
-        title="Vergrößern"
-        aria-label="Vergrößern"
+        title={tr(lang, 'Vergrößern', 'Zoom in')}
+        aria-label={tr(lang, 'Vergrößern', 'Zoom in')}
         className="rounded p-0.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
       >
         <ZoomIn className="h-3.5 w-3.5" />
@@ -465,8 +465,8 @@ export const Header: React.FC<HeaderProps> = ({
       <button
         type="button"
         onClick={onRequestFitZoom}
-        title="An Bildschirmbreite anpassen (Fit-to-Screen)"
-        aria-label="An Bildschirmbreite anpassen (Fit)"
+        title={tr(lang, 'An Bildschirmbreite anpassen (Fit-to-Screen)', 'Fit to screen width')}
+        aria-label={tr(lang, 'An Bildschirmbreite anpassen (Fit)', 'Fit to screen width')}
         className={`inline-flex shrink-0 items-center gap-0.5 rounded py-0.5 text-[10px] font-semibold transition-colors ${
           compactZoom ? 'px-1' : 'px-1.5'
         } ${
@@ -487,12 +487,18 @@ export const Header: React.FC<HeaderProps> = ({
       <button
         type="button"
         onClick={onCollapseAllDeepDives}
-        title="Alle ausgeklappten Spuren-, RSE- und Karten-Deep-Dives wieder einklappen"
-        aria-label="Alle Deep Dives einklappen"
+        title={tr(
+          lang,
+          'Alle ausgeklappten Spuren-, RSE- und Karten-Deep-Dives wieder einklappen',
+          'Collapse all expanded lane, RSE, and card deep dives'
+        )}
+        aria-label={tr(lang, 'Alle Deep Dives einklappen', 'Collapse all deep dives')}
         className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-1.5 text-[10.5px] font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 whitespace-nowrap"
       >
         <Minimize2 className="h-3 w-3 shrink-0" />
-        {(!compactMode || showCollapsedExtraText) && <span>Deep Dives einklappen</span>}
+        {(!compactMode || showCollapsedExtraText) && (
+          <span>{tr(lang, 'Deep Dives einklappen', 'Collapse Deep Dives')}</span>
+        )}
       </button>
     ) : null;
 
@@ -514,7 +520,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={() => onChangeView('swimlane2d')}
-            title="Duckomat SGE-Visualisierung – 2D-Swimlane"
+            title={tr(lang, 'Duckomat SGE-Visualisierung – 2D-Swimlane', 'Duckomat SGE Visualization – 2D Swimlane')}
             className="flex shrink-0 items-center gap-1.5 text-left text-sm font-bold tracking-tight text-slate-900 transition-opacity hover:opacity-80 dark:text-slate-100"
           >
             <svg
@@ -536,7 +542,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* A) Darstellungsart (View Switcher) */}
           <nav
-            aria-label="Darstellungsart"
+            aria-label={tr(lang, 'Darstellungsart', 'View mode')}
             className="flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
           >
             {viewItems.map((item) => {
@@ -569,8 +575,12 @@ export const Header: React.FC<HeaderProps> = ({
           {/* B) Global Perspective Switcher: ISEM | SGE */}
           <div
             role="group"
-            aria-label="Perspektive umschalten"
-            title="Zwischen ISEM (Planungskategorien) und SGE (Variationsarten CV / AV / PV) umschalten"
+            aria-label={tr(lang, 'Perspektive umschalten', 'Switch perspective')}
+            title={tr(
+              lang,
+              'Zwischen ISEM (Planungskategorien) und SGE (Variationsarten CV / AV / PV) umschalten',
+              'Switch between ISEM (planning categories) and SGE (variation types CV / AV / PV)'
+            )}
             className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
           >
             {(
@@ -599,8 +609,8 @@ export const Header: React.FC<HeaderProps> = ({
           {showDetailSwitcher && (
             <div
               role="group"
-              aria-label="Detailtiefe"
-              title="Detailtiefe umschalten (0 Minimal → 3 Deep Dive)"
+              aria-label={tr(lang, 'Detailtiefe', 'Detail level')}
+              title={tr(lang, 'Detailtiefe umschalten (0 Minimal → 3 Deep Dive)', 'Switch detail level (0 Minimal → 3 Deep Dive)')}
               className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
             >
               {(
@@ -636,7 +646,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onToggleShowPhotos}
               aria-pressed={showPhotos}
-              title="Verknüpfte Fotos in Kacheln/Karten ein- oder ausblenden"
+              title={tr(lang, 'Verknüpfte Fotos in Kacheln/Karten ein- oder ausblenden', 'Show or hide linked photos in tiles/cards')}
               className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
                 showPhotos
                   ? 'border-teal-400 bg-teal-50 text-teal-800 dark:border-teal-700 dark:bg-teal-950/60 dark:text-teal-200'
@@ -680,15 +690,23 @@ export const Header: React.FC<HeaderProps> = ({
           {isSwimlane && (
             <div
               role="group"
-              aria-label="Pfeilmodus"
-              title="Pfeildarstellung umschalten: Alles, Fokus (Hover/Auswahl) oder Aus"
+              aria-label={tr(lang, 'Pfeilmodus', 'Arrow mode')}
+              title={tr(
+                lang,
+                'Pfeildarstellung umschalten: Alles, Fokus (Hover/Auswahl) oder Aus',
+                'Switch arrow display: All, Focus (hover/selection), or Off'
+              )}
               className="inline-flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
             >
               <button
                 type="button"
                 onClick={() => onChangeArrowMode('all')}
                 aria-pressed={isAllArrowsActive}
-                title="Alles: alle Pfeile anzeigen (Entwicklungsfluss + Wirkbeziehungen)"
+                title={tr(
+                  lang,
+                  'Alles: alle Pfeile anzeigen (Entwicklungsfluss + Wirkbeziehungen)',
+                  'All: show all arrows (development flow + causal relationships)'
+                )}
                 className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold transition-colors whitespace-nowrap ${
                   isAllArrowsActive
                     ? 'bg-slate-900 text-white shadow-2xs dark:bg-blue-600'
@@ -745,8 +763,12 @@ export const Header: React.FC<HeaderProps> = ({
                   disabled={isExportingPng}
                   onClick={toggleImageMenu}
                   aria-expanded={imageMenuOpen}
-                  title="Bildexport-Optionen (Anzeige mit/ohne Legende, Legende als Zeile/Kasten)"
-                  aria-label="Bildexport-Optionen öffnen"
+                  title={tr(
+                    lang,
+                    'Bildexport-Optionen (Anzeige mit/ohne Legende, Legende als Zeile/Kasten)',
+                    'Image export options (view with/without legend, legend as row/box)'
+                  )}
+                  aria-label={tr(lang, 'Bildexport-Optionen öffnen', 'Open image export options')}
                   className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-1.5 text-[10.5px] font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 whitespace-nowrap"
                 >
                   {isExportingPng ? (
@@ -754,7 +776,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ) : (
                     <ImageDown className="h-3 w-3 shrink-0" />
                   )}
-                  {showCollapsedExtraText && <span>Bild (PNG)</span>}
+                  {showCollapsedExtraText && <span>{tr(lang, 'Bild (PNG)', 'Image (PNG)')}</span>}
                   <ChevronDown className="h-2.5 w-2.5 shrink-0 opacity-70" />
                 </button>
               )}
@@ -764,7 +786,11 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={onToggleFiltersOpen}
                 aria-pressed={filtersOpen}
-                title="Filterzeilen ein-/ausblenden (Pfeile & ISEM/SGE)"
+                title={tr(
+                  lang,
+                  'Filterzeilen ein-/ausblenden (Pfeile & ISEM/SGE)',
+                  'Show or hide filter rows (arrows & ISEM/SGE)'
+                )}
                 className={`relative inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
                   filtersOpen || activeFilterCount > 0
                     ? 'border-blue-400 bg-blue-50 text-blue-800 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-200'
@@ -772,7 +798,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <Filter className="h-3 w-3 shrink-0" />
-                {showCollapsedExtraText && <span>Filter</span>}
+                {showCollapsedExtraText && <span>{tr(lang, 'Filter', 'Filters')}</span>}
                 {activeFilterCount > 0 && (
                   <span className="rounded-full bg-blue-600 px-1 font-mono text-[8.5px] font-bold text-white">
                     {activeFilterCount}
@@ -787,8 +813,8 @@ export const Header: React.FC<HeaderProps> = ({
                 aria-pressed={showLaneSummary}
                 title={
                   showLaneSummary
-                    ? 'Spur-Zusammenfassung ausblenden'
-                    : 'Spur-Zusammenfassung anzeigen'
+                    ? tr(lang, 'Spur-Zusammenfassung ausblenden', 'Hide lane summary')
+                    : tr(lang, 'Spur-Zusammenfassung anzeigen', 'Show lane summary')
                 }
                 className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
                   showLaneSummary
@@ -797,7 +823,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <ListChecks className="h-3 w-3 shrink-0" />
-                {showCollapsedExtraText && <span>Spur-Zusammenfassung</span>}
+                {showCollapsedExtraText && <span>{tr(lang, 'Spur-Zusammenfassung', 'Lane Summary')}</span>}
               </button>
 
               {/* Balkendiagramm */}
@@ -807,8 +833,8 @@ export const Header: React.FC<HeaderProps> = ({
                 aria-pressed={showVariationBars}
                 title={
                   showVariationBars
-                    ? 'Balkendiagramm ausblenden'
-                    : 'Balkendiagramm anzeigen'
+                    ? tr(lang, 'Balkendiagramm ausblenden', 'Hide bar chart')
+                    : tr(lang, 'Balkendiagramm anzeigen', 'Show bar chart')
                 }
                 className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
                   showVariationBars
@@ -817,7 +843,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <BarChart2 className="h-3 w-3 shrink-0" />
-                {showCollapsedExtraText && <span>Balkendiagramm</span>}
+                {showCollapsedExtraText && <span>{tr(lang, 'Balkendiagramm', 'Bar Chart')}</span>}
               </button>
 
               {/* Alle Spuren ein-/ausklappen */}
@@ -826,8 +852,8 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={onToggleAllLanes}
                 title={
                   allLanesCollapsed
-                    ? 'Alle Systemspuren ausklappen'
-                    : 'Alle Systemspuren einklappen'
+                    ? tr(lang, 'Alle Systemspuren ausklappen', 'Expand all system lanes')
+                    : tr(lang, 'Alle Systemspuren einklappen', 'Collapse all system lanes')
                 }
                 className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap"
               >
@@ -837,7 +863,11 @@ export const Header: React.FC<HeaderProps> = ({
                   <ChevronsDownUp className="h-3 w-3 shrink-0" />
                 )}
                 {showCollapsedExtraText && (
-                  <span>{allLanesCollapsed ? 'Alle Spuren auf' : 'Alle Spuren zu'}</span>
+                  <span>
+                    {allLanesCollapsed
+                      ? tr(lang, 'Alle Spuren auf', 'Expand All Lanes')
+                      : tr(lang, 'Alle Spuren zu', 'Collapse All Lanes')}
+                  </span>
                 )}
               </button>
             </>
@@ -858,7 +888,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Global Mode Switcher */}
           <div
             role="group"
-            aria-label="Globaler Modus"
+            aria-label={tr(lang, 'Globaler Modus', 'Global mode')}
             className={`inline-flex shrink-0 items-center rounded-lg border p-0.5 shadow-2xs ${
               isEditMode
                 ? 'border-amber-400 bg-amber-100/80 dark:border-amber-600 dark:bg-amber-950/60'
@@ -869,7 +899,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => onChangeAppMode('presentation')}
               aria-pressed={!isEditMode}
-              title="Präsentationsmodus (schreibgeschützt)"
+              title={tr(lang, 'Präsentationsmodus (schreibgeschützt)', 'Presentation mode (read-only)')}
               className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition-all whitespace-nowrap ${
                 !isEditMode
                   ? 'bg-slate-900 text-white shadow-2xs dark:bg-blue-600'
@@ -917,7 +947,7 @@ export const Header: React.FC<HeaderProps> = ({
               ref={exportBtnRef}
               type="button"
               onClick={toggleExportMenu}
-              title="Export & Projektpaket"
+              title={tr(lang, 'Export & Projektpaket', 'Export & Project Package')}
               aria-label="Export"
               className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-300 bg-white px-1.5 text-[11px] font-medium text-slate-900 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 whitespace-nowrap"
             >
@@ -937,7 +967,7 @@ export const Header: React.FC<HeaderProps> = ({
                 className="fixed z-50 w-76 rounded-xl border border-slate-200 bg-white p-1.5 text-left whitespace-normal shadow-xl dark:border-slate-700 dark:bg-slate-900"
               >
                 <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Bildexport (PNG)
+                  {tr(lang, 'Bildexport (PNG)', 'Image Export (PNG)')}
                 </div>
                 {IMAGE_EXPORT_ITEMS.map((item) => (
                   <button
@@ -963,7 +993,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ))}
                 <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
                 <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Daten & Projektpaket
+                  {tr(lang, 'Daten & Projektpaket', 'Data & Project Package')}
                 </div>
                 <button
                   type="button"
@@ -976,10 +1006,14 @@ export const Header: React.FC<HeaderProps> = ({
                   <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                   <div>
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      Laufende .xlsx exportieren
+                      {tr(lang, 'Laufende .xlsx exportieren', 'Export Current .xlsx')}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Aktualisiertes SGE-Workbook (Gₙ/Eₙ,ₘ, CV/AV/PV, Referenzen)
+                      {tr(
+                        lang,
+                        'Aktualisiertes SGE-Workbook (Gₙ/Eₙ,ₘ, CV/AV/PV, Referenzen)',
+                        'Updated SGE workbook (Gₙ/Eₙ,ₘ, CV/AV/PV, references)'
+                      )}
                     </div>
                   </div>
                 </button>
@@ -994,10 +1028,14 @@ export const Header: React.FC<HeaderProps> = ({
                   <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
                   <div>
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      Leeres SGE-Excel-Template (.xlsx)
+                      {tr(lang, 'Leeres SGE-Excel-Template (.xlsx)', 'Empty SGE Excel Template (.xlsx)')}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Inkl. Anleitungsblatt zu Gₙ, Eₙ,ₘ, CV/AV/PV & Referenzen
+                      {tr(
+                        lang,
+                        'Inkl. Anleitungsblatt zu Gₙ, Eₙ,ₘ, CV/AV/PV & Referenzen',
+                        'Incl. guide sheet on Gₙ, Eₙ,ₘ, CV/AV/PV & references'
+                      )}
                     </div>
                   </div>
                 </button>
@@ -1012,10 +1050,14 @@ export const Header: React.FC<HeaderProps> = ({
                   <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
                   <div>
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      Duckomat-Beispielprojekt (.xlsx)
+                      {tr(lang, 'Duckomat-Beispielprojekt (.xlsx)', 'Duckomat Sample Project (.xlsx)')}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Vollständiger Beispieldatensatz im neuen SGE-Schema
+                      {tr(
+                        lang,
+                        'Vollständiger Beispieldatensatz im neuen SGE-Schema',
+                        'Complete sample dataset in the SGE schema'
+                      )}
                     </div>
                   </div>
                 </button>
@@ -1030,10 +1072,14 @@ export const Header: React.FC<HeaderProps> = ({
                   <Archive className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
                   <div>
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      Projektpaket als ZIP (XLSX + media/)
+                      {tr(lang, 'Projektpaket als ZIP (XLSX + media/)', 'Project Package as ZIP (XLSX + media/)')}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Inkl. {mediaCount} Fotos direkt unter public/media/
+                      {tr(
+                        lang,
+                        `Inkl. ${mediaCount} Fotos direkt unter public/media/`,
+                        `Incl. ${mediaCount} photos under public/media/`
+                      )}
                     </div>
                   </div>
                 </button>
@@ -1048,10 +1094,14 @@ export const Header: React.FC<HeaderProps> = ({
                   <FileJson className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
                   <div>
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      Projektpaket (JSON + Bilder) exportieren
+                      {tr(lang, 'Projektpaket (JSON + Bilder) exportieren', 'Export Project Package (JSON + Images)')}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Kompletter Stand inkl. aller Bilder & Änderungen
+                      {tr(
+                        lang,
+                        'Kompletter Stand inkl. aller Bilder & Änderungen',
+                        'Full state including all images & edits'
+                      )}
                     </div>
                   </div>
                 </button>
@@ -1065,7 +1115,7 @@ export const Header: React.FC<HeaderProps> = ({
                   className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <FolderUp className="h-4 w-4 shrink-0 text-slate-500" />
-                  <span>Projektpaket (JSON + Bilder) importieren...</span>
+                  <span>{tr(lang, 'Projektpaket (JSON + Bilder) importieren...', 'Import Project Package (JSON + Images)...')}</span>
                 </button>
                 {changeCount > 0 && (
                   <button
@@ -1074,7 +1124,11 @@ export const Header: React.FC<HeaderProps> = ({
                       setExportOpen(false);
                       if (
                         window.confirm(
-                          'Alle lokalen Bearbeitungen verwerfen und wieder aus der Original-Excel laden?'
+                          tr(
+                            lang,
+                            'Alle lokalen Bearbeitungen verwerfen und wieder aus der Original-Excel laden?',
+                            'Discard all local edits and reload from the original Excel workbook?'
+                          )
                         )
                       ) {
                         onResetLocalChanges();
@@ -1083,7 +1137,7 @@ export const Header: React.FC<HeaderProps> = ({
                     className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/50"
                   >
                     <RotateCcw className="h-4 w-4 shrink-0" />
-                    <span>Auf Original-Excel zurücksetzen</span>
+                    <span>{tr(lang, 'Auf Original-Excel zurücksetzen', 'Reset to Original Excel')}</span>
                   </button>
                 )}
               </div>
@@ -1109,8 +1163,12 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={toggleSettingsMenu}
               aria-expanded={settingsOpen}
-              title="Einstellungen (Anzeige, Kombi-Linien, CV-Kacheln, Schriftgröße, Dark Mode, Importstatus)"
-              aria-label="Einstellungen"
+              title={tr(
+                lang,
+                'Einstellungen (Anzeige, Kombi-Linien, CV-Kacheln, Schriftgröße, Dark Mode, Importstatus)',
+                'Settings (display, combined lines, CV tiles, font size, dark mode, import status)'
+              )}
+              aria-label={tr(lang, 'Einstellungen', 'Settings')}
               className={`relative inline-flex h-7 items-center gap-1 rounded-lg border px-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                 settingsOpen
                   ? 'border-blue-500 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-100'
@@ -1122,7 +1180,7 @@ export const Header: React.FC<HeaderProps> = ({
               <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
               {importErrorCount > 0 && (
                 <span
-                  title={`${importErrorCount} Excel-Importfehler`}
+                  title={tr(lang, `${importErrorCount} Excel-Importfehler`, `${importErrorCount} Excel import errors`)}
                   className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-600 ring-2 ring-white dark:ring-slate-900"
                 />
               )}
@@ -1269,7 +1327,7 @@ export const Header: React.FC<HeaderProps> = ({
                     >
                       <span className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
                         <GitCommitVertical className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-                        <span>Kombi-Linien</span>
+                        <span>{tr(lang, 'Kombi-Linien', 'Combined Lines')}</span>
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -1278,7 +1336,7 @@ export const Header: React.FC<HeaderProps> = ({
                             : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
                         }`}
                       >
-                        {showKombiLines ? 'An' : 'Aus'}
+                        {showKombiLines ? tr(lang, 'An', 'On') : tr(lang, 'Aus', 'Off')}
                       </span>
                     </button>
                   )}
@@ -1292,7 +1350,7 @@ export const Header: React.FC<HeaderProps> = ({
                   >
                     <span className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
                       <Layers className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                      <span>CV-Kacheln (Carryover)</span>
+                      <span>{tr(lang, 'CV-Kacheln (Carryover)', 'CV Tiles (Carryover)')}</span>
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -1301,7 +1359,7 @@ export const Header: React.FC<HeaderProps> = ({
                           : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
                       }`}
                     >
-                      {showCvCards ? 'An' : 'Aus'}
+                      {showCvCards ? tr(lang, 'An', 'On') : tr(lang, 'Aus', 'Off')}
                     </span>
                   </button>
 
@@ -1352,7 +1410,7 @@ export const Header: React.FC<HeaderProps> = ({
                       step={5}
                       value={Math.round(columnWidthScale * 100)}
                       onChange={(e) => onChangeColumnWidthScale(Number(e.target.value) / 100)}
-                      aria-label="Breite der Inhaltsspalten"
+                      aria-label={tr(lang, 'Breite der Inhaltsspalten', 'Content column width')}
                       className="h-1.5 w-full cursor-pointer accent-blue-600"
                     />
                     <div className="mt-1.5 grid grid-cols-4 gap-1">
@@ -1396,7 +1454,7 @@ export const Header: React.FC<HeaderProps> = ({
                           : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
                       }`}
                     >
-                      {darkMode ? 'An' : 'Aus'}
+                      {darkMode ? tr(lang, 'An', 'On') : tr(lang, 'Aus', 'Off')}
                     </span>
                   </button>
 
@@ -1412,20 +1470,21 @@ export const Header: React.FC<HeaderProps> = ({
                     >
                       <span className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
                         <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                        <span>Excel-Importstatus</span>
+                        <span>{tr(lang, 'Excel-Importstatus', 'Excel Import Status')}</span>
                       </span>
                       {importErrorCount > 0 ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-red-700 dark:bg-red-950/70 dark:text-red-300">
                           <AlertCircle className="h-3 w-3" />
-                          {importErrorCount} Fehler
+                          {importErrorCount} {tr(lang, 'Fehler', 'Errors')}
                         </span>
                       ) : importWarningCount > 0 ? (
                         <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
-                          {importWarningCount} Hinweise
+                          {importWarningCount} {tr(lang, 'Hinweise', 'Warnings')}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
-                          <CheckCircle2 className="h-3 w-3" />0 Fehler
+                          <CheckCircle2 className="h-3 w-3" />
+                          {tr(lang, '0 Fehler', '0 Errors')}
                         </span>
                       )}
                     </button>
@@ -1450,7 +1509,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={() => excelInputRef.current?.click()}
-            title="Excel-Datenbank (.xlsx) importieren"
+            title={tr(lang, 'Excel-Datenbank (.xlsx) importieren', 'Import Excel workbook (.xlsx)')}
             className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-900 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5 shrink-0" />
@@ -1463,10 +1522,14 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={onToggleCollapsed}
             title={
               collapsed
-                ? 'Menüband vollständig ausklappen'
-                : 'Menüband als kompakte Einzeilen-Leiste einklappen'
+                ? tr(lang, 'Menüband vollständig ausklappen', 'Expand full menu bar')
+                : tr(lang, 'Menüband als kompakte Einzeilen-Leiste einklappen', 'Collapse menu bar to single line')
             }
-            aria-label={collapsed ? 'Menüband ausklappen' : 'Menüband einklappen'}
+            aria-label={
+              collapsed
+                ? tr(lang, 'Menüband ausklappen', 'Expand menu bar')
+                : tr(lang, 'Menüband einklappen', 'Collapse menu bar')
+            }
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             {collapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
@@ -1484,7 +1547,11 @@ export const Header: React.FC<HeaderProps> = ({
                 disabled={isExportingPng}
                 onClick={toggleImageMenu}
                 aria-expanded={imageMenuOpen}
-                title="Bildexport-Optionen (Anzeige mit/ohne Legende, Legende als Zeile/Kasten)"
+                title={tr(
+                  lang,
+                  'Bildexport-Optionen (Anzeige mit/ohne Legende, Legende als Zeile/Kasten)',
+                  'Image export options (view with/without legend, legend as row/box)'
+                )}
                 className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2 font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60 whitespace-nowrap"
               >
                 {isExportingPng ? (
@@ -1630,7 +1697,7 @@ export const Header: React.FC<HeaderProps> = ({
           className="fixed z-50 w-76 rounded-xl border border-slate-200 bg-white p-1.5 text-left whitespace-normal shadow-xl dark:border-slate-700 dark:bg-slate-900"
         >
           <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Bildexport ({colorMode === 'planning' ? 'ISEM' : 'SGE'})
+            {tr(lang, 'Bildexport', 'Image Export')} ({colorMode === 'planning' ? 'ISEM' : 'SGE'})
           </div>
           {IMAGE_EXPORT_ITEMS.map((item) => (
             <button
