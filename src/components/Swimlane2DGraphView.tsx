@@ -2794,10 +2794,12 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     </div>
                   </div>
 
-                  {showVariationBars && detailLevel !== 0 && colShare.total > 0 && (
-                    <div className="mt-1">
+                  {showVariationBars && colShare.total > 0 && (
+                    <div className={detailLevel === 0 ? 'mt-0.5' : 'mt-1'}>
                       <div
-                        className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800"
+                        className={`flex w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800 ${
+                          detailLevel === 0 ? 'h-2' : 'h-2.5'
+                        }`}
                         title={shareTitle}
                       >
                         {nonZeroSegs.map((seg, idx) => (
@@ -2814,7 +2816,10 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                           />
                         ))}
                       </div>
-                      <CompactBarLegend segments={nonZeroSegs} />
+                      <CompactBarLegend
+                        segments={nonZeroSegs}
+                        className={detailLevel === 0 ? 'text-[7.5px]' : ''}
+                      />
                     </div>
                   )}
                 </div>

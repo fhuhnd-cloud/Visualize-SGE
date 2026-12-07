@@ -924,6 +924,78 @@ export default function App() {
     ]
   );
 
+  const handleExportMatrixSectionPng = useCallback(
+    async (section: 'matrix-chart' | 'matrix-table') => {
+      if (isExportingPng) return;
+      setIsExportingPng(true);
+      try {
+        const modeTag = colorMode === 'planning' ? 'ISEM' : 'SGE';
+        const isChart = section === 'matrix-chart';
+        const fileName = isChart
+          ? tr(lang, `Duckomat_Matrix_Saeulendiagramm_${modeTag}.png`, `Duckomat_Matrix_BarChart_${modeTag}.png`)
+          : tr(lang, `Duckomat_Matrix_Tabelle_${modeTag}.png`, `Duckomat_Matrix_Table_${modeTag}.png`);
+        const result = await exportVisualizationAsPng({
+          fileName,
+          darkMode,
+          mode: isChart ? 'view-without-legend' : 'view-with-legend',
+          colorMode,
+          palette,
+          lang,
+          activeView,
+          detailLevel,
+          showMinimalColors,
+          showKombiLines,
+          showCvCards,
+          arrowMode,
+          activeColorFilters,
+          activeVariationFilters,
+          targetSelector: `[data-export-section="${section}"]`,
+          neutralizeSelection: true,
+        });
+        const label = isChart
+          ? tr(lang, 'Säulendiagramm', 'Bar Chart')
+          : tr(lang, 'Matrix-Tabelle', 'Matrix Table');
+        showToast(
+          result.format === 'png'
+            ? tr(
+                lang,
+                `${label} als PNG exportiert (${result.width} × ${result.height} px)`,
+                `${label} exported as PNG (${result.width} × ${result.height} px)`
+              )
+            : tr(
+                lang,
+                `${label} als SVG exportiert (${result.width} × ${result.height} px)`,
+                `${label} exported as SVG (${result.width} × ${result.height} px)`
+              )
+        );
+      } catch (err) {
+        setImportError(
+          err instanceof Error
+            ? err.message
+            : tr(lang, 'Bildexport fehlgeschlagen.', 'Image export failed.')
+        );
+      } finally {
+        setIsExportingPng(false);
+      }
+    },
+    [
+      isExportingPng,
+      activeView,
+      detailLevel,
+      colorMode,
+      darkMode,
+      palette,
+      lang,
+      showMinimalColors,
+      showKombiLines,
+      showCvCards,
+      arrowMode,
+      activeColorFilters,
+      activeVariationFilters,
+      showToast,
+    ]
+  );
+
   return (
     <div
       onDragOver={handleDragOver}
@@ -1321,6 +1393,8 @@ export default function App() {
                 onUpdateMediaCaption={handleUpdateMediaCaption}
                 onDeleteMedia={handleDeleteMedia}
                 onOpenLightbox={setLightboxItem}
+                onExportSectionPng={handleExportMatrixSectionPng}
+                isExportingPng={isExportingPng}
               />
             )}
 

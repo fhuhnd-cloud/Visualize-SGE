@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Edit3, Link2, Plus, RefreshCw } from 'lucide-react';
+import { BarChart3, Camera, Edit3, Link2, Plus, RefreshCw } from 'lucide-react';
 import {
   AppMode,
   ColorMode,
@@ -69,6 +69,8 @@ interface RseMatrixViewProps {
   onUpdateMediaCaption: (refKey: string, caption: string) => void;
   onDeleteMedia: (refKey: string) => void;
   onOpenLightbox: (payload: LightboxPayload) => void;
+  onExportSectionPng?: (section: 'matrix-chart' | 'matrix-table') => void;
+  isExportingPng?: boolean;
 }
 
 const ISEM_STACK_GROUPS: { group: Exclude<StatusColorGroup, 'KOMBI'>; label: string }[] = [
@@ -113,6 +115,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   onUpdateMediaCaption,
   onDeleteMedia,
   onOpenLightbox,
+  onExportSectionPng,
+  isExportingPng = false,
 }) => {
   const isEdit = appMode === 'edit';
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
@@ -408,7 +412,10 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
       className="flex-1 overflow-auto p-4 sm:p-5 space-y-5"
     >
       {/* Section 1: Gestapelte SGE-Balkendiagramme (SGE_Auswertung) */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+      <section
+        data-export-section="matrix-chart"
+        className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
           <div>
             <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
@@ -459,12 +466,29 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                     </span>
                   );
                 })}
+            {onExportSectionPng && (
+              <button
+                type="button"
+                data-export-hide="true"
+                disabled={isExportingPng}
+                onClick={() => onExportSectionPng('matrix-chart')}
+                title={tr(
+                  lang,
+                  'Nur gestapeltes Säulendiagramm als PNG exportieren',
+                  'Export stacked bar chart only as PNG'
+                )}
+                className="ml-1 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                <Camera className="h-3 w-3" />
+                <span>{tr(lang, 'Diagramm als PNG', 'Chart PNG')}</span>
+              </button>
+            )}
           </div>
         </div>
 
         {/* Stacked Bars Grid */}
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="lg:col-span-8">
+          <div data-export-chart-bars="true" className="lg:col-span-8">
             <div
               style={{
                 gridTemplateColumns: `repeat(${Math.max(1, dataset.versions.length)}, minmax(0, 1fr))`,
@@ -486,6 +510,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                   <button
                     key={ver.versionKey}
                     type="button"
+                    data-export-neutral-selection={isSel ? 'bar' : undefined}
                     onClick={() => onSelectVersionIndex(idx)}
                     className={`group flex flex-col items-center rounded-lg p-1.5 transition-colors ${
                       isSel
@@ -494,9 +519,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                     }`}
                   >
                     <span className="mb-1 font-mono text-[10px] font-bold text-slate-700 tabular-nums dark:text-slate-200">
-                      {colorMode === 'variation'
-                        ? barTotal
-                        : `${kpi.activeCount}${kpi.removedHereCount > 0 ? ` (+${kpi.removedHereCount})` : ''}`}
+                      {colorMode === 'variation' ? barTotal : kpi.activeCount}
                     </span>
 
                     {/* Stacked vertical bar (uniformly solid-filled segments matching tags) */}
@@ -578,7 +601,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
           </div>
 
           {/* Right KPI Highlight Cards for Selected Version */}
-          <div className="grid grid-cols-2 gap-2.5 lg:col-span-4">
+          <div data-export-chart-only-hide="true" className="grid grid-cols-2 gap-2.5 lg:col-span-4">
             {(() => {
               const selKpi = kpisByVersionKey.get(selectedVersion.versionKey);
               if (!selKpi) return null;
@@ -635,7 +658,10 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
         </div>
 
         {/* Live Reactive Systemstand Description (updates automatically whenever selectedVersion changes) */}
-        <div className="mt-3 flex flex-wrap items-start gap-2 rounded-lg border border-sky-200/80 bg-sky-50/60 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/70">
+        <div
+          data-export-chart-only-hide="true"
+          className="mt-3 flex flex-wrap items-start gap-2 rounded-lg border border-sky-200/80 bg-sky-50/60 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/70"
+        >
           <span className="shrink-0 rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-blue-600">
             {tr(lang, 'Systemstand', 'System State')} <SgeIndexSpan code={selectedVersion.engineeringGenId} />
           </span>
@@ -653,8 +679,33 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
       {/* Section 2: 48 x 7 RSE_Phasenmatrix Heatmap */}
       <section
         ref={matrixWrapRef}
+        data-export-section="matrix-table"
         className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900"
       >
+        {onExportSectionPng && (
+          <div
+            data-export-hide="true"
+            className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2 dark:border-slate-800"
+          >
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              {tr(lang, 'RSE-Phasenmatrix', 'RSE Phase Matrix')}
+            </span>
+            <button
+              type="button"
+              disabled={isExportingPng}
+              onClick={() => onExportSectionPng('matrix-table')}
+              title={tr(
+                lang,
+                'Nur RSE-Matrix-Tabelle als PNG exportieren',
+                'Export RSE matrix table only as PNG'
+              )}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <Camera className="h-3 w-3" />
+              <span>{tr(lang, 'Tabelle als PNG', 'Table PNG')}</span>
+            </button>
+          </div>
+        )}
         {showKombiLines && matrixKombiTracks.length > 0 && (
           <svg
             width={matrixWrapSize.width}
@@ -720,6 +771,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                 return (
                   <th
                     key={ver.versionKey}
+                    data-export-neutral-selection={isSelected ? 'th' : undefined}
                     onClick={() => onSelectVersionIndex(idx)}
                     className={`min-w-[102px] cursor-pointer border-l border-slate-200/90 px-2 py-2 text-center transition-colors dark:border-slate-700 ${
                       isSelected
@@ -778,6 +830,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                       <tr
                         key={row.rseId}
                         data-rse-row={row.rseId}
+                        data-export-neutral-selection={isSelected ? 'tr' : undefined}
                         onClick={() => onSelectRse(row.rseId)}
                         className={`cursor-pointer transition-colors ${
                           isSelected
@@ -909,6 +962,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                 setHoveredKombiKeys([]);
                                 setTooltip(null);
                               }}
+                              data-export-neutral-selection={isColSelected ? 'td' : undefined}
                               className={`border-l border-slate-100 px-1.5 py-1.5 text-center dark:border-slate-800/80 ${
                                 isColSelected ? 'bg-blue-50/50 dark:bg-blue-950/25' : ''
                               }`}

@@ -60,6 +60,10 @@ export interface ExportVisualizationOptions {
   arrowMode?: ArrowDisplayMode;
   activeColorFilters?: StatusColorGroup[];
   activeVariationFilters?: SgeVariationFilterGroup[];
+  /** Optional CSS selector to export a specific section instead of the entire view */
+  targetSelector?: string;
+  /** Strip active/selected generation or row highlights in the export clone (default: true) */
+  neutralizeSelection?: boolean;
 }
 
 const LEGEND_ARROW_CATEGORIES: EdgeCategory[] = [
@@ -810,6 +814,21 @@ function hideUiChromePreservingLayout(root: HTMLElement): void {
   });
 }
 
+function neutralizeSelectionHighlights(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('[data-export-neutral-selection]').forEach((el) => {
+    const kind = el.dataset.exportNeutralSelection;
+    const cleanedClasses = Array.from(el.classList).filter(
+      (cls) =>
+        !/^(?:dark:)?(?:bg-blue-|ring-blue-|text-blue-|ring-1$|ring-2$)/.test(cls)
+    );
+    el.className = cleanedClasses.join(' ');
+    el.style.backgroundColor = 'transparent';
+    if (kind === 'bar') {
+      el.style.boxShadow = 'none';
+    }
+  });
+}
+
 async function waitForLayoutAndFonts(): Promise<void> {
   if (document.fonts && document.fonts.ready) {
     try {
@@ -887,6 +906,68 @@ async function buildCleanExportFragment(
   }
 
   const includeLegend = mode === 'view-with-legend';
+  const neutralizeSel = options.neutralizeSelection !== false;
+
+  if (options.targetSelector) {
+    const targetEl = document.querySelector<HTMLElement>(options.targetSelector);
+    if (!targetEl) return null;
+
+    const clone = targetEl.cloneNode(true) as HTMLElement;
+    clone.style.overflow = 'visible';
+    clone.style.height = 'auto';
+    clone.style.maxHeight = 'none';
+    clone.style.flexShrink = '0';
+    clone.scrollLeft = 0;
+    clone.scrollTop = 0;
+
+    if (options.targetSelector === '[data-export-section="matrix-chart"]') {
+      clone.querySelectorAll<HTMLElement>('[data-export-chart-only-hide="true"]').forEach((el) => {
+        el.style.setProperty('display', 'none', 'important');
+      });
+      clone.querySelectorAll<HTMLElement>('[data-export-chart-bars="true"]').forEach((el) => {
+        el.style.gridColumn = '1 / -1';
+      });
+    }
+
+    const targetWidth =
+      options.targetSelector === '[data-export-section="matrix-chart"]'
+        ? Math.max(targetEl.clientWidth, 720)
+        : Math.max(targetEl.scrollWidth, targetEl.clientWidth, 720);
+    clone.style.width = `${targetWidth}px`;
+
+    if (neutralizeSel) {
+      neutralizeSelectionHighlights(clone);
+    }
+    hideUiChromePreservingLayout(clone);
+    outer.appendChild(clone);
+
+    if (includeLegend) {
+      const legendEl = buildLegendElement(options, 'attached');
+      legendEl.style.width = `${targetWidth}px`;
+      outer.appendChild(legendEl);
+    }
+
+    const host = document.createElement('div');
+    host.style.position = 'fixed';
+    host.style.left = '-99999px';
+    host.style.top = '0';
+    host.style.pointerEvents = 'none';
+    host.style.visibility = 'hidden';
+    host.appendChild(outer);
+    document.body.appendChild(host);
+
+    await waitForLayoutAndFonts();
+
+    const outerRect = outer.getBoundingClientRect();
+    const measuredWidth = Math.ceil(Math.max(outer.scrollWidth, outerRect.width));
+    const measuredHeight = Math.ceil(Math.max(outer.scrollHeight, outerRect.height));
+    document.body.removeChild(host);
+
+    outer.style.width = `${measuredWidth}px`;
+    outer.style.height = `${measuredHeight}px`;
+    return { wrapper: outer, width: measuredWidth, height: measuredHeight };
+  }
+
   const swimlaneHeader = document.querySelector<HTMLElement>('[data-export-swimlane-header="true"]');
   const swimlaneContent = document.querySelector<HTMLElement>(
     '[data-export-swimlane-content="true"]'
@@ -1026,6 +1107,9 @@ async function buildCleanExportFragment(
   clone.scrollTop = 0;
   const targetWidth = Math.max(genericRoot.scrollWidth, genericRoot.clientWidth, 960);
   clone.style.width = `${targetWidth}px`;
+  if (neutralizeSel) {
+    neutralizeSelectionHighlights(clone);
+  }
   hideUiChromePreservingLayout(clone);
   outer.appendChild(clone);
 
