@@ -2225,7 +2225,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               {colorMode === 'planning' ? 'ISEM:' : 'SGE:'}
             </span>
             {colorMode === 'planning'
-              ? getIsemLegendItems(lang).map((item) => {
+              ? getIsemLegendItems(lang)
+                  .filter((item) => showCvCards || item.group !== 'CV')
+                  .map((item) => {
                   const sw = palette[item.group];
                   const isActive = activeColorFilters.includes(item.group);
                   const count = swimlaneFilterCounts.isem[item.group] ?? 0;
@@ -2259,7 +2261,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     </button>
                   );
                 })
-              : getModelSgeLegendItems(lang).map((item) => {
+              : getModelSgeLegendItems(lang)
+                  .filter((item) => showCvCards || item.group !== 'CV')
+                  .map((item) => {
                   const vc = VARIATION_MARKER_COLORS[item.group];
                   const isActive = activeVariationFilters.includes(item.group);
                   const count = swimlaneFilterCounts.sge[item.group] ?? 0;
@@ -2515,7 +2519,14 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                     style={{ gridColumn: `span ${spanCols} / span ${spanCols}` }}
                     className="flex items-center justify-between gap-1.5 border-r border-slate-200 px-2.5 py-0.5 last:border-r-0 dark:border-slate-800"
                   >
-                    <div className="flex items-center gap-1.5 min-w-0">
+                    <div
+                      className="flex items-center gap-1.5 min-w-0"
+                      title={
+                        grp.generationName
+                          ? `${formatSgeCodeUnicode(grp.generationId)} – ${grp.generationName}`
+                          : formatSgeCodeUnicode(grp.generationId)
+                      }
+                    >
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] font-bold shrink-0 ${
                           isRefGen
@@ -2525,9 +2536,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                       >
                         <SgeIndexSpan code={grp.generationId} />
                       </span>
-                      <div className="truncate text-[10.5px] font-bold text-slate-900 dark:text-white">
-                        {grp.generationName}
-                      </div>
+                      {detailLevel !== 0 && (
+                        <div className="truncate text-[10.5px] font-bold text-slate-900 dark:text-white">
+                          {grp.generationName}
+                        </div>
+                      )}
                     </div>
 
                     <div data-export-hide="true" className="flex items-center gap-0.5 shrink-0">
@@ -2702,12 +2715,16 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                   <div className="flex items-center justify-between gap-1 min-w-0">
                     <div
                       className="truncate text-[11px] leading-tight text-slate-900 dark:text-white"
-                      title={`${formatSgeCodeUnicode(col.labelTop)} – ${col.labelSub}`}
+                      title={
+                        col.labelSub
+                          ? `${formatSgeCodeUnicode(col.labelTop)} – ${col.labelSub}`
+                          : formatSgeCodeUnicode(col.labelTop)
+                      }
                     >
                       <span className="font-bold">
                         <SgeIndexSpan code={col.labelTop} />
                       </span>
-                      {col.labelSub && (
+                      {detailLevel !== 0 && col.labelSub && (
                         <span className="font-medium text-slate-500 dark:text-slate-400">
                           {' '}– {col.labelSub}
                         </span>

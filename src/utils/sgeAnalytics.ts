@@ -912,15 +912,16 @@ export function isSpecialCvTile(
 }
 
 /**
- * Assigns a deterministic column-wise sequential number (1, 2, 3...) to every rendered tile
- * in the Swimlane grid: counts top-to-bottom within Column 1, then continues at the top
- * of Column 2, and so on.
- * Pure CV tiles without causal arrows or (in views 1-3) micros/causes/learnings NEVER receive a Laufnummer.
+ * Assigns a deterministic, view-independent canonical sequential number (1, 2, 3...)
+ * to every tile `(rseId, versionKey)` in the Swimlane grid: counts top-to-bottom within
+ * Column 1, then continues at the top of Column 2, and so on.
+ * Numbers stay reserved across all detail levels (`0`–`3`), Board, Matrix, Detail Drawer,
+ * and Focus Stage—even when a CV tile is hidden in View 0.
+ * Pure CV tiles without causal arrows or micros/causes/learnings NEVER receive a Laufnummer.
  * Keyed by `${rseId}::${versionKey}`.
  */
 export function computeTileSequenceNumbers(
-  dataset: SgeDataset,
-  detailLevel = 1
+  dataset: SgeDataset
 ): Map<string, number> {
   const orderedLanes: string[] = [];
   const seenLanes = new Set<string>();
@@ -978,7 +979,7 @@ export function computeTileSequenceNumbers(
       }
       const matStatus = matrixByRse.get(rse.rseId)?.statusByVersionKey[ver.versionKey] ?? '';
       const isCvHere = ev?.statusCode === 'CV' || matStatus === 'CV';
-      if (isCvHere && isSpecialCvTile(dataset, rse.rseId, ver, ev, causalNodeKeys, detailLevel)) {
+      if (isCvHere && isSpecialCvTile(dataset, rse.rseId, ver, ev, causalNodeKeys, 1)) {
         map.set(`${rse.rseId}::${ver.versionKey}`, counter++);
       }
     }

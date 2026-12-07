@@ -283,31 +283,40 @@ function resolveVisibleLegendItems(options: ExportVisualizationOptions): Visible
   const allCategorySpecs =
     colorMode === 'planning'
       ? [
-          { code: 'BASE', title: getIsemCategoryTitle('BASE', lang), sw: palette.BASE },
-          { code: 'CV', title: getIsemCategoryTitle('CV', lang), sw: palette.CV },
-          { code: 'EC', title: getIsemCategoryTitle('EC', lang), sw: palette.EC },
-          { code: 'UD', title: getIsemCategoryTitle('UD', lang), sw: palette.UD },
-          { code: 'NEW', title: getIsemCategoryTitle('NEW', lang), sw: palette.NEW },
-          { code: 'REM', title: getIsemCategoryTitle('REM', lang), sw: palette.REM },
+          { key: 'BASE', code: 'BASE', title: getIsemCategoryTitle('BASE', lang), sw: palette.BASE },
+          { key: 'CV', code: 'CV', title: getIsemCategoryTitle('CV', lang), sw: palette.CV },
+          { key: 'EC', code: 'EC', title: getIsemCategoryTitle('EC', lang), sw: palette.EC },
+          { key: 'UD', code: 'UD', title: getIsemCategoryTitle('UD', lang), sw: palette.UD },
+          { key: 'NEW', code: 'NEW', title: getIsemCategoryTitle('NEW', lang), sw: palette.NEW },
+          { key: 'REM', code: 'REM', title: getIsemCategoryTitle('REM', lang), sw: palette.REM },
         ]
       : [
-          { code: 'BASE', title: getSgeCategoryTitle('BASE', lang), sw: VARIATION_MARKER_COLORS.BASE },
           {
+            key: 'BASE',
+            code: 'BASE',
+            title: getSgeCategoryTitle('BASE', lang),
+            sw: VARIATION_MARKER_COLORS.BASE,
+          },
+          {
+            key: 'CV',
             code: formatVariationCode('CV', lang),
             title: getSgeCategoryTitle('CV', lang),
             sw: VARIATION_MARKER_COLORS.CV,
           },
           {
+            key: 'AV',
             code: formatVariationCode('AV', lang),
             title: getSgeCategoryTitle('AV', lang),
             sw: VARIATION_MARKER_COLORS.AV,
           },
           {
+            key: 'PV',
             code: formatVariationCode('PV', lang),
             title: getSgeCategoryTitle('PV', lang),
             sw: VARIATION_MARKER_COLORS.PV,
           },
           {
+            key: 'REM',
             code: 'REM',
             title: getSgeCategoryTitle('REM', lang),
             sw: { ...VARIATION_MARKER_COLORS.REM, dashed: true },
@@ -320,13 +329,13 @@ function resolveVisibleLegendItems(options: ExportVisualizationOptions): Visible
   } else {
     if (colorMode === 'planning' && activeColorFilters.length > 0) {
       const allowed = new Set<string>(activeColorFilters);
-      categories = categories.filter((c) => allowed.has(c.code));
+      categories = categories.filter((c) => allowed.has(c.key));
     } else if (colorMode === 'variation' && activeVariationFilters.length > 0) {
       const allowed = new Set<string>(activeVariationFilters);
-      categories = categories.filter((c) => allowed.has(c.code));
+      categories = categories.filter((c) => allowed.has(c.key));
     }
-    if (!showCvCards && detailLevel !== 0) {
-      categories = categories.filter((c) => c.code !== 'CV');
+    if (!showCvCards) {
+      categories = categories.filter((c) => c.key !== 'CV');
     }
   }
 

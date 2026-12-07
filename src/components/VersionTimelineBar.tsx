@@ -50,6 +50,7 @@ interface VersionTimelineBarProps {
   onSetVariationFilters?: (groups: SgeVariationFilterGroup[]) => void;
   colorMode: ColorMode;
   onChangeColorMode: (mode: ColorMode) => void;
+  showCvCards?: boolean;
   palette: CustomPalette;
   onChangePalette: (next: CustomPalette) => void;
   searchQuery: string;
@@ -72,6 +73,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
   onSetVariationFilters,
   colorMode,
   onChangeColorMode,
+  showCvCards = true,
   palette,
   onChangePalette,
   searchQuery,
@@ -310,7 +312,9 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           {colorMode === 'planning' ? (
             <>
-              {getIsemLegendItems(lang).map((item) => {
+              {getIsemLegendItems(lang)
+                .filter((item) => showCvCards || item.group !== 'CV')
+                .map((item) => {
                 const swatch = palette[item.group];
                 const isActive = activeColorFilters.includes(item.group);
                 const count = kpi?.countsByGroup[item.group] ?? 0;
@@ -386,7 +390,9 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
             </>
           ) : (
             <>
-              {getModelSgeLegendItems(lang).map((item) => {
+              {getModelSgeLegendItems(lang)
+                .filter((item) => showCvCards || item.group !== 'CV')
+                .map((item) => {
                 const vc = VARIATION_MARKER_COLORS[item.group];
                 const isActive = activeVariationFilters.includes(item.group);
                 const count = kpi?.countsBySgeFilter[item.group] ?? 0;

@@ -322,8 +322,8 @@ export default function App() {
 
   const tileNumberByNodeKey = useMemo(() => {
     if (!dataset) return new Map<string, number>();
-    return computeTileSequenceNumbers(dataset, detailLevel);
-  }, [dataset, detailLevel]);
+    return computeTileSequenceNumbers(dataset);
+  }, [dataset]);
 
   // Right / Pop-up Detail Drawer (RSE or Arrow), Edit Modal, and Lightbox
   const [selectedRseId, setSelectedRseId] = useState<string | null>(null);
@@ -965,7 +965,16 @@ export default function App() {
           }
           onToggleFiltersOpen={handleToggleFiltersOpen}
           showCvCards={showCvCards}
-          onToggleShowCvCards={() => setShowCvCards((p) => !p)}
+          onToggleShowCvCards={() =>
+            setShowCvCards((prev) => {
+              const next = !prev;
+              if (!next) {
+                setActiveColorFilters((curr) => curr.filter((g) => g !== 'CV'));
+                setActiveVariationFilters((curr) => curr.filter((g) => g !== 'CV'));
+              }
+              return next;
+            })
+          }
           showLaneSummary={showLaneSummary}
           onToggleShowLaneSummary={() => setShowLaneSummary((p) => !p)}
           showVariationBars={showVariationBars}
@@ -1077,6 +1086,7 @@ export default function App() {
           onSetVariationFilters={setActiveVariationFilters}
           colorMode={colorMode}
           onChangeColorMode={setColorMode}
+          showCvCards={showCvCards}
           palette={palette}
           onChangePalette={handleChangePalette}
           searchQuery={searchQuery}
