@@ -1276,42 +1276,54 @@ export async function exportVisualizationAsPng(
   `;
 
   const serializedHtml = new XMLSerializer().serializeToString(wrapper);
-  const svgString = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">`,
-    `<defs><style type="text/css"><![CDATA[\n${css}\n${extraExportCss}\n]]></style></defs>`,
-    `<rect width="100%" height="100%" fill="${bgColor}" />`,
-    `<foreignObject x="0" y="0" width="${width}" height="${height}">`,
-    serializedHtml,
-    `</foreignObject>`,
-    `</svg>`,
-  ].join('');
+  const buildSvgString = (svgW: number, svgH: number) =>
+    [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${width} ${height}" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">`,
+      `<defs><style type="text/css"><![CDATA[\n${css}\n${extraExportCss}\n]]></style></defs>`,
+      `<rect width="100%" height="100%" fill="${bgColor}" />`,
+      `<foreignObject x="0" y="0" width="${width}" height="${height}">`,
+      serializedHtml,
+      `</foreignObject>`,
+      `</svg>`,
+    ].join('');
 
-  // High-resolution scale (target 4x, clamped gracefully to safe browser canvas limits ~16000px side / ~144M px area)
-  const desiredScale = 4;
-  const maxDimScale = Math.min(16000 / Math.max(1, width), 16000 / Math.max(1, height));
-  const maxAreaScale = Math.sqrt(144_000_000 / Math.max(1, width * height));
+  // Ultra-high-resolution scale (target 6x, clamped gracefully to safe browser canvas limits ~24000px side / ~256M px area)
+  const desiredScale = 6;
+  const maxDimScale = Math.min(24000 / Math.max(1, width), 24000 / Math.max(1, height));
+  const maxAreaScale = Math.sqrt(256_000_000 / Math.max(1, width * height));
   const primaryScale = Math.max(1, Math.min(desiredScale, maxDimScale, maxAreaScale));
   const candidateScales = Array.from(
-    new Set([primaryScale, Math.min(primaryScale, 2.5), Math.min(primaryScale, 1.5), 1])
+    new Set([
+      primaryScale,
+      Math.min(primaryScale, 4),
+      Math.min(primaryScale, 3),
+      Math.min(primaryScale, 2),
+      1.5,
+      1,
+    ])
   ).filter((s) => s >= 1);
 
-  const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
-
   try {
-    const img = await loadImage(svgDataUrl);
     for (const scale of candidateScales) {
+      const targetW = Math.round(width * scale);
+      const targetH = Math.round(height * scale);
+      // Set explicit target pixel width/height on the SVG itself so the browser rasterizes
+      // fonts, borders, and SVG paths natively at full resolution instead of upscaling a 1x bitmap
+      const scaledSvg = buildSvgString(targetW, targetH);
+      const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(scaledSvg)}`;
+      const img = await loadImage(svgDataUrl);
+
       const canvas = document.createElement('canvas');
-      canvas.width = Math.round(width * scale);
-      canvas.height = Math.round(height * scale);
+      canvas.width = targetW;
+      canvas.height = targetH;
       const ctx = canvas.getContext('2d');
       if (!ctx) continue;
 
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.fillStyle = bgColor;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.scale(scale, scale);
-      ctx.drawImage(img, 0, 0, width, height);
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.drawImage(img, 0, 0, targetW, targetH);
 
       const pngBlob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob((b) => resolve(b), 'image/png')
@@ -1327,7 +1339,8 @@ export async function exportVisualizationAsPng(
     throw new Error('PNG-Kodierung fehlgeschlagen.');
   } catch {
     // Graceful fallback: download clean SVG if browser blocks canvas serialization
-    const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+    const fallbackSvg = buildSvgString(width, height);
+    const svgBlob = new Blob([fallbackSvg], { type: 'image/svg+xml;charset=utf-8' });
     const fallbackName = options.fileName.replace(/\.png$/i, '') + '.svg';
     triggerDownload(svgBlob, fallbackName);
     return { width, height, format: 'svg' };
