@@ -2672,6 +2672,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           {/* Level 2: Compact Single-Line Engineering Generations E_{n,m} + Dynamic Perspective Stacked Bar (pale tinted header row!) */}
           <div
             data-export-grid-cols={gridTemplateColumns}
+            data-sge-tile="true"
             style={{ gridTemplateColumns: headerGridTemplateColumns }}
             className="grid items-stretch border-t border-slate-200 bg-sky-50/75 dark:border-slate-700 dark:bg-slate-800/80"
           >
