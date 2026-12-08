@@ -2676,7 +2676,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             style={{ gridTemplateColumns: headerGridTemplateColumns }}
             className="grid items-stretch border-t border-slate-200 bg-sky-50/75 dark:border-slate-700 dark:bg-slate-800/80"
           >
-            <div className="relative flex items-center border-r border-slate-200/90 px-2.5 py-1 text-xs font-bold text-slate-800 dark:border-slate-700 dark:text-slate-100">
+            <div className="relative flex items-start border-r border-slate-200/90 px-2.5 py-1 text-xs font-bold leading-tight text-slate-800 dark:border-slate-700 dark:text-slate-100">
               <span className="truncate">{tr(lang, 'Teilsystem / TSE', 'Subsystem / SSE')}</span>
               <div
                 role="separator"
@@ -2711,7 +2711,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               return (
                 <div
                   key={col.colId}
-                  className="flex flex-col justify-center border-r border-slate-200 px-2 py-0.5 last:border-r-0 dark:border-slate-800"
+                  className="flex flex-col justify-start border-r border-slate-200 px-2 py-1 last:border-r-0 dark:border-slate-800"
                 >
                   <div className="flex items-center justify-between gap-1 min-w-0">
                     <div
