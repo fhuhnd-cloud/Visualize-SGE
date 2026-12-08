@@ -920,19 +920,60 @@ async function buildCleanExportFragment(
     clone.scrollLeft = 0;
     clone.scrollTop = 0;
 
-    if (options.targetSelector === '[data-export-section="matrix-chart"]') {
+    const isMatrixChart = options.targetSelector === '[data-export-section="matrix-chart"]';
+    if (isMatrixChart) {
+      outer.style.padding = '8px';
+      clone.style.padding = '10px 12px';
+      clone.querySelectorAll<HTMLElement>('[data-export-hide="true"]').forEach((el) => {
+        el.style.setProperty('display', 'none', 'important');
+      });
       clone.querySelectorAll<HTMLElement>('[data-export-chart-only-hide="true"]').forEach((el) => {
         el.style.setProperty('display', 'none', 'important');
       });
       clone.querySelectorAll<HTMLElement>('[data-export-chart-bars="true"]').forEach((el) => {
         el.style.gridColumn = '1 / -1';
       });
+      clone.querySelectorAll<HTMLElement>('[data-export-chart-header="true"]').forEach((el) => {
+        el.style.paddingBottom = '6px';
+        el.style.gap = '6px';
+        el.style.alignItems = 'flex-start';
+      });
+      clone.querySelectorAll<HTMLElement>('[data-export-chart-subtitle="true"]').forEach((el) => {
+        el.style.fontSize = '10px';
+        el.style.lineHeight = '1.3';
+        el.style.marginTop = '1px';
+      });
+      clone.querySelectorAll<HTMLElement>('[data-export-chart-legend="true"]').forEach((el) => {
+        el.style.gap = '6px';
+        el.style.fontSize = '9.5px';
+      });
+      clone.querySelectorAll<HTMLElement>('[data-export-chart-body="true"]').forEach((el) => {
+        el.style.marginTop = '8px';
+        el.style.gap = '0px';
+      });
+      clone.querySelectorAll<HTMLElement>('[data-export-chart-grid="true"]').forEach((el) => {
+        el.style.gap = '4px';
+        el.style.paddingTop = '2px';
+      });
+      clone.querySelectorAll<HTMLElement>('[data-export-chart-bar-item="true"]').forEach((el) => {
+        el.style.padding = '2px 2px';
+      });
+      clone.querySelectorAll<HTMLElement>('[data-export-chart-bar-track="true"]').forEach((el) => {
+        el.style.height = '128px';
+        el.style.maxWidth = '46px';
+      });
+      clone.querySelectorAll<HTMLElement>('[data-export-chart-bar-fill="true"]').forEach((el) => {
+        const liveH = parseFloat(el.style.height || '0');
+        if (Number.isFinite(liveH) && liveH > 0) {
+          el.style.height = `${Math.max(14, Math.round(liveH * (128 / 152)))}px`;
+        }
+      });
     }
 
-    const targetWidth =
-      options.targetSelector === '[data-export-section="matrix-chart"]'
-        ? Math.max(targetEl.clientWidth, 720)
-        : Math.max(targetEl.scrollWidth, targetEl.clientWidth, 720);
+    const barCount = clone.querySelectorAll('[data-export-chart-bar-item="true"]').length;
+    const targetWidth = isMatrixChart
+      ? Math.max(460, Math.min(720, Math.max(1, barCount) * 76 + 44))
+      : Math.max(targetEl.scrollWidth, targetEl.clientWidth, 720);
     clone.style.width = `${targetWidth}px`;
 
     if (neutralizeSel) {

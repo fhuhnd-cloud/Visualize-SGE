@@ -294,11 +294,11 @@ const AddRseForm: React.FC<
       }}
       className="flex flex-col overflow-hidden"
     >
-      <ModalHeader title="Neues Referenzsystemelement (RSE) anlegen" onClose={onClose} />
+      <ModalHeader title="Neues Teilsystemelement (TSE) anlegen" onClose={onClose} />
       <div className="space-y-3 overflow-y-auto p-5 text-xs">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="font-semibold text-slate-600 dark:text-slate-300">Systemspur</label>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">Teilsystem</label>
             <select
               value={spur}
               onChange={(e) => setSpur(e.target.value)}
@@ -316,7 +316,7 @@ const AddRseForm: React.FC<
           </div>
           <div>
             <label className="font-semibold text-slate-600 dark:text-slate-300">
-              RSE_ID (leer = automatisch)
+              TSE-ID (leer = automatisch)
             </label>
             <input
               type="text"
@@ -329,7 +329,7 @@ const AddRseForm: React.FC<
         </div>
 
         <div>
-          <label className="font-semibold text-slate-600 dark:text-slate-300">RSE_Bezeichnung *</label>
+          <label className="font-semibold text-slate-600 dark:text-slate-300">TSE-Bezeichnung *</label>
           <input
             required
             type="text"
@@ -400,7 +400,7 @@ const AddRseForm: React.FC<
           className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
         >
           <Check className="h-3.5 w-3.5" />
-          RSE anlegen
+          TSE anlegen
         </button>
       </div>
     </form>
@@ -434,10 +434,10 @@ const EditRseForm: React.FC<
       }}
       className="flex flex-col overflow-hidden"
     >
-      <ModalHeader title={`RSE ${rse.rseId} bearbeiten`} onClose={onClose} />
+      <ModalHeader title={`TSE ${rse.rseId} bearbeiten`} onClose={onClose} />
       <div className="space-y-3 overflow-y-auto p-5 text-xs">
         <div>
-          <label className="font-semibold text-slate-600 dark:text-slate-300">RSE_Bezeichnung</label>
+          <label className="font-semibold text-slate-600 dark:text-slate-300">TSE-Bezeichnung</label>
           <input
             required
             type="text"
@@ -448,7 +448,7 @@ const EditRseForm: React.FC<
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="font-semibold text-slate-600 dark:text-slate-300">Spur</label>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">Teilsystem</label>
             <select
               value={spur}
               onChange={(e) => setSpur(e.target.value)}
@@ -506,7 +506,7 @@ const EditRseForm: React.FC<
         <button
           type="button"
           onClick={() => {
-            if (window.confirm(`RSE "${rse.rseId} – ${rse.name}" inkl. aller Events wirklich löschen?`)) {
+            if (window.confirm(`TSE "${rse.rseId} – ${rse.name}" inkl. aller Events wirklich löschen?`)) {
               onDeleteRse(rse.rseId);
               onClose();
             }
@@ -514,7 +514,7 @@ const EditRseForm: React.FC<
           className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300"
         >
           <Trash2 className="h-3.5 w-3.5" />
-          RSE löschen
+          TSE löschen
         </button>
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className="rounded-md border border-slate-300 px-3 py-1.5 text-xs">
@@ -574,7 +574,7 @@ const UpsertEventForm: React.FC<
             ? `Versions-Event ${existing.eventId} bearbeiten`
             : `Neues Versions-Event für ${modal.rseId}`
         }
-        subtitle={`RSE ${modal.rseId} · ISEM-Farbcode, Kurztitel, Begründung & Soll-/Ist-Kennwerte`}
+        subtitle={`TSE ${modal.rseId} · ISEM-Farbcode, Kurztitel, Begründung & Soll-/Ist-Kennwerte`}
         onClose={onClose}
       />
       <div className="space-y-3 overflow-y-auto p-5 text-xs">
@@ -814,13 +814,13 @@ const UpsertArrowForm: React.FC<
     >
       <ModalHeader
         title={ex ? `Wirkpfeil ${ex.id} bearbeiten` : 'Neuen kausalen Wirkpfeil erstellen'}
-        subtitle="Verbindet zwei RSE-Versionsknoten mit Typ, Ursache & Begründung"
+        subtitle="Verbindet zwei TSE-Versionsknoten mit Typ, Ursache & Begründung"
         onClose={onClose}
       />
       <div className="space-y-3 overflow-y-auto p-5 text-xs">
         <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/40">
           <div>
-            <label className="font-semibold text-slate-600 dark:text-slate-300">Von RSE</label>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">Von TSE</label>
             <select
               value={fromRseId}
               onChange={(e) => setFromRseId(e.target.value)}
@@ -851,7 +851,7 @@ const UpsertArrowForm: React.FC<
 
         <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/40">
           <div>
-            <label className="font-semibold text-slate-600 dark:text-slate-300">Nach RSE</label>
+            <label className="font-semibold text-slate-600 dark:text-slate-300">Nach TSE</label>
             <select
               value={toRseId}
               onChange={(e) => setToRseId(e.target.value)}
@@ -984,7 +984,7 @@ const UpsertKombiForm: React.FC<
           partName,
           integratedFromPhase,
           involvedRseIds: selectedRseIds,
-          involvedLanes: lanes.length > 0 ? `${lanes.join(', ')} (${lanes.length} Spuren)` : '',
+          involvedLanes: lanes.length > 0 ? `${lanes.join(', ')} (${lanes.length} Teilsysteme)` : '',
           variationType,
           rationale,
           mediaRef: ex?.mediaRef,
@@ -1427,7 +1427,7 @@ const EditSpurForm: React.FC<
       }}
       className="flex flex-col overflow-hidden"
     >
-      <ModalHeader title={`Systemspur ${spur.spurId} bearbeiten`} onClose={onClose} />
+      <ModalHeader title={`Teilsystem ${spur.spurId} bearbeiten`} onClose={onClose} />
       <div className="space-y-3 overflow-y-auto p-5 text-xs">
         <div>
           <label className="font-semibold text-slate-600 dark:text-slate-300">Name / Baugruppe</label>

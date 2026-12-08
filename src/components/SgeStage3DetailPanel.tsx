@@ -647,7 +647,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500"
           >
-            <span>RSE-Gesamthistorie ({focus.rse.rseId})</span>
+            <span>{tr(lang, 'TSE-Gesamthistorie', 'SSE Full History')} ({focus.rse.rseId})</span>
             <ExternalLink className="h-3.5 w-3.5" />
           </button>
         </div>

@@ -1532,14 +1532,20 @@ export default function App() {
               const res = addRse(prev, input);
               createdId = res.createdRseId;
               return res.dataset;
-            }, 'Neues RSE angelegt');
+            }, tr(lang, 'Neues TSE angelegt', 'New SSE created'));
             if (createdId) setSelectedRseId(createdId);
           }}
           onUpdateRse={(rseId, patch) =>
-            mutateDataset((prev) => updateRse(prev, rseId, patch), `RSE ${rseId} gespeichert`)
+            mutateDataset(
+              (prev) => updateRse(prev, rseId, patch),
+              tr(lang, `TSE ${rseId} gespeichert`, `SSE ${rseId} saved`)
+            )
           }
           onDeleteRse={(rseId) => {
-            mutateDataset((prev) => deleteRse(prev, rseId), `RSE ${rseId} gelöscht`);
+            mutateDataset(
+              (prev) => deleteRse(prev, rseId),
+              tr(lang, `TSE ${rseId} gelöscht`, `SSE ${rseId} deleted`)
+            );
             if (selectedRseId === rseId) setSelectedRseId(null);
           }}
           onUpsertEvent={(input) =>
@@ -1586,7 +1592,10 @@ export default function App() {
             )
           }
           onUpdateSpur={(spurId, patch) =>
-            mutateDataset((prev) => updateSpur(prev, spurId, patch), `Spur ${spurId} gespeichert`)
+            mutateDataset(
+              (prev) => updateSpur(prev, spurId, patch),
+              tr(lang, `Teilsystem ${spurId} gespeichert`, `Subsystem ${spurId} saved`)
+            )
           }
           onUpdateVersion={(versionKey, patch) =>
             mutateDataset(

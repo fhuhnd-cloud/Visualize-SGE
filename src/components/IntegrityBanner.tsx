@@ -63,8 +63,8 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
           <span className="text-slate-300 dark:text-slate-700">·</span>
           <span className="text-[11px] text-slate-600 tabular-nums dark:text-slate-400">
             {report.sheetsDetected}/13 {tr(lang, 'Blätter', 'Sheets')} · {report.stats.laneCount}{' '}
-            {tr(lang, 'Spuren', 'Lanes')} · {report.stats.versionCount} {tr(lang, 'Versionen', 'Versions')} ·{' '}
-            {report.stats.rseCount} RSE · {report.stats.eventCount} {tr(lang, 'Events', 'Events')} ·{' '}
+            {tr(lang, 'Teilsysteme', 'Subsystems')} · {report.stats.versionCount} {tr(lang, 'Versionen', 'Versions')} ·{' '}
+            {report.stats.rseCount} {tr(lang, 'TSE', 'SSE')} · {report.stats.eventCount} {tr(lang, 'Events', 'Events')} ·{' '}
             {report.stats.kombiCount} KOMBI · {report.stats.microIterationCount}{' '}
             {tr(lang, 'Mikro-It.', 'Micro-It.')}
           </span>
@@ -88,7 +88,7 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
               <>
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span className="text-emerald-800 dark:text-emerald-300">
-                  {tr(lang, 'Datenmodell konsistent:', 'Data model consistent:')} {report.stats.rseCount} RSE,{' '}
+                  {tr(lang, 'Datenmodell konsistent:', 'Data model consistent:')} {report.stats.rseCount} {tr(lang, 'TSE', 'SSE')},{' '}
                   {report.stats.eventCount} Events, {tr(lang, '0 Fehler', '0 Errors')}
                 </span>
               </>
@@ -148,7 +148,7 @@ export const IntegrityBanner: React.FC<IntegrityBannerProps> = ({
                 über alle {report.sheetsDetected} Tabellenblätter sind konsistent.
               </div>
               <div className="text-[11px] tabular-nums">
-                Geprüft um {report.checkedAt}: {report.stats.rseCount} RSE ·{' '}
+                Geprüft um {report.checkedAt}: {report.stats.rseCount} {tr(lang, 'TSE', 'SSE')} ·{' '}
                 {report.stats.eventCount} RSE_Phasenwechsel · {report.stats.kombiCount}{' '}
                 Bauteil_Integrationen · {report.stats.microIterationCount} Mikro_Iterationen ·{' '}
                 {report.stats.stepCount}{' '}

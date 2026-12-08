@@ -96,8 +96,8 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
             <span className="font-medium text-amber-950 dark:text-amber-200">
               {tr(
                 lang,
-                'Tabellen-Bearbeitung aktiv – Einträge direkt hinzufügen oder über Klick auf ein RSE/Element bearbeiten:',
-                'Table editing active – add entries directly or click an RSE/element to edit:'
+                'Tabellen-Bearbeitung aktiv – Einträge direkt hinzufügen oder über Klick auf ein TSE/Element bearbeiten:',
+                'Table editing active – add entries directly or click an SSE/element to edit:'
               )}
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -106,7 +106,7 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
                 onClick={() => onOpenModal({ kind: 'add-rse' })}
                 className="inline-flex items-center gap-1 rounded bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
               >
-                <Plus className="h-3 w-3" /> RSE
+                <Plus className="h-3 w-3" /> {tr(lang, 'TSE', 'SSE')}
               </button>
               <button
                 type="button"
@@ -144,10 +144,10 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
-                  <th className="px-3 py-2">Spur_ID</th>
-                  <th className="px-3 py-2">Systemspur</th>
-                  <th className="px-3 py-2">Rolle im Gesamtsystem</th>
-                  <th className="px-3 py-2">RSE</th>
+                  <th className="px-3 py-2">{tr(lang, 'Teilsystem-ID', 'Subsystem ID')}</th>
+                  <th className="px-3 py-2">{tr(lang, 'Teilsystem', 'Subsystem')}</th>
+                  <th className="px-3 py-2">{tr(lang, 'Rolle im Gesamtsystem', 'Role in Overall System')}</th>
+                  <th className="px-3 py-2">{tr(lang, 'TSE', 'SSE')}</th>
                   <th className="px-3 py-2">Aktiv E₂,₆</th>
                   <th className="px-3 py-2">Entf.</th>
                   <th className="px-3 py-2">Kombi</th>
@@ -253,10 +253,10 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
-                  <th className="px-3 py-2">RSE_ID</th>
-                  <th className="px-3 py-2">Spur</th>
-                  <th className="px-3 py-2">RSE_Bezeichnung</th>
-                  <th className="px-3 py-2">Herkunft</th>
+                  <th className="px-3 py-2">{tr(lang, 'TSE-ID', 'SSE ID')}</th>
+                  <th className="px-3 py-2">{tr(lang, 'Teilsystem', 'Subsystem')}</th>
+                  <th className="px-3 py-2">{tr(lang, 'TSE-Bezeichnung', 'SSE Name')}</th>
+                  <th className="px-3 py-2">{tr(lang, 'Herkunft', 'Origin')}</th>
                   <th className="px-3 py-2">Erste_Ver</th>
                   <th className="px-3 py-2">Entfall</th>
                   <th className="px-3 py-2">Lebenszyklus</th>
@@ -283,7 +283,7 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
                               type="button"
                               onClick={() => onOpenModal({ kind: 'edit-rse', rse: r })}
                               className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
-                              title="RSE bearbeiten"
+                              title={tr(lang, 'TSE bearbeiten', 'Edit SSE')}
                             >
                               <Edit3 className="h-3 w-3" />
                             </button>
@@ -319,7 +319,7 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
                   <th className="px-3 py-2">Event_ID</th>
-                  <th className="px-3 py-2">RSE_ID</th>
+                  <th className="px-3 py-2">{tr(lang, 'TSE-ID', 'SSE ID')}</th>
                   <th className="px-3 py-2">Version</th>
                   <th className="px-3 py-2">Status</th>
                   <th className="px-3 py-2">Variationstyp</th>
@@ -390,9 +390,9 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
-                  <th className="px-3 py-2">RSE_ID</th>
-                  <th className="px-3 py-2">Spur</th>
-                  <th className="px-3 py-2">RSE_Bezeichnung</th>
+                  <th className="px-3 py-2">{tr(lang, 'TSE-ID', 'SSE ID')}</th>
+                  <th className="px-3 py-2">{tr(lang, 'Teilsystem', 'Subsystem')}</th>
+                  <th className="px-3 py-2">{tr(lang, 'TSE-Bezeichnung', 'SSE Name')}</th>
                   <th className="px-3 py-2">Kombi</th>
                   {dataset.versions.map((v) => (
                     <th key={v.versionKey} className="px-2 py-2 text-center font-mono">
@@ -454,8 +454,8 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
                   <th className="px-3 py-2">Kombi_ID</th>
                   <th className="px-3 py-2">Bauteil_Bezeichnung</th>
                   <th className="px-3 py-2">Ab Phase</th>
-                  <th className="px-3 py-2">Beteiligte_RSE_IDs</th>
-                  <th className="px-3 py-2">Spuren</th>
+                  <th className="px-3 py-2">{tr(lang, 'Beteiligte TSE-IDs', 'Involved SSE IDs')}</th>
+                  <th className="px-3 py-2">{tr(lang, 'Teilsysteme', 'Subsystems')}</th>
                   <th className="px-3 py-2">Variationsart</th>
                   <th className="px-3 py-2">Begründung</th>
                   <th className="px-3 py-2">Medien_Ref</th>
@@ -511,7 +511,7 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
                   <th className="px-3 py-2">Detail_Box</th>
-                  <th className="px-3 py-2">RSE_ID</th>
+                  <th className="px-3 py-2">{tr(lang, 'TSE-ID', 'SSE ID')}</th>
                   <th className="px-3 py-2">Version</th>
                   <th className="px-3 py-2">Schritt</th>
                   <th className="px-3 py-2">Sub_Version_ID</th>
@@ -562,8 +562,8 @@ export const DataTablesView: React.FC<DataTablesViewProps> = ({
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
                   <th className="px-3 py-2">Schritt_ID</th>
-                  <th className="px-3 py-2">Spur</th>
-                  <th className="px-3 py-2">RSE_ID</th>
+                  <th className="px-3 py-2">{tr(lang, 'Teilsystem', 'Subsystem')}</th>
+                  <th className="px-3 py-2">{tr(lang, 'TSE-ID', 'SSE ID')}</th>
                   <th className="px-3 py-2">Version</th>
                   <th className="px-3 py-2">Kurz_Titel</th>
                   <th className="px-3 py-2">Ausführung</th>

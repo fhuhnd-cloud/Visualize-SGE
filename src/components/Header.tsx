@@ -489,8 +489,8 @@ export const Header: React.FC<HeaderProps> = ({
         onClick={onCollapseAllDeepDives}
         title={tr(
           lang,
-          'Alle ausgeklappten Spuren-, RSE- und Karten-Deep-Dives wieder einklappen',
-          'Collapse all expanded lane, RSE, and card deep dives'
+          'Alle ausgeklappten Teilsystem-, TSE- und Karten-Deep-Dives wieder einklappen',
+          'Collapse all expanded subsystem, SSE, and card deep dives'
         )}
         aria-label={tr(lang, 'Alle Deep Dives einklappen', 'Collapse all deep dives')}
         className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-1.5 text-[10.5px] font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 whitespace-nowrap"
@@ -806,15 +806,15 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </button>
 
-              {/* Spur-Zusammenfassung */}
+              {/* Teilsystem-Zusammenfassung */}
               <button
                 type="button"
                 onClick={onToggleShowLaneSummary}
                 aria-pressed={showLaneSummary}
                 title={
                   showLaneSummary
-                    ? tr(lang, 'Spur-Zusammenfassung ausblenden', 'Hide lane summary')
-                    : tr(lang, 'Spur-Zusammenfassung anzeigen', 'Show lane summary')
+                    ? tr(lang, 'Teilsystem-Zusammenfassung ausblenden', 'Hide subsystem summary')
+                    : tr(lang, 'Teilsystem-Zusammenfassung anzeigen', 'Show subsystem summary')
                 }
                 className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
                   showLaneSummary
@@ -823,7 +823,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <ListChecks className="h-3 w-3 shrink-0" />
-                {showCollapsedExtraText && <span>{tr(lang, 'Spur-Zusammenfassung', 'Lane Summary')}</span>}
+                {showCollapsedExtraText && <span>{tr(lang, 'Teilsystem-Zusammenfassung', 'Subsystem Summary')}</span>}
               </button>
 
               {/* Balkendiagramm */}
@@ -846,14 +846,14 @@ export const Header: React.FC<HeaderProps> = ({
                 {showCollapsedExtraText && <span>{tr(lang, 'Balkendiagramm', 'Bar Chart')}</span>}
               </button>
 
-              {/* Alle Spuren ein-/ausklappen */}
+              {/* Alle Teilsysteme ein-/ausklappen */}
               <button
                 type="button"
                 onClick={onToggleAllLanes}
                 title={
                   allLanesCollapsed
-                    ? tr(lang, 'Alle Systemspuren ausklappen', 'Expand all system lanes')
-                    : tr(lang, 'Alle Systemspuren einklappen', 'Collapse all system lanes')
+                    ? tr(lang, 'Alle Teilsysteme ausklappen', 'Expand all subsystems')
+                    : tr(lang, 'Alle Teilsysteme einklappen', 'Collapse all subsystems')
                 }
                 className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap"
               >
@@ -865,8 +865,8 @@ export const Header: React.FC<HeaderProps> = ({
                 {showCollapsedExtraText && (
                   <span>
                     {allLanesCollapsed
-                      ? tr(lang, 'Alle Spuren auf', 'Expand All Lanes')
-                      : tr(lang, 'Alle Spuren zu', 'Collapse All Lanes')}
+                      ? tr(lang, 'Alle Teilsysteme auf', 'Expand All Subsystems')
+                      : tr(lang, 'Alle Teilsysteme zu', 'Collapse All Subsystems')}
                   </span>
                 )}
               </button>
@@ -1591,15 +1591,15 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </button>
 
-          {/* Spur-Zusammenfassung */}
+          {/* Teilsystem-Zusammenfassung */}
           <button
             type="button"
             onClick={onToggleShowLaneSummary}
             aria-pressed={showLaneSummary}
             title={tr(
               lang,
-              'Spur-Zusammenfassungen direkt in der Spur-Überschriftszeile ein- oder ausblenden',
-              'Show or hide lane summaries in lane headers'
+              'Teilsystem-Zusammenfassungen direkt in der Teilsystem-Überschriftszeile ein- oder ausblenden',
+              'Show or hide subsystem summaries in subsystem headers'
             )}
             className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-semibold transition-colors whitespace-nowrap ${
               showLaneSummary
@@ -1608,7 +1608,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <ListChecks className="h-3 w-3 shrink-0" />
-            <span>{tr(lang, 'Spur-Zusammenfassung', 'Lane Summary')}</span>
+            <span>{tr(lang, 'Teilsystem-Zusammenfassung', 'Subsystem Summary')}</span>
           </button>
 
           {/* Balkendiagramm */}
@@ -1631,14 +1631,14 @@ export const Header: React.FC<HeaderProps> = ({
             <span>{tr(lang, 'Balkendiagramm', 'Bar Chart')}</span>
           </button>
 
-          {/* Alle Spuren ein-/ausklappen */}
+          {/* Alle Teilsysteme ein-/ausklappen */}
           <button
             type="button"
             onClick={onToggleAllLanes}
             title={
               allLanesCollapsed
-                ? tr(lang, 'Alle Systemspuren ausklappen', 'Expand all system lanes')
-                : tr(lang, 'Alle Systemspuren einklappen', 'Collapse all system lanes')
+                ? tr(lang, 'Alle Teilsysteme ausklappen', 'Expand all subsystems')
+                : tr(lang, 'Alle Teilsysteme einklappen', 'Collapse all subsystems')
             }
             className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
           >
@@ -1649,8 +1649,8 @@ export const Header: React.FC<HeaderProps> = ({
             )}
             <span>
               {allLanesCollapsed
-                ? tr(lang, 'Alle Spuren ausklappen', 'Expand All Lanes')
-                : tr(lang, 'Alle Spuren einklappen', 'Collapse All Lanes')}
+                ? tr(lang, 'Alle Teilsysteme ausklappen', 'Expand All Subsystems')
+                : tr(lang, 'Alle Teilsysteme einklappen', 'Collapse All Subsystems')}
             </span>
           </button>
 

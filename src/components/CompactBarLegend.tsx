@@ -7,12 +7,12 @@ interface CompactBarLegendProps {
 }
 
 /**
- * Single-line stacked-bar legend.
- * Measures the natural width of full labels ("■ CV 28% · ■ UD 14% ...") and compact labels
- * ("■ 28% · ■ 14% ...") against available container width via hidden non-wrapping probes + ResizeObserver.
- * - Full labels fit -> renders full labels
- * - Only compact labels fit -> strips category letters ("■ 28%")
- * - Not enough space to display even compact labels completely -> hides the legend completely
+ * Compact stacked-bar legend (up to 2 lines when space is tight).
+ * Measures both full labels ("■ CV 28%") and compact labels ("■ 28%") against available
+ * container width via hidden non-wrapping probes + ResizeObserver:
+ * - Uses 1 single line with full labels when everything fits cleanly
+ * - Falls back to 1 single line with compact percentages ("■ 28%") if compact labels fit
+ * - Wraps cleanly onto up to 2 compact lines (`flex-wrap`) when columns are narrow so NO segment is hidden or clipped.
  */
 export const CompactBarLegend: React.FC<CompactBarLegendProps> = ({
   segments,
@@ -21,7 +21,9 @@ export const CompactBarLegend: React.FC<CompactBarLegendProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fullProbeRef = useRef<HTMLDivElement | null>(null);
   const compactProbeRef = useRef<HTMLDivElement | null>(null);
-  const [mode, setMode] = useState<'full' | 'compact' | 'hidden'>('full');
+  const [layoutMode, setLayoutMode] = useState<'single-full' | 'single-compact' | 'wrap-compact'>(
+    'single-full'
+  );
 
   const sig = segments.map((s) => `${s.key}:${s.label}:${s.pct}`).join('|');
 
@@ -35,11 +37,11 @@ export const CompactBarLegend: React.FC<CompactBarLegendProps> = ({
       const avail = container.clientWidth;
       if (avail <= 0) return;
       if (fullProbe.scrollWidth <= avail + 1) {
-        setMode('full');
+        setLayoutMode('single-full');
       } else if (compactProbe.scrollWidth <= avail + 1) {
-        setMode('compact');
+        setLayoutMode('single-compact');
       } else {
-        setMode('hidden');
+        setLayoutMode('wrap-compact');
       }
     };
 
@@ -51,66 +53,70 @@ export const CompactBarLegend: React.FC<CompactBarLegendProps> = ({
 
   if (segments.length === 0) return null;
 
+  const showLabels = layoutMode === 'single-full';
+  const wrapLines = layoutMode === 'wrap-compact';
+
   return (
     <div
       ref={containerRef}
-      className={`relative w-full overflow-hidden font-mono text-[8px] tabular-nums ${
-        mode === 'hidden' ? 'h-0 mt-0' : 'mt-0.5'
-      } ${className}`}
+      className={`relative mt-0.5 w-full font-mono text-[8px] tabular-nums ${className}`}
     >
-      {/* Hidden full-label measurement probe */}
+      {/* Hidden measurement probes inside overflow-hidden wrapper so they never expand column width */}
       <div
-        ref={fullProbeRef}
         aria-hidden="true"
-        className="pointer-events-none invisible absolute left-0 top-0 flex flex-nowrap items-center gap-x-1.5 whitespace-nowrap"
+        className="pointer-events-none invisible absolute inset-x-0 top-0 overflow-hidden"
       >
-        {segments.map((seg) => (
-          <span
-            key={seg.key}
-            className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-semibold"
-          >
-            <span className="h-2 w-2 shrink-0 rounded-[2px]" />
-            {seg.label} {seg.pct}%
-          </span>
-        ))}
-      </div>
-
-      {/* Hidden compact-label measurement probe */}
-      <div
-        ref={compactProbeRef}
-        aria-hidden="true"
-        className="pointer-events-none invisible absolute left-0 top-0 flex flex-nowrap items-center gap-x-1.5 whitespace-nowrap"
-      >
-        {segments.map((seg) => (
-          <span
-            key={seg.key}
-            className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-semibold"
-          >
-            <span className="h-2 w-2 shrink-0 rounded-[2px]" />
-            {seg.pct}%
-          </span>
-        ))}
-      </div>
-
-      {/* Visible single-line legend (omitted completely when mode === 'hidden') */}
-      {mode !== 'hidden' && (
-        <div className="flex flex-nowrap items-center gap-x-1.5 whitespace-nowrap">
+        <div
+          ref={fullProbeRef}
+          className="inline-flex flex-nowrap items-center gap-x-1.5 whitespace-nowrap"
+        >
           {segments.map((seg) => (
             <span
               key={seg.key}
-              style={{ color: seg.text }}
-              title={`${seg.label}: ${seg.pct}% (${seg.count})`}
               className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-semibold"
             >
-              <span
-                style={{ backgroundColor: seg.bg }}
-                className="h-2 w-2 shrink-0 rounded-[2px]"
-              />
-              {mode === 'compact' ? `${seg.pct}%` : `${seg.label} ${seg.pct}%`}
+              <span className="h-2 w-2 shrink-0 rounded-[2px]" />
+              {seg.label} {seg.pct}%
             </span>
           ))}
         </div>
-      )}
+        <div
+          ref={compactProbeRef}
+          className="inline-flex flex-nowrap items-center gap-x-1.5 whitespace-nowrap"
+        >
+          {segments.map((seg) => (
+            <span
+              key={seg.key}
+              className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-semibold"
+            >
+              <span className="h-2 w-2 shrink-0 rounded-[2px]" />
+              {seg.pct}%
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Visible legend: prefers 1 row, wraps cleanly onto up to 2 compact rows when needed */}
+      <div
+        className={`flex items-center gap-x-1.5 ${
+          wrapLines ? 'flex-wrap gap-y-0.5 leading-[1.15]' : 'flex-nowrap whitespace-nowrap'
+        }`}
+      >
+        {segments.map((seg) => (
+          <span
+            key={seg.key}
+            style={{ color: seg.text }}
+            title={`${seg.label}: ${seg.pct}% (${seg.count})`}
+            className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-semibold"
+          >
+            <span
+              style={{ backgroundColor: seg.bg }}
+              className="h-2 w-2 shrink-0 rounded-[2px]"
+            />
+            {showLabels ? `${seg.label} ${seg.pct}%` : `${seg.pct}%`}
+          </span>
+        ))}
+      </div>
     </div>
   );
 };

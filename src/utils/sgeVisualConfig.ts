@@ -32,13 +32,13 @@ export const SYSTEM_DOMAINS: SystemDomainMeta[] = [
     id: 'waschanlage',
     code: 'WA',
     title: 'Waschanlage',
-    subtitle: "Teilsysteme & RSE (Miles' Bereich)",
+    subtitle: "Teilsysteme & TSE (Miles' Bereich)",
   },
   {
     id: 'sortiermodul',
     code: 'SM',
     title: 'Sortiermodul',
-    subtitle: 'Systemspuren S1–S9 (Duckomat-Sortierung)',
+    subtitle: 'Teilsysteme S1–S9 (Duckomat-Sortierung)',
   },
 ];
 
@@ -49,13 +49,13 @@ export function getSystemDomains(lang: NomenclatureLang = 'de'): SystemDomainMet
         id: 'waschanlage',
         code: 'WA',
         title: 'Washing System',
-        subtitle: "Subsystems & RSEs (Miles' Scope)",
+        subtitle: "Subsystems & SSEs (Miles' Scope)",
       },
       {
         id: 'sortiermodul',
         code: 'SM',
         title: 'Sorting Module',
-        subtitle: 'System Lanes S1–S9 (Duckomat Sorting)',
+        subtitle: 'Subsystems S1–S9 (Duckomat Sorting)',
       },
     ];
   }
@@ -455,7 +455,7 @@ export const SGE_LEGEND_ITEMS: LegendItemMeta[] = [
     group: 'KOMBI',
     codeLabel: 'KOMBI-xx',
     title: 'Funktionsintegration',
-    subtitle: 'Verschmolzene RSE',
+    subtitle: 'Verschmolzene TSE',
   },
 ];
 
@@ -546,7 +546,7 @@ export function getSgeLegendItems(lang: NomenclatureLang = 'de'): LegendItemMeta
       group: 'KOMBI',
       codeLabel: 'KOMBI-xx',
       title: 'Function Integration',
-      subtitle: 'Merged RSEs',
+      subtitle: 'Merged SSEs',
     },
   ];
 }

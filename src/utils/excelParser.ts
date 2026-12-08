@@ -695,7 +695,7 @@ export function validateSgeDataset(
         severity: 'error',
         sheet: 'RSE_Stammdaten',
         foreignKeyType: 'RSE_ID',
-        message: `Zeile ${r.rowIndex}: RSE ohne RSE_ID gefunden.`,
+        message: `Zeile ${r.rowIndex}: TSE ohne TSE_ID/RSE_ID gefunden.`,
       });
       continue;
     }
@@ -710,7 +710,7 @@ export function validateSgeDataset(
         sheet: 'RSE_Stammdaten',
         referenceId: id,
         foreignKeyType: 'RSE_ID',
-        message: `Doppelte RSE_ID "${id}" (${count}× vorhanden).`,
+        message: `Doppelte TSE_ID/RSE_ID "${id}" (${count}× vorhanden).`,
       });
     }
   }
@@ -728,7 +728,7 @@ export function validateSgeDataset(
           sheet: 'RSE_Stammdaten',
           referenceId: r.rseId,
           foreignKeyType: 'Kombi_ID',
-          message: `RSE "${r.rseId}" verweist auf verwaiste Aktuelle_Kombi_ID "${kId}".`,
+          message: `TSE "${r.rseId}" verweist auf verwaiste Aktuelle_Kombi_ID "${kId}".`,
         });
       }
     }
@@ -744,7 +744,7 @@ export function validateSgeDataset(
         sheet: 'RSE_Phasenwechsel',
         referenceId: ev.eventId || `Zeile ${ev.rowIndex}`,
         foreignKeyType: 'RSE_ID',
-        message: `Event "${ev.eventId || ev.rowIndex}" verweist auf unbekannte RSE_ID "${ev.rseId || 'leer'}".`,
+        message: `Event "${ev.eventId || ev.rowIndex}" verweist auf unbekannte TSE_ID/RSE_ID "${ev.rseId || 'leer'}".`,
       });
     }
     for (const cId of ev.causeIds) {
@@ -806,7 +806,7 @@ export function validateSgeDataset(
           sheet: 'Bauteil_Integrationen',
           referenceId: k.kombiId,
           foreignKeyType: 'RSE_ID',
-          message: `${k.kombiId} verweist auf unbekannte Beteiligte_RSE_ID "${rId}".`,
+          message: `${k.kombiId} verweist auf unbekannte beteiligte TSE_ID/RSE_ID "${rId}".`,
         });
       }
     }
@@ -820,7 +820,7 @@ export function validateSgeDataset(
         sheet: 'Mikro_Iterationen',
         referenceId: m.subVersionId || `Zeile ${m.rowIndex}`,
         foreignKeyType: 'RSE_ID',
-        message: `Mikro-Iteration "${m.subVersionId || m.rowIndex}" verweist auf verwaiste RSE_ID "${m.rseId}".`,
+        message: `Mikro-Iteration "${m.subVersionId || m.rowIndex}" verweist auf verwaiste TSE_ID/RSE_ID "${m.rseId}".`,
       });
     }
     if (m.parentStepId && !stepIdSet.has(m.parentStepId)) {
@@ -1122,30 +1122,54 @@ export function parseExcelBuffer(
     const { rows } = readSheetRow1Headers(dashSheet);
     for (const row of rows) {
       const acc = makeAccessor(row);
-      const spurIdRaw = acc.get(['Spur_ID', 'Lane_ID']);
+      const spurIdRaw = acc.get([
+        'Spur_ID',
+        'Lane_ID',
+        'Teilsystem_ID',
+        'Subsystem_ID',
+        'Teilsystem',
+        'Subsystem',
+      ]);
       if (!spurIdRaw) continue;
       const isTotal = spurIdRaw.toUpperCase() === 'SUMME' || spurIdRaw.toUpperCase() === 'TOTAL';
       const resolvedSpurId = isTotal ? 'SUMME' : resolveCanonicalLane(spurIdRaw);
       const rawDomain = acc.get(['Systembereich', 'System_Area', 'Subsystem_Bereich', 'Bereich']);
-      const rawName = acc.get(['Systemspur / Baugruppe', 'System_Lane / Assembly', 'Systemspur']);
+      const rawName = acc.get([
+        'Systemspur / Baugruppe',
+        'System_Lane / Assembly',
+        'Teilsystem / Baugruppe',
+        'Subsystem / Assembly',
+        'Systemspur',
+        'Teilsystem',
+      ]);
       const item: SpurDashboardRow = {
         spurId: resolvedSpurId,
         systemDomain: resolveLaneSystemDomain(resolvedSpurId, rawDomain),
         name: rawName.replace(/S0\s*Gesamtsystem/gi, 'Sortiermodul'),
         role: acc.get(['Rolle im Gesamtsystem', 'Role_in_Overall_System']),
-        totalRse: parseNumber(acc.get(['RSE gesamt', 'Total_RSE'])),
+        totalRse: parseNumber(acc.get(['RSE gesamt', 'Total_RSE', 'TSE gesamt', 'Total_SSE'])),
         activeRseV22: parseNumber(
           acc.get([
             'Aktive RSE (E_2,6)',
             'Active_RSE (E_2,6)',
+            'Aktive TSE (E_2,6)',
+            'Active_SSE (E_2,6)',
             'Aktive RSE (E_{2,6})',
             'Aktive RSE (v2.2)',
             'Aktive RSE',
+            'Aktive TSE',
           ])
         ),
         removedOrReplaced: parseNumber(acc.get(['Entfernt / Ersetzt', 'Removed / Replaced'])),
         integratedRse: parseNumber(
-          acc.get(['Integrierte RSE (Kombi)', 'Integrated_RSE (Combi)', 'Integrierte RSE'])
+          acc.get([
+            'Integrierte RSE (Kombi)',
+            'Integrated_RSE (Combi)',
+            'Integrierte RSE',
+            'Integrierte TSE (Kombi)',
+            'Integrated_SSE (Combi)',
+            'Integrierte TSE',
+          ])
         ),
         versionEventsCount: parseNumber(acc.get(['Versions-Events', 'Version_Events'])),
         microIterationsCount: parseNumber(acc.get(['Mikro-Iterationen', 'Micro_Iterations'])),
@@ -1169,7 +1193,7 @@ export function parseExcelBuffer(
     const { rows } = readSheetRow1Headers(rseSheet);
     for (const row of rows) {
       const acc = makeAccessor(row);
-      const rseId = acc.get(['RSE_ID']);
+      const rseId = acc.get(['RSE_ID', 'TSE_ID', 'SSE_ID']);
       if (!rseId) continue;
       const firstVerRaw = acc.get(['Erste_Version', 'First_Version']);
       const firstVerNrRaw = parseNumber(
@@ -1185,13 +1209,15 @@ export function parseExcelBuffer(
             ? resolveVersionNrFromText(removalVersion, versions)
             : null;
       const currentKombiIdRaw = acc.get(['Aktuelle_Kombi_ID', 'Current_Combi_ID']);
-      const resolvedSpur = resolveCanonicalLane(acc.get(['Spur', 'Lane']));
+      const resolvedSpur = resolveCanonicalLane(acc.get(['Spur', 'Lane', 'Teilsystem', 'Subsystem']));
       const rawDomain = acc.get(['Systembereich', 'System_Area', 'Subsystem_Bereich', 'Bereich']);
       rseList.push({
         rseId,
         spur: resolvedSpur,
         systemDomain: resolveLaneSystemDomain(resolvedSpur, rawDomain),
-        name: stripModelFromRseHeading(acc.get(['RSE_Bezeichnung', 'RSE_Name'])),
+        name: stripModelFromRseHeading(
+          acc.get(['RSE_Bezeichnung', 'RSE_Name', 'TSE_Bezeichnung', 'SSE_Name'])
+        ),
         origin: acc.get(['Herkunft', 'Origin']),
         firstVersion: firstVerRaw,
         firstVersionNr: firstVerNrRaw,
@@ -1201,10 +1227,15 @@ export function parseExcelBuffer(
         predecessorOrReplacement: acc.get([
           'Vorgaenger_oder_Ersatz_RSE',
           'Predecessor_or_Replacement_RSE',
+          'Vorgaenger_oder_Ersatz_TSE',
+          'Predecessor_or_Replacement_SSE',
         ]),
         currentKombiIdRaw,
         currentKombiIds: parseIdList(currentKombiIdRaw),
-        rseCountInPart: parseNumber(acc.get(['RSE_Anzahl_im_Bauteil', 'RSE_Count_in_Part']), 1),
+        rseCountInPart: parseNumber(
+          acc.get(['RSE_Anzahl_im_Bauteil', 'RSE_Count_in_Part', 'TSE_Anzahl_im_Bauteil', 'SSE_Count_in_Part']),
+          1
+        ),
         versionEventsCount: parseNumber(
           acc.get(['Anzahl_Versions_Events', 'Version_Events_Count']),
           0
@@ -1229,7 +1260,7 @@ export function parseExcelBuffer(
     for (const row of rows) {
       const acc = makeAccessor(row);
       const eventId = acc.get(['Event_ID']);
-      const rseId = acc.get(['RSE_ID']);
+      const rseId = acc.get(['RSE_ID', 'TSE_ID', 'SSE_ID']);
       if (!eventId && !rseId) continue;
 
       const version = acc.get(['Version']);
@@ -1250,7 +1281,7 @@ export function parseExcelBuffer(
         });
       }
 
-      const rawSpur = acc.get(['Spur', 'Lane']) || rseById.get(rseId)?.spur || '';
+      const rawSpur = acc.get(['Spur', 'Lane', 'Teilsystem', 'Subsystem']) || rseById.get(rseId)?.spur || '';
       const kombiPartIdRaw = acc.get(['Kombi_Bauteil_ID', 'Combi_Part_ID']);
       const causeIdRaw = acc.get(['Ursache_ID', 'Cause_ID']);
       const stepIdRaw = acc.get(['Schritt_ID', 'Step_ID']);
@@ -1298,7 +1329,7 @@ export function parseExcelBuffer(
     for (const row of rows) {
       const acc = makeAccessor(row);
       const eventId = acc.get(['Event_ID']);
-      const refRseId = acc.get(['Ref_RSE_ID', 'RSE_ID']);
+      const refRseId = acc.get(['Ref_RSE_ID', 'RSE_ID', 'Ref_TSE_ID', 'Ref_SSE_ID', 'TSE_ID', 'SSE_ID']);
       if (!eventId || !refRseId) continue;
       const list = explicitRefsByEventId.get(eventId) ?? [];
       const rawOrigin = acc.get(['Herkunft_Generation', 'Herkunft', 'Origin_Generation']) || 'G_1';
@@ -1306,7 +1337,14 @@ export function parseExcelBuffer(
         id: acc.get(['Ref_ID']) || `${eventId}_ref_${list.length + 1}`,
         refRseId,
         refName: stripModelFromRseHeading(
-          acc.get(['Ref_Bezeichnung', 'Ref_Name', 'RSE_Bezeichnung', 'RSE_Name']) ||
+          acc.get([
+            'Ref_Bezeichnung',
+            'Ref_Name',
+            'RSE_Bezeichnung',
+            'RSE_Name',
+            'TSE_Bezeichnung',
+            'SSE_Name',
+          ]) ||
             rseById.get(refRseId)?.name ||
             refRseId
         ),
@@ -1357,7 +1395,7 @@ export function parseExcelBuffer(
 
     for (const row of rows) {
       const acc = makeAccessor(row);
-      const rseId = acc.get(['RSE_ID']);
+      const rseId = acc.get(['RSE_ID', 'TSE_ID', 'SSE_ID']);
       if (!rseId) continue;
       const master = rseById.get(rseId);
       const statusByVersionKey: Record<string, StatusCode | ''> = {};
@@ -1379,9 +1417,11 @@ export function parseExcelBuffer(
       const kombiIdRaw = acc.get(['Kombi_ID', 'Combi_ID']) || master?.currentKombiIdRaw || '';
       matrix.push({
         rseId,
-        spur: resolveCanonicalLane(acc.get(['Spur', 'Lane']) || master?.spur || ''),
+        spur: resolveCanonicalLane(
+          acc.get(['Spur', 'Lane', 'Teilsystem', 'Subsystem']) || master?.spur || ''
+        ),
         name: stripModelFromRseHeading(
-          acc.get(['RSE_Bezeichnung', 'RSE_Name']) || master?.name || ''
+          acc.get(['RSE_Bezeichnung', 'RSE_Name', 'TSE_Bezeichnung', 'SSE_Name']) || master?.name || ''
         ),
         kombiIdRaw,
         kombiIds: parseIdList(kombiIdRaw),
@@ -1414,7 +1454,12 @@ export function parseExcelBuffer(
       const kombiId = acc.get(['Kombi_ID', 'Combi_ID']);
       const partName = acc.get(['Bauteil_Bezeichnung', 'Component_Name']);
       if (!kombiId || !partName) continue;
-      const involvedRseRaw = acc.get(['Beteiligte_RSE_IDs', 'Involved_RSE_IDs']);
+      const involvedRseRaw = acc.get([
+        'Beteiligte_RSE_IDs',
+        'Involved_RSE_IDs',
+        'Beteiligte_TSE_IDs',
+        'Involved_SSE_IDs',
+      ]);
       const involvedRseIds = parseIdList(involvedRseRaw);
       const rawVar = acc.get(['SGE_Variationsart', 'SGE_Variation_Type']).replace(/\bGV\b/g, 'AV');
       kombis.push({
@@ -1422,12 +1467,22 @@ export function parseExcelBuffer(
         partName,
         integratedFromPhase: acc.get(['Integration_ab_Phase', 'Integrated_From_Phase']),
         rseCountInPart: parseNumber(
-          acc.get(['Anzahl_RSE_im_Bauteil', 'RSE_Count_in_Part']),
+          acc.get([
+            'Anzahl_RSE_im_Bauteil',
+            'RSE_Count_in_Part',
+            'Anzahl_TSE_im_Bauteil',
+            'SSE_Count_in_Part',
+          ]),
           involvedRseIds.length
         ),
         involvedRseRaw,
         involvedRseIds,
-        involvedLanes: acc.get(['Beteiligte_Spuren', 'Involved_Lanes']),
+        involvedLanes: acc.get([
+          'Beteiligte_Spuren',
+          'Involved_Lanes',
+          'Beteiligte_Teilsysteme',
+          'Involved_Subsystems',
+        ]),
         variationType: rawVar,
         rationale: acc.get(['Begruendung_Funktionsintegration', 'Function_Integration_Rationale']),
         mediaRef: acc.get(['Medien_Ref', 'Media_Ref']),
@@ -1444,7 +1499,7 @@ export function parseExcelBuffer(
     for (const row of rows) {
       const acc = makeAccessor(row);
       const detailBox = acc.get(['Detail_Box']);
-      const rseId = acc.get(['RSE_ID']);
+      const rseId = acc.get(['RSE_ID', 'TSE_ID', 'SSE_ID']);
       const subVersionId = acc.get(['Sub_Version_ID', 'Schritt_Nr']);
       const change = acc.get([
         'Konstruktive / Fertigungstechnische Änderung',
@@ -1465,7 +1520,9 @@ export function parseExcelBuffer(
         id: subVersionId || `${detailBox}_${row.rowIndex}`,
         detailBox,
         rseId,
-        spur: resolveCanonicalLane(acc.get(['Spur', 'Lane']) || rseById.get(rseId)?.spur || ''),
+        spur: resolveCanonicalLane(
+          acc.get(['Spur', 'Lane', 'Teilsystem', 'Subsystem']) || rseById.get(rseId)?.spur || ''
+        ),
         version,
         versionNr: resolveVersionNrFromText(version, versions),
         parentStepId: acc.get(['Gehört_zu_Schritt', 'Gehoert_zu_Schritt', 'Belongs_to_Step']),
@@ -1500,10 +1557,10 @@ export function parseExcelBuffer(
       const id = acc.get(['Schritt_ID', 'Step_ID']);
       if (!id) continue;
       const version = acc.get(['Version', 'Phase']);
-      const rseIdRaw = acc.get(['RSE_ID']);
+      const rseIdRaw = acc.get(['RSE_ID', 'TSE_ID', 'SSE_ID']);
       steps.push({
         id,
-        spur: resolveCanonicalLane(acc.get(['Spur', 'Lane'])),
+        spur: resolveCanonicalLane(acc.get(['Spur', 'Lane', 'Teilsystem', 'Subsystem'])),
         rseIdRaw,
         rseIds: parseIdList(rseIdRaw),
         version,
@@ -1592,9 +1649,9 @@ export function parseExcelBuffer(
       const id = acc.get(['Pfeil_ID', 'Arrow_ID']);
       const from = acc.get(['Von_Schritt_ID', 'From_Step_ID']);
       const to = acc.get(['Nach_Schritt_ID', 'To_Step_ID']);
-      const fromRseId = acc.get(['Von_RSE_ID', 'From_RSE_ID']);
+      const fromRseId = acc.get(['Von_RSE_ID', 'From_RSE_ID', 'Von_TSE_ID', 'From_SSE_ID']);
       const fromVersionRaw = acc.get(['Von_Version', 'From_Version']);
-      const toRseId = acc.get(['Nach_RSE_ID', 'To_RSE_ID']);
+      const toRseId = acc.get(['Nach_RSE_ID', 'To_RSE_ID', 'Nach_TSE_ID', 'To_SSE_ID']);
       const toVersionRaw = acc.get(['Nach_Version', 'To_Version']);
       if (!id && !from && !to && !fromRseId && !toRseId) continue;
       const arrowType = acc.get([

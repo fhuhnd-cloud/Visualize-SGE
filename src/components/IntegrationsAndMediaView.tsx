@@ -101,8 +101,8 @@ export const IntegrationsAndMediaView: React.FC<IntegrationsAndMediaViewProps> =
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               {tr(
                 lang,
-                'Spurübergreifende Funktionsintegrationen – Klick auf ein RSE öffnet direkt dessen vollständigen Deep-Dive.',
-                'Cross-lane function integrations – click an RSE to open its full deep dive directly.'
+                'Teilsystemübergreifende Funktionsintegrationen – Klick auf ein TSE öffnet direkt dessen vollständigen Deep-Dive.',
+                'Cross-subsystem function integrations – click an SSE to open its full deep dive directly.'
               )}
             </p>
           </div>

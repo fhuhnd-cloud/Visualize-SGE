@@ -416,13 +416,19 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
         data-export-section="matrix-chart"
         className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+        <div
+          data-export-chart-header="true"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800"
+        >
           <div>
             <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <BarChart3 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
               <span>{tr(lang, 'SGE-Kennzahlen & Gestapelte Generations-Auswertung (G₁ – G₂)', 'SGE Metrics & Stacked Generation Analysis (G₁ – G₂)')}</span>
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p
+              data-export-chart-subtitle="true"
+              className="mt-0.5 text-xs text-slate-500 dark:text-slate-400"
+            >
               {colorMode === 'planning'
                 ? tr(
                     lang,
@@ -436,7 +442,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                   )}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[10px]">
+          <div data-export-chart-legend="true" className="flex flex-wrap items-center gap-2 text-[10px]">
             {colorMode === 'planning'
               ? ISEM_STACK_GROUPS.map((seg) => {
                   const sw = palette[seg.group];
@@ -487,9 +493,10 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
         </div>
 
         {/* Stacked Bars Grid */}
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div data-export-chart-body="true" className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div data-export-chart-bars="true" className="lg:col-span-8">
             <div
+              data-export-chart-grid="true"
               style={{
                 gridTemplateColumns: `repeat(${Math.max(1, dataset.versions.length)}, minmax(0, 1fr))`,
               }}
@@ -510,6 +517,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                   <button
                     key={ver.versionKey}
                     type="button"
+                    data-export-chart-bar-item="true"
                     data-export-neutral-selection={isSel ? 'bar' : undefined}
                     onClick={() => onSelectVersionIndex(idx)}
                     className={`group flex flex-col items-center rounded-lg p-1.5 transition-colors ${
@@ -524,10 +532,12 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
 
                     {/* Stacked vertical bar (uniformly solid-filled segments matching tags) */}
                     <div
+                      data-export-chart-bar-track="true"
                       style={{ height: 152 }}
                       className="flex w-full max-w-[54px] flex-col justify-end"
                     >
                       <div
+                        data-export-chart-bar-fill="true"
                         style={{ height: barHeightPx }}
                         className="flex w-full flex-col-reverse overflow-hidden rounded-t-md shadow-2xs"
                       >
@@ -545,7 +555,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                     backgroundColor: sw.bg,
                                     color: sw.text,
                                   }}
-                                  title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} RSE`}
+                                  title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} ${tr(lang, 'TSE', 'SSE')}`}
                                   className="flex items-center justify-center overflow-hidden font-mono text-[9px] font-bold"
                                 >
                                   {val >= 4 ? val : ''}
@@ -609,7 +619,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                 <>
                   <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/50">
                     <div className="text-[10px] font-semibold uppercase text-slate-500">
-                      {tr(lang, 'Aktive RSE', 'Active RSEs')} ({formatSgeCodeUnicode(selectedVersion.engineeringGenId)})
+                      {tr(lang, 'Aktive TSE', 'Active SSEs')} ({formatSgeCodeUnicode(selectedVersion.engineeringGenId)})
                     </div>
                     <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
                       {selKpi.activeCount}
@@ -688,7 +698,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
             className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2 dark:border-slate-800"
           >
             <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-              {tr(lang, 'RSE-Phasenmatrix', 'RSE Phase Matrix')}
+              {tr(lang, 'TSE-Phasenmatrix', 'SSE Phase Matrix')}
             </span>
             <button
               type="button"
@@ -696,8 +706,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
               onClick={() => onExportSectionPng('matrix-table')}
               title={tr(
                 lang,
-                'Nur RSE-Matrix-Tabelle als PNG exportieren',
-                'Export RSE matrix table only as PNG'
+                'Nur TSE-Matrix-Tabelle als PNG exportieren',
+                'Export SSE matrix table only as PNG'
               )}
               className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
@@ -758,10 +768,10 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
           <thead className="sticky top-0 z-10 bg-sky-50/90 dark:bg-slate-800/90">
             <tr className="border-b border-slate-200 dark:border-slate-700">
               <th className="sticky left-0 z-20 min-w-[74px] bg-sky-50 px-3 py-2.5 font-mono text-[11px] font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
-                RSE_ID
+                {tr(lang, 'TSE-ID', 'SSE ID')}
               </th>
               <th className="min-w-[220px] px-3 py-2.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
-                {tr(lang, 'Teilsystem / RSE', 'Subsystem / RSE')}
+                {tr(lang, 'Teilsystem / TSE', 'Subsystem / SSE')}
               </th>
               <th className="min-w-[95px] px-2.5 py-2.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
                 KOMBI / It.
@@ -813,7 +823,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                       </span>
                       <span className="text-[11px]">{laneLabel}</span>
                       <span className="ml-2 font-mono text-[10px] font-normal text-slate-500 dark:text-slate-400">
-                        ({rows.length} RSE)
+                        ({rows.length} {tr(lang, 'TSE', 'SSE')})
                       </span>
                     </td>
                   </tr>
@@ -1024,8 +1034,8 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               {tr(
                 lang,
-                'Spurübergreifende Funktionsintegrationen – Klick auf ein RSE öffnet direkt dessen Deep-Dive.',
-                'Cross-lane function integrations – click an RSE to open its deep dive directly.'
+                'Teilsystemübergreifende Funktionsintegrationen – Klick auf ein TSE öffnet direkt dessen Deep-Dive.',
+                'Cross-subsystem function integrations – click an SSE to open its deep dive directly.'
               )}
             </p>
           </div>

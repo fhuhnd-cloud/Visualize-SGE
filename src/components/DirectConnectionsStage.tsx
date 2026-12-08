@@ -558,7 +558,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectNode(node, 'overview')}
-                  title={`${rseTab.totalRse} betroffene Systemelemente – Details öffnen`}
+                  title={`${rseTab.totalRse} betroffene Teilsystemelemente – Details öffnen`}
                   className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-slate-50 px-1.5 py-[2.5px] font-mono text-[8.5px] font-bold leading-none text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <Box className="h-2.5 w-2.5 shrink-0 text-slate-600 dark:text-slate-300" />

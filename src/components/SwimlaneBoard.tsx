@@ -543,7 +543,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                         e.stopPropagation();
                         onOpenModal({ kind: 'edit-rse', rse });
                       }}
-                      title={`RSE ${rse.rseId} bearbeiten`}
+                      title={tr(lang, `TSE ${rse.rseId} bearbeiten`, `Edit SSE ${rse.rseId}`)}
                       className="rounded bg-white/80 p-0.5 text-slate-700 hover:bg-white"
                     >
                       <Edit3 className="h-3 w-3" />
@@ -647,7 +647,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                     e.stopPropagation();
                     onOpenModal({ kind: 'edit-rse', rse });
                   }}
-                  title={`RSE ${rse.rseId} bearbeiten`}
+                  title={tr(lang, `TSE ${rse.rseId} bearbeiten`, `Edit SSE ${rse.rseId}`)}
                   className="rounded bg-white/80 p-1 text-slate-700 hover:bg-white"
                 >
                   <Edit3 className="h-3 w-3" />
@@ -991,7 +991,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                 </button>
                 <div className="flex items-center gap-2 text-[11px] font-mono">
                   <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                    {domainLanes.length} {tr(lang, 'Spuren', 'Lanes')} · {domainActiveCount} {tr(lang, 'aktiv', 'active')}
+                    {domainLanes.length} {tr(lang, 'Teilsysteme', 'Subsystems')} · {domainActiveCount} {tr(lang, 'aktiv', 'active')}
                   </span>
                   {isEdit && (
                     <button
@@ -1009,7 +1009,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                       className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2 py-0.5 font-sans text-[11px] font-semibold text-white hover:bg-blue-700"
                     >
                       <Plus className="h-3 w-3" />
-                      <span>RSE</span>
+                      <span>{tr(lang, 'TSE', 'SSE')}</span>
                     </button>
                   )}
                 </div>
@@ -1017,7 +1017,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
 
               {!isDomCollapsed && domainLanes.length === 0 && (
                 <div className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
-                  {tr(lang, 'Noch keine Spuren/RSE für', 'No lanes/RSEs loaded yet for')} <strong>{domain.title}</strong>{' '}
+                  {tr(lang, 'Noch keine Teilsysteme/TSE für', 'No subsystems/SSEs loaded yet for')} <strong>{domain.title}</strong>{' '}
                   {tr(
                     lang,
                     'geladen (im Datenmodell & Excel-Template über Systembereich = Waschanlage vorbereitet).',
@@ -1121,7 +1121,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenModal({ kind: 'edit-spur', spur: dash })}
-                      title={tr(lang, 'Spur bearbeiten', 'Edit lane')}
+                      title={tr(lang, 'Teilsystem bearbeiten', 'Edit subsystem')}
                       className="rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
@@ -1140,7 +1140,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
                       className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-blue-700"
                     >
                       <Plus className="h-3 w-3" />
-                      <span>RSE</span>
+                      <span>{tr(lang, 'TSE', 'SSE')}</span>
                     </button>
                   )}
                 </div>
@@ -1170,7 +1170,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
               <div className="p-3">
                 {laneItems.length === 0 ? (
                   <p className="py-2 text-xs italic text-slate-400 dark:text-slate-500">
-                    {tr(lang, 'Keine aktiven RSE in dieser Spur bei', 'No active RSEs in this lane at')}{' '}
+                    {tr(lang, 'Keine aktiven TSE in diesem Teilsystem bei', 'No active SSEs in this subsystem at')}{' '}
                     {formatSgeCodeUnicode(selectedVersion.engineeringGenId)}.
                   </p>
                 ) : (
@@ -1202,7 +1202,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             <div className="flex items-center gap-2">
               <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
               <h3 className="text-sm font-bold text-red-900 dark:text-red-200">
-                {tr(lang, 'Entfernte / Ersetzte RSE (Stand', 'Removed / Replaced RSEs (as of')}{' '}
+                {tr(lang, 'Entfernte / Ersetzte TSE (Stand', 'Removed / Replaced SSEs (as of')}{' '}
                 {formatSgeCodeUnicode(selectedVersion.engineeringGenId)})
               </h3>
               <span className="rounded-full bg-red-200/80 px-2 py-0.5 font-mono text-[11px] font-bold text-red-900 dark:bg-red-900/70 dark:text-red-100">
@@ -1227,7 +1227,7 @@ export const SwimlaneBoard: React.FC<SwimlaneBoardProps> = ({
             <span className="inline-flex items-center gap-2">
               <Clock className="h-3.5 w-3.5" />
               <span>
-                {tr(lang, 'Noch nicht eingeführte RSE bei', 'RSEs not yet introduced at')}{' '}
+                {tr(lang, 'Noch nicht eingeführte TSE bei', 'SSEs not yet introduced at')}{' '}
                 {formatSgeCodeUnicode(selectedVersion.engineeringGenId)}:{' '}
                 <strong className="font-mono">{futureList.length}</strong>
               </span>

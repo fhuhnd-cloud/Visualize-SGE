@@ -440,7 +440,7 @@ export const VersionTimelineBar: React.FC<VersionTimelineBarProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={tr(lang, 'RSE, Event, KOMBI, U01...', 'RSE, Event, KOMBI, U01...')}
+              placeholder={tr(lang, 'TSE, Event, KOMBI, U01...', 'SSE, Event, KOMBI, U01...')}
               aria-label={tr(lang, 'SGE-Elemente durchsuchen', 'Search SGE elements')}
               className="h-7 w-44 rounded-md border border-slate-200 bg-slate-50 pl-8 pr-6 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:w-48"
             />

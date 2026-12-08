@@ -2046,7 +2046,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-blue-700"
           >
             <Plus className="h-3 w-3" />
-            <span>RSE</span>
+            <span>{tr(lang, 'TSE', 'SSE')}</span>
           </button>
           <button
             type="button"
@@ -2307,8 +2307,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               aria-pressed={activeColorFilters.includes('KOMBI')}
               title={tr(
                 lang,
-                'KOMBI-Integration (Funktionsintegration mehrerer RSE in einem Bauteil)',
-                'KOMBI integration (function integration of multiple RSEs into one component)'
+                'KOMBI-Integration (Funktionsintegration mehrerer TSE in einem Bauteil)',
+                'KOMBI integration (function integration of multiple SSEs into one component)'
               )}
               style={{
                 backgroundColor: palette.KOMBI.bg,
@@ -2453,7 +2453,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
               ))}
             </div>
             <span className="hidden sm:inline font-mono text-[10.5px] text-slate-400">
-              {dataset.rseList.length} RSE
+              {dataset.rseList.length} {tr(lang, 'TSE', 'SSE')}
             </span>
           </div>
         </div>
@@ -2676,11 +2676,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
             className="grid items-stretch border-t border-slate-200 bg-sky-50/75 dark:border-slate-700 dark:bg-slate-800/80"
           >
             <div className="relative flex items-center border-r border-slate-200/90 px-2.5 py-1 text-xs font-bold text-slate-800 dark:border-slate-700 dark:text-slate-100">
-              <span className="truncate">{tr(lang, 'Teilsystem / RSE', 'Subsystem / RSE')}</span>
+              <span className="truncate">{tr(lang, 'Teilsystem / TSE', 'Subsystem / SSE')}</span>
               <div
                 role="separator"
                 aria-orientation="vertical"
-                aria-label={tr(lang, 'Breite der ersten Spalte (RSE-Bezeichnungen) anpassen', 'Resize first column (RSE labels)')}
+                aria-label={tr(lang, 'Breite der ersten Spalte (TSE-Bezeichnungen) anpassen', 'Resize first column (SSE labels)')}
                 data-export-hide="true"
                 onPointerDown={handleStartLabelColResize}
                 onDoubleClick={() => setCustomLabelWidthPx(null)}
@@ -3047,7 +3047,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                             y: e.clientY,
                             badge: track.kombiId,
                             title: kombiMeta?.partName || `Funktionsintegration ${track.kombiId}`,
-                            subtitle: `Kombiniert ${track.members.length} RSE in dieser Generation`,
+                            subtitle: tr(
+                              lang,
+                              `Kombiniert ${track.members.length} TSE in dieser Generation`,
+                              `Combines ${track.members.length} SSEs in this generation`
+                            ),
                             description: kombiMeta?.rationale || undefined,
                           });
                         }}
@@ -3215,7 +3219,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                             — {domain.subtitle}
                           </span>
                           <span className="rounded-full border border-slate-300/80 bg-white/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                            {domainLanes.length} {tr(lang, 'Spuren', 'Lanes')} · {domainRseCount} RSE
+                            {domainLanes.length} {tr(lang, 'Teilsysteme', 'Subsystems')} · {domainRseCount} {tr(lang, 'TSE', 'SSE')}
                           </span>
                         </button>
 
@@ -3235,7 +3239,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                             className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                           >
                             <Plus className="h-3 w-3" />
-                            <span>{`RSE in ${domain.title}`}</span>
+                            <span>{`${tr(lang, 'TSE', 'SSE')} in ${domain.title}`}</span>
                           </button>
                         )}
                       </div>
@@ -3249,8 +3253,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                         {tr(lang, 'Bereich', 'Domain')} <strong>{domain.title}</strong> ({domain.subtitle}){' '}
                         {tr(
                           lang,
-                          'ist im Datenmodell und Excel-Template (Systembereich = Waschanlage, z. B. W1_Waschmodul) vorgesehen. Importieren Sie entsprechende Spuren oder legen Sie im Bearbeitungsmodus neue RSE an.',
-                          'is supported in the data model and Excel template (System Domain = Washing System, e.g., W1_Waschmodul). Import matching lanes or add new RSEs in edit mode.'
+                          'ist im Datenmodell und Excel-Template (Systembereich = Waschanlage, z. B. W1_Waschmodul) vorgesehen. Importieren Sie entsprechende Teilsysteme oder legen Sie im Bearbeitungsmodus neue TSE an.',
+                          'is supported in the data model and Excel template (System Domain = Washing System, e.g., W1_Waschmodul). Import matching subsystems or add new SSEs in edit mode.'
                         )}
                       </span>
                       {isEdit && (
@@ -3262,7 +3266,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                           className="inline-flex shrink-0 items-center gap-1 rounded-md bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700"
                         >
                           <Plus className="h-3 w-3" />
-                          <span>{tr(lang, 'Erstes Waschanlagen-RSE', 'First Washing System RSE')}</span>
+                          <span>{tr(lang, 'Erstes Waschanlagen-TSE', 'First Washing System SSE')}</span>
                         </button>
                       )}
                     </div>
@@ -3349,13 +3353,13 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                       aria-pressed={isLaneDeepDive}
                                       aria-label={
                                         isLaneDeepDive
-                                          ? tr(lang, 'Deep Dive für diese Spur beenden', 'Exit deep dive for this lane')
-                                          : tr(lang, 'Nur diese Spur in den Deep Dive ausklappen', 'Expand only this lane into deep dive')
+                                          ? tr(lang, 'Deep Dive für dieses Teilsystem beenden', 'Exit deep dive for this subsystem')
+                                          : tr(lang, 'Nur dieses Teilsystem in den Deep Dive ausklappen', 'Expand only this subsystem into deep dive')
                                       }
                                       title={
                                         isLaneDeepDive
-                                          ? tr(lang, 'Deep Dive für diese Spur beenden', 'Exit deep dive for this lane')
-                                          : tr(lang, 'Nur diese Spur in den Deep Dive ausklappen', 'Expand only this lane into deep dive')
+                                          ? tr(lang, 'Deep Dive für dieses Teilsystem beenden', 'Exit deep dive for this subsystem')
+                                          : tr(lang, 'Nur dieses Teilsystem in den Deep Dive ausklappen', 'Expand only this subsystem into deep dive')
                                       }
                                       className={`inline-flex items-center justify-center rounded border transition-colors ${
                                         detailLevel === 0 ? 'h-4 w-4' : 'h-5 w-5'
@@ -3372,7 +3376,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                       <button
                                         type="button"
                                         onClick={() => onOpenModal({ kind: 'edit-spur', spur: dash })}
-                                        title="Spur bearbeiten"
+                                        title={tr(lang, 'Teilsystem bearbeiten', 'Edit subsystem')}
                                         className="rounded p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
                                       >
                                         <Edit3 className="h-3 w-3" />
@@ -3384,7 +3388,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                         onClick={() =>
                                           onOpenModal({ kind: 'add-rse', defaultSpur: spurId })
                                         }
-                                        title={`Neues RSE in ${laneName} anlegen`}
+                                        title={tr(lang, `Neues TSE in ${laneName} anlegen`, `Create new SSE in ${laneName}`)}
                                         className="rounded bg-blue-600 p-0.5 text-white hover:bg-blue-700"
                                       >
                                         <Plus className="h-3 w-3" />
@@ -3394,7 +3398,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                 </div>
                                 {showLaneSummary && (
                                   <span className="pl-5 truncate text-[10px] font-medium text-indigo-800/80 dark:text-indigo-300/80">
-                                    {tr(lang, 'Zusammenfassung', 'Summary')} ({laneRses.length} RSE)
+                                    {tr(lang, 'Zusammenfassung', 'Summary')} ({laneRses.length} {tr(lang, 'TSE', 'SSE')})
                                   </span>
                                 )}
                               </div>
@@ -3475,7 +3479,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                       : changedInLane > 0
                                         ? tr(lang, `${changedInLane} Änderungen · ${cvInLane} Übernahmen`, `${changedInLane} changes · ${cvInLane} carryovers`)
                                         : col.generationId === 'G_1'
-                                          ? tr(lang, `Referenzstand (${activeInLane} RSE)`, `Baseline (${activeInLane} RSEs)`)
+                                          ? tr(lang, `Referenzstand (${activeInLane} TSE)`, `Baseline (${activeInLane} SSEs)`)
                                           : tr(lang, `${activeInLane} unverändert übernommen`, `${activeInLane} carried over unchanged`);
 
                                   return (
@@ -3813,7 +3817,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                               type="button"
                                               data-interactive-node="true"
                                               onClick={() => onOpenModal({ kind: 'edit-rse', rse })}
-                                              title={`RSE ${rse.rseId} bearbeiten`}
+                                              title={tr(lang, `TSE ${rse.rseId} bearbeiten`, `Edit SSE ${rse.rseId}`)}
                                               className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-900 shrink-0"
                                             >
                                               <Edit3 className="h-3 w-3" />
