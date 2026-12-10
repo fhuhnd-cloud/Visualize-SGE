@@ -556,22 +556,6 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                 )}
               </span>
             </h2>
-            <p
-              data-export-chart-subtitle="true"
-              className="mt-0.5 text-xs text-slate-600 dark:text-slate-300"
-            >
-              {colorMode === 'planning'
-                ? tr(
-                    lang,
-                    'Perspektive ISEM: Verteilung der Entwicklungs- & Planungskategorien (BASE, CV, EC, UD, NEW, REM).',
-                    'Perspective ISEM: Distribution of development & planning categories (BASE, CV, EC, UD, NEW, REM).'
-                  )
-                : tr(
-                    lang,
-                    `Perspektive SGE: Verteilung der drei Variationsarten (${formatVariationCode('CV', lang)}, AV, PV – ohne REM).`,
-                    'Perspective SGE: Distribution of the three variation types (CV, AV, PV – excl. REM).'
-                  )}
-            </p>
           </div>
 
           {onExportSectionPng && (
@@ -646,7 +630,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
               {/* ROW 1: Clear label + System Element Count above each bar */}
               <div className="flex flex-col items-end justify-end pb-1 pr-2.5 text-right leading-tight">
                 <span className="text-[12px] font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                  {tr(lang, 'Anzahl RSE / TSE', 'RSE / SSE Count')}
+                  {tr(lang, 'Anzahl TSE', 'SSE Count')}
                 </span>
                 <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
                   {tr(lang, '(Systembestand)', '(System State)')}
@@ -669,7 +653,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                     onClick={() => onSelectVersionIndex(idx)}
                     onMouseEnter={() => setHoveredChartColIdx(idx)}
                     onMouseLeave={() => setHoveredChartColIdx(null)}
-                    title={`${formatSgeCodeUnicode(ver.engineeringGenId)}: ${countVal} ${tr(lang, 'aktive RSE / TSE im Systembestand', 'active RSE / SSE in system state')}`}
+                    title={`${formatSgeCodeUnicode(ver.engineeringGenId)}: ${countVal} ${tr(lang, 'aktive TSE im Systembestand', 'active SSEs in system state')}`}
                     className={`flex items-end justify-center rounded-t-lg px-1 pt-1.5 pb-1 font-mono text-[13.5px] font-extrabold tabular-nums text-slate-900 transition-colors dark:text-white ${
                       isSel
                         ? 'bg-blue-50/90 dark:bg-blue-950/40'
@@ -701,6 +685,83 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                     : kpi.activeCount + kpi.removedHereCount;
                 const barHeightPx = Math.max(18, Math.round((barTotal / maxBarTotal) * 164));
 
+                const renderedSegs =
+                  colorMode === 'planning'
+                    ? ISEM_STACK_GROUPS.map((seg) => {
+                        const val = kpi.countsByGroup[seg.group];
+                        const sw = palette[seg.group];
+                        return {
+                          key: seg.group,
+                          val,
+                          bg: sw.bg,
+                          text: sw.text,
+                          border: sw.border,
+                          title: `${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label} (${getIsemCategoryTitle(seg.group, lang)}): ${val} ${tr(lang, 'TSE', 'SSE')}`,
+                        };
+                      }).filter((s) => s.val > 0)
+                    : SGE_STACK_GROUPS.map((seg) => {
+                        const found = sgeShare?.segments.find((s) => s.key === seg.group);
+                        const val = found?.count ?? 0;
+                        const vc = VARIATION_MARKER_COLORS[seg.group];
+                        return {
+                          key: seg.group,
+                          val,
+                          bg: vc.bg,
+                          text: vc.text,
+                          border: vc.border,
+                          title: `${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} (${found?.pct ?? 0}%)`,
+                        };
+                      }).filter((s) => s.val > 0);
+
+                // Compute exact vertical centers & collision-free right-side leader-line callouts for thin segments (< 15px)
+                let cumBottom = 0;
+                const thinCallouts: {
+                  key: string;
+                  val: number;
+                  segFromBottom: number;
+                  labelFromBottom: number;
+                }[] = [];
+                const segsWithGeom = renderedSegs.map((s) => {
+                  const pct = (s.val / Math.max(1, barTotal)) * 100;
+                  const segHeightPx = (s.val / Math.max(1, barTotal)) * barHeightPx;
+                  const centerFromBottom = cumBottom + segHeightPx / 2;
+                  cumBottom += segHeightPx;
+                  const fitsInside = segHeightPx >= 15;
+                  if (!fitsInside) {
+                    thinCallouts.push({
+                      key: s.key,
+                      val: s.val,
+                      segFromBottom: centerFromBottom,
+                      labelFromBottom: centerFromBottom,
+                    });
+                  }
+                  return { ...s, pct, fitsInside };
+                });
+
+                // Prevent adjacent thin-segment callout labels from overlapping vertically
+                const minCalloutGap = 12;
+                for (let i = 1; i < thinCallouts.length; i++) {
+                  if (
+                    thinCallouts[i].labelFromBottom - thinCallouts[i - 1].labelFromBottom <
+                    minCalloutGap
+                  ) {
+                    thinCallouts[i].labelFromBottom =
+                      thinCallouts[i - 1].labelFromBottom + minCalloutGap;
+                  }
+                }
+                if (
+                  thinCallouts.length > 0 &&
+                  thinCallouts[thinCallouts.length - 1].labelFromBottom > 162
+                ) {
+                  const shift = thinCallouts[thinCallouts.length - 1].labelFromBottom - 162;
+                  for (let i = thinCallouts.length - 1; i >= 0; i--) {
+                    thinCallouts[i].labelFromBottom = Math.max(
+                      6,
+                      thinCallouts[i].labelFromBottom - shift
+                    );
+                  }
+                }
+
                 return (
                   <button
                     key={`bar-${ver.versionKey}`}
@@ -720,58 +781,70 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                     <div
                       data-export-chart-bar-track="true"
                       style={{ height: 168 }}
-                      className="flex w-full max-w-[54px] flex-col justify-end"
+                      className="relative flex w-full max-w-[44px] flex-col justify-end"
                     >
                       <div
                         data-export-chart-bar-fill="true"
                         style={{ height: barHeightPx }}
                         className="flex w-full flex-col-reverse overflow-hidden rounded-t-md shadow-2xs"
                       >
-                        {colorMode === 'planning'
-                          ? ISEM_STACK_GROUPS.map((seg) => {
-                              const val = kpi.countsByGroup[seg.group];
-                              if (!val) return null;
-                              const pct = (val / Math.max(1, barTotal)) * 100;
-                              const segHeightPx = (val / Math.max(1, maxBarTotal)) * 164;
-                              const sw = palette[seg.group];
-                              return (
-                                <div
-                                  key={seg.group}
-                                  style={{
-                                    height: `${pct}%`,
-                                    backgroundColor: sw.bg,
-                                    color: sw.text,
-                                  }}
-                                  title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label} (${getIsemCategoryTitle(seg.group, lang)}): ${val} ${tr(lang, 'RSE / TSE', 'RSE / SSE')}`}
-                                  className="flex items-center justify-center overflow-hidden font-mono text-[11px] font-extrabold leading-none"
-                                >
-                                  {segHeightPx >= 15 ? val : ''}
-                                </div>
-                              );
-                            })
-                          : SGE_STACK_GROUPS.map((seg) => {
-                              const found = sgeShare?.segments.find((s) => s.key === seg.group);
-                              const val = found?.count ?? 0;
-                              if (!val) return null;
-                              const pct = (val / Math.max(1, barTotal)) * 100;
-                              const segHeightPx = (val / Math.max(1, maxBarTotal)) * 164;
-                              const vc = VARIATION_MARKER_COLORS[seg.group];
-                              return (
-                                <div
-                                  key={seg.group}
-                                  style={{
-                                    height: `${pct}%`,
-                                    backgroundColor: vc.bg,
-                                    color: vc.text,
-                                  }}
-                                  title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} (${found?.pct ?? 0}%)`}
-                                  className="flex items-center justify-center overflow-hidden font-mono text-[11px] font-extrabold leading-none"
-                                >
-                                  {segHeightPx >= 15 ? val : ''}
-                                </div>
-                              );
-                            })}
+                        {segsWithGeom.map((seg) => (
+                          <div
+                            key={seg.key}
+                            style={{
+                              height: `${seg.pct}%`,
+                              backgroundColor: seg.bg,
+                              color: seg.text,
+                            }}
+                            title={seg.title}
+                            className="flex items-center justify-center overflow-hidden font-mono text-[11px] font-extrabold leading-none"
+                          >
+                            {seg.fitsInside ? seg.val : ''}
+                          </div>
+                        ))}
                       </div>
+
+                      {/* Leader-line callouts for thin segments that cannot fit a number inside */}
+                      {thinCallouts.length > 0 && (
+                        <svg
+                          width="22"
+                          height="168"
+                          viewBox="0 0 22 168"
+                          aria-hidden="true"
+                          className="pointer-events-none absolute left-full top-0 overflow-visible text-slate-700 dark:text-slate-200"
+                        >
+                          {thinCallouts.map((c) => {
+                            const segY = Math.round((168 - c.segFromBottom) * 10) / 10;
+                            const lblY = Math.round((168 - c.labelFromBottom) * 10) / 10;
+                            return (
+                              <g key={c.key}>
+                                <circle cx="0" cy={segY} r="1.6" fill="currentColor" opacity="0.75" />
+                                <line
+                                  x1="0"
+                                  y1={segY}
+                                  x2="7"
+                                  y2={lblY}
+                                  stroke="currentColor"
+                                  strokeWidth="1.15"
+                                  strokeLinecap="round"
+                                  opacity="0.7"
+                                />
+                                <text
+                                  x="9"
+                                  y={lblY}
+                                  dominantBaseline="central"
+                                  fontSize="10.5"
+                                  fontWeight="800"
+                                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                                  fill="currentColor"
+                                >
+                                  {c.val}
+                                </text>
+                              </g>
+                            );
+                          })}
+                        </svg>
+                      )}
                     </div>
                   </button>
                 );
@@ -902,9 +975,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
               className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/90 px-2.5 py-2 dark:border-slate-700/80 dark:bg-slate-800/60"
             >
               <span className="mr-1 text-[11.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                {colorMode === 'planning'
-                  ? tr(lang, 'Farbcode (ISEM):', 'Color Code (ISEM):')
-                  : tr(lang, 'Farbcode (SGE):', 'Color Code (SGE):')}
+                {tr(lang, 'Farbcode:', 'Color Code:')}
               </span>
               {chartLegendItems.map((item) => (
                 <span

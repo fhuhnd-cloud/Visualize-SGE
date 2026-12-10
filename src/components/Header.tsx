@@ -1671,8 +1671,8 @@ export const Header: React.FC<HeaderProps> = ({
               <strong>{tr(lang, 'Bearbeitungsmodus aktiv:', 'Edit mode active:')}</strong>{' '}
               {tr(
                 lang,
-                'Alle Texte, ISEM-Farbcodes, Pfeile, Ursachen, Learnings & Fotos können direkt bearbeitet, hinzugefügt oder gelöscht werden (automatisch lokal in IndexedDB gesichert).',
-                'All texts, ISEM color codes, arrows, causes, learnings & photos can be edited, added, or deleted directly (auto-saved locally in IndexedDB).'
+                'Alle Texte, Farbcodes, Pfeile, Ursachen, Learnings & Fotos können direkt bearbeitet, hinzugefügt oder gelöscht werden (automatisch lokal in IndexedDB gesichert).',
+                'All texts, color codes, arrows, causes, learnings & photos can be edited, added, or deleted directly (auto-saved locally in IndexedDB).'
               )}
             </span>
           </div>

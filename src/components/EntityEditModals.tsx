@@ -370,7 +370,7 @@ const AddRseForm: React.FC<
 
         <div>
           <label className="mb-1 block font-semibold text-slate-600 dark:text-slate-300">
-            ISEM-Farbcode (Initialer Status_Code)
+            Farbcode (Initialer Status_Code)
           </label>
           <IsemStatusPicker value={initialStatus} palette={palette} onChange={setInitialStatus} />
         </div>
@@ -574,7 +574,7 @@ const UpsertEventForm: React.FC<
             ? `Versions-Event ${existing.eventId} bearbeiten`
             : `Neues Versions-Event für ${modal.rseId}`
         }
-        subtitle={`TSE ${modal.rseId} · ISEM-Farbcode, Kurztitel, Begründung & Soll-/Ist-Kennwerte`}
+        subtitle={`TSE ${modal.rseId} · Farbcode, Kurztitel, Begründung & Soll-/Ist-Kennwerte`}
         onClose={onClose}
       />
       <div className="space-y-3 overflow-y-auto p-5 text-xs">
@@ -596,7 +596,7 @@ const UpsertEventForm: React.FC<
 
         <div>
           <label className="mb-1 block font-semibold text-slate-600 dark:text-slate-300">
-            ISEM-Farbcode (Status_Code)
+            Farbcode (Status_Code)
           </label>
           <IsemStatusPicker value={statusCode} palette={palette} onChange={setStatusCode} />
         </div>

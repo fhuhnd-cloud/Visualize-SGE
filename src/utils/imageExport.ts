@@ -533,11 +533,9 @@ function buildLegendElement(
   const hasLifecycles = visible.lifecycles.length > 0;
   const hasRelations = visible.arrows.length > 0 || visible.showKombiLine;
   const categoryTitlePrefix = isMatrixChartLegend
-    ? colorMode === 'planning'
-      ? tr(lang, 'Farbcode (ISEM):', 'Color Code (ISEM):')
-      : tr(lang, 'Farbcode (SGE):', 'Color Code (SGE):')
+    ? tr(lang, 'Farbcode:', 'Color Code:')
     : colorMode === 'planning'
-      ? 'ISEM:'
+      ? tr(lang, 'Farbcode:', 'Color Code:')
       : 'SGE:';
 
   if (layout === 'row' || layout === 'attached') {
@@ -608,7 +606,7 @@ function buildLegendElement(
   if (hasCategories) {
     container.appendChild(
       makeGroupRow(
-        colorMode === 'planning' ? 'ISEM:' : 'SGE:',
+        colorMode === 'planning' ? tr(lang, 'Farbcode:', 'Color Code:') : 'SGE:',
         visible.categories.map((c) => createCategoryChipEl(c.code, c.title, c.sw))
       )
     );
@@ -1082,15 +1080,15 @@ async function buildCleanExportFragment(
       );
       clone.querySelectorAll<HTMLElement>('[data-export-chart-grid="true"]').forEach((el) => {
         el.style.display = 'inline-grid';
-        el.style.gridTemplateColumns = `max-content repeat(${exportBarCount}, 54px)`;
-        el.style.columnGap = '3px';
+        el.style.gridTemplateColumns = `max-content repeat(${exportBarCount}, 58px)`;
+        el.style.columnGap = '4px';
         el.style.paddingTop = '2px';
         el.style.width = 'max-content';
         el.style.flexShrink = '0';
       });
       clone.querySelectorAll<HTMLElement>('[data-export-chart-bar-track="true"]').forEach((el) => {
-        el.style.width = '46px';
-        el.style.maxWidth = '46px';
+        el.style.width = '36px';
+        el.style.maxWidth = '36px';
       });
     }
 
