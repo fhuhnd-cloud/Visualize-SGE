@@ -874,6 +874,10 @@ export default function App() {
           arrowMode,
           activeColorFilters,
           activeVariationFilters,
+          legendScope:
+            activeView === 'matrix' && (mode === 'legend-row' || mode === 'legend-box')
+              ? 'matrix-chart'
+              : 'view',
         });
         const label =
           mode === 'legend-row'
@@ -925,19 +929,50 @@ export default function App() {
   );
 
   const handleExportMatrixSectionPng = useCallback(
-    async (section: 'matrix-chart' | 'matrix-table') => {
+    async (section: 'matrix-chart' | 'matrix-table', mode?: ImageExportMode) => {
       if (isExportingPng) return;
       setIsExportingPng(true);
       try {
         const modeTag = colorMode === 'planning' ? 'ISEM' : 'SGE';
         const isChart = section === 'matrix-chart';
+        const effectiveMode: ImageExportMode = mode ?? 'view-with-legend';
+        const isStandaloneLegend =
+          effectiveMode === 'legend-row' || effectiveMode === 'legend-box';
+
         const fileName = isChart
-          ? tr(lang, `Duckomat_Matrix_Saeulendiagramm_${modeTag}.png`, `Duckomat_Matrix_BarChart_${modeTag}.png`)
-          : tr(lang, `Duckomat_Matrix_Tabelle_${modeTag}.png`, `Duckomat_Matrix_Table_${modeTag}.png`);
+          ? effectiveMode === 'view-with-legend'
+            ? tr(
+                lang,
+                `Duckomat_Matrix_Saeulendiagramm_${modeTag}_mit_Legende.png`,
+                `Duckomat_Matrix_BarChart_${modeTag}_with_Legend.png`
+              )
+            : effectiveMode === 'view-without-legend'
+              ? tr(
+                  lang,
+                  `Duckomat_Matrix_Saeulendiagramm_${modeTag}.png`,
+                  `Duckomat_Matrix_BarChart_${modeTag}.png`
+                )
+              : effectiveMode === 'legend-row'
+                ? tr(
+                    lang,
+                    `Duckomat_Matrix_Legende_${modeTag}_Zeile.png`,
+                    `Duckomat_Matrix_Legend_${modeTag}_Row.png`
+                  )
+                : tr(
+                    lang,
+                    `Duckomat_Matrix_Legende_${modeTag}_Kasten.png`,
+                    `Duckomat_Matrix_Legend_${modeTag}_Box.png`
+                  )
+          : tr(
+              lang,
+              `Duckomat_Matrix_Tabelle_${modeTag}.png`,
+              `Duckomat_Matrix_Table_${modeTag}.png`
+            );
+
         const result = await exportVisualizationAsPng({
           fileName,
           darkMode,
-          mode: isChart ? 'view-without-legend' : 'view-with-legend',
+          mode: effectiveMode,
           colorMode,
           palette,
           lang,
@@ -949,12 +984,21 @@ export default function App() {
           arrowMode,
           activeColorFilters,
           activeVariationFilters,
-          targetSelector: `[data-export-section="${section}"]`,
+          legendScope: isChart ? 'matrix-chart' : 'view',
+          targetSelector: isStandaloneLegend ? undefined : `[data-export-section="${section}"]`,
           neutralizeSelection: true,
         });
+
         const label = isChart
-          ? tr(lang, 'Säulendiagramm', 'Bar Chart')
+          ? effectiveMode === 'view-with-legend'
+            ? tr(lang, 'Säulendiagramm (mit Legende)', 'Bar Chart (with Legend)')
+            : effectiveMode === 'view-without-legend'
+              ? tr(lang, 'Säulendiagramm (ohne Legende)', 'Bar Chart (without Legend)')
+              : effectiveMode === 'legend-row'
+                ? tr(lang, 'Matrix-Legende (Zeile)', 'Matrix Legend (Row)')
+                : tr(lang, 'Matrix-Legende (Kasten)', 'Matrix Legend (Box)')
           : tr(lang, 'Matrix-Tabelle', 'Matrix Table');
+
         showToast(
           result.format === 'png'
             ? tr(

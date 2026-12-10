@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Camera, Edit3, Link2, Plus, RefreshCw } from 'lucide-react';
+import { BarChart3, Camera, ChevronDown, Edit3, ImageDown, Link2, Plus, RefreshCw } from 'lucide-react';
 import {
   AppMode,
   ColorMode,
@@ -35,13 +35,14 @@ import {
   statusCodeToSgeFilterGroup,
   stripVersionPrefix,
 } from '../utils/sgeVisualConfig';
+import { ImageExportMode } from '../utils/imageExport';
 import { ModalState } from './EntityEditModals';
 import { HoverTooltip, HoverTooltipData } from './HoverTooltip';
 import { LightboxPayload } from './LightboxModal';
 import { MediaDropzone } from './MediaDropzone';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { SgeIndexSpan } from './SgeStage3DetailPanel';
-import { tr } from '../utils/i18n';
+import { getIsemCategoryTitle, getSgeCategoryTitle, tr } from '../utils/i18n';
 
 interface RseMatrixViewProps {
   dataset: SgeDataset;
@@ -69,7 +70,7 @@ interface RseMatrixViewProps {
   onUpdateMediaCaption: (refKey: string, caption: string) => void;
   onDeleteMedia: (refKey: string) => void;
   onOpenLightbox: (payload: LightboxPayload) => void;
-  onExportSectionPng?: (section: 'matrix-chart' | 'matrix-table') => void;
+  onExportSectionPng?: (section: 'matrix-chart' | 'matrix-table', mode?: ImageExportMode) => void;
   isExportingPng?: boolean;
 }
 
@@ -122,7 +123,128 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
   // Column-scoped hover keys (`${verKey}::${kId}`) or bare `${kId}` when hovering the KOMBI summary cards
   const [hoveredKombiKeys, setHoveredKombiKeys] = useState<string[]>([]);
+  const [hoveredChartColIdx, setHoveredChartColIdx] = useState<number | null>(null);
+  const [chartExportMenuOpen, setChartExportMenuOpen] = useState(false);
+  const chartExportMenuRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!chartExportMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        chartExportMenuRef.current &&
+        !chartExportMenuRef.current.contains(e.target as Node)
+      ) {
+        setChartExportMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setChartExportMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [chartExportMenuOpen]);
+
+  const chartLegendItems = useMemo(() => {
+    const stripTrailingCodeParen = (title: string) => title.replace(/\s*\([^)]+\)\s*$/, '').trim();
+    if (colorMode === 'planning') {
+      return ISEM_STACK_GROUPS.map((seg) => {
+        const sw = palette[seg.group];
+        return {
+          key: seg.group,
+          code: seg.group,
+          label: getIsemCategoryTitle(seg.group, lang),
+          bg: sw.bg,
+          border: sw.border,
+          text: sw.text,
+          dashed: seg.group === 'REM',
+        };
+      });
+    }
+    return SGE_STACK_GROUPS.map((seg) => {
+      const vc = VARIATION_MARKER_COLORS[seg.group];
+      const code =
+        seg.group === 'BASE' ? 'BASE' : formatVariationCode(seg.group, lang);
+      const rawTitle = getSgeCategoryTitle(seg.group, lang);
+      const label =
+        seg.group === 'BASE'
+          ? tr(lang, 'Referenzsystem (G₁)', 'Reference System (G₁)')
+          : stripTrailingCodeParen(rawTitle);
+      return {
+        key: seg.group,
+        code,
+        label,
+        bg: vc.bg,
+        border: vc.border,
+        text: vc.text,
+        dashed: false,
+      };
+    });
+  }, [colorMode, palette, lang]);
+
+  const chartExportOptions = useMemo<
+    { mode: ImageExportMode; title: string; subtitle: string }[]
+  >(
+    () => [
+      {
+        mode: 'view-with-legend',
+        title: tr(
+          lang,
+          'Aktuelle Grafik mit Legende exportieren',
+          'Export current chart with legend'
+        ),
+        subtitle: tr(
+          lang,
+          'Kompaktes Säulendiagramm inkl. vollständiger Farbcode-Legende',
+          'Compact bar chart incl. complete color-code legend'
+        ),
+      },
+      {
+        mode: 'view-without-legend',
+        title: tr(
+          lang,
+          'Aktuelle Grafik ohne Legende exportieren',
+          'Export current chart without legend'
+        ),
+        subtitle: tr(
+          lang,
+          'Reines Säulendiagramm mit Achsen- & Prozentbeschriftung',
+          'Pure bar chart with axis & percentage labels'
+        ),
+      },
+      {
+        mode: 'legend-row',
+        title: tr(
+          lang,
+          'Legende separat exportieren – als Zeile',
+          'Export legend separately – as row'
+        ),
+        subtitle: tr(
+          lang,
+          'Alle Farbcodes nebeneinander in einer horizontalen Zeile',
+          'All color codes arranged in a single horizontal row'
+        ),
+      },
+      {
+        mode: 'legend-box',
+        title: tr(
+          lang,
+          'Legende separat exportieren – als Kasten',
+          'Export legend separately – as box'
+        ),
+        subtitle: tr(
+          lang,
+          'Kompakte, schmalere Box über mehrere Zeilen fürs Paper',
+          'Compact, narrower multi-row box for paper layouts'
+        ),
+      },
+    ],
+    [lang]
+  );
   const topAnchorRseIdRef = useRef<string | null>(initialTopAnchorRseId);
   const lastReportedAnchorRef = useRef<string | null>(initialTopAnchorRseId);
   const prevDetailLevelRef = useRef<DetailLevel>(detailLevel);
@@ -418,16 +540,25 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
       >
         <div
           data-export-chart-header="true"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800"
+          className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800"
         >
-          <div>
-            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-              <BarChart3 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <span>{tr(lang, 'SGE-Kennzahlen & Gestapelte Generations-Auswertung (G₁ – G₂)', 'SGE Metrics & Stacked Generation Analysis (G₁ – G₂)')}</span>
+          <div className="min-w-0">
+            <h2
+              data-export-chart-title="true"
+              className="flex items-center gap-2 text-[15px] font-bold text-slate-900 dark:text-white"
+            >
+              <BarChart3 className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+              <span>
+                {tr(
+                  lang,
+                  'SGE-Kennzahlen & Gestapelte Generations-Auswertung (G₁ – G₂)',
+                  'SGE Metrics & Stacked Generation Analysis (G₁ – G₂)'
+                )}
+              </span>
             </h2>
             <p
               data-export-chart-subtitle="true"
-              className="mt-0.5 text-xs text-slate-500 dark:text-slate-400"
+              className="mt-0.5 text-xs text-slate-600 dark:text-slate-300"
             >
               {colorMode === 'planning'
                 ? tr(
@@ -437,103 +568,158 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                   )
                 : tr(
                     lang,
-                    'Perspektive SGE: Verteilung der drei Variationsarten (CV, AV, PV – ohne REM).',
+                    `Perspektive SGE: Verteilung der drei Variationsarten (${formatVariationCode('CV', lang)}, AV, PV – ohne REM).`,
                     'Perspective SGE: Distribution of the three variation types (CV, AV, PV – excl. REM).'
                   )}
             </p>
           </div>
-          <div data-export-chart-legend="true" className="flex flex-wrap items-center gap-2 text-[10px]">
-            {colorMode === 'planning'
-              ? ISEM_STACK_GROUPS.map((seg) => {
-                  const sw = palette[seg.group];
-                  return (
-                    <span key={seg.group} className="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
-                      <span
-                        style={{
-                          backgroundColor: sw.bg,
-                        }}
-                        className="h-2.5 w-2.5 rounded-xs"
-                      />
-                      {seg.group === 'BASE' ? tr(lang, 'G₁ Referenz', 'G₁ Reference') : seg.label}
-                    </span>
-                  );
-                })
-              : SGE_STACK_GROUPS.map((seg) => {
-                  const vc = VARIATION_MARKER_COLORS[seg.group];
-                  return (
-                    <span key={seg.group} className="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
-                      <span
-                        style={{
-                          backgroundColor: vc.bg,
-                        }}
-                        className="h-2.5 w-2.5 rounded-xs"
-                      />
-                      {seg.group === 'BASE' ? tr(lang, 'G₁ Referenz', 'G₁ Reference') : seg.label}
-                    </span>
-                  );
-                })}
-            {onExportSectionPng && (
+
+          {onExportSectionPng && (
+            <div ref={chartExportMenuRef} data-export-hide="true" className="relative shrink-0">
               <button
                 type="button"
-                data-export-hide="true"
                 disabled={isExportingPng}
-                onClick={() => onExportSectionPng('matrix-chart')}
+                aria-expanded={chartExportMenuOpen}
+                onClick={() => setChartExportMenuOpen((v) => !v)}
                 title={tr(
                   lang,
-                  'Nur gestapeltes Säulendiagramm als PNG exportieren',
-                  'Export stacked bar chart only as PNG'
+                  'Matrix-Grafik oder Legende als PNG exportieren (4 Optionen)',
+                  'Export Matrix chart or legend as PNG (4 options)'
                 )}
-                className="ml-1 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                  chartExportMenuOpen
+                    ? 'border-blue-500 bg-blue-50 text-blue-800 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200'
+                    : 'border-slate-300 bg-slate-50 text-slate-800 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700'
+                }`}
               >
-                <Camera className="h-3 w-3" />
-                <span>{tr(lang, 'Diagramm als PNG', 'Chart PNG')}</span>
+                <Camera className="h-3.5 w-3.5 shrink-0" />
+                <span>{tr(lang, 'Grafik exportieren (PNG)', 'Export Chart (PNG)')}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
               </button>
-            )}
-          </div>
+
+              {chartExportMenuOpen && (
+                <div className="absolute right-0 top-full z-40 mt-1.5 w-80 rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                  <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {tr(lang, 'Matrix-Grafik & Legende (PNG)', 'Matrix Chart & Legend (PNG)')}
+                  </div>
+                  {chartExportOptions.map((opt) => (
+                    <button
+                      key={opt.mode}
+                      type="button"
+                      disabled={isExportingPng}
+                      onClick={() => {
+                        setChartExportMenuOpen(false);
+                        onExportSectionPng('matrix-chart', opt.mode);
+                      }}
+                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"
+                    >
+                      <ImageDown className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          {opt.title}
+                        </div>
+                        <div className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                          {opt.subtitle}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Stacked Bars Grid */}
-        <div data-export-chart-body="true" className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div data-export-chart-bars="true" className="lg:col-span-8">
+        {/* Stacked Bars Chart + Side KPI Highlight Cards */}
+        <div
+          data-export-chart-body="true"
+          className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12"
+        >
+          <div data-export-chart-bars="true" className="lg:col-span-8 overflow-x-auto">
             <div
               data-export-chart-grid="true"
               style={{
-                gridTemplateColumns: `repeat(${Math.max(1, dataset.versions.length)}, minmax(0, 1fr))`,
+                gridTemplateColumns: `max-content repeat(${Math.max(1, dataset.versions.length)}, minmax(0, 1fr))`,
               }}
-              className="grid items-end gap-2 sm:gap-3 pt-2"
+              className="grid w-full items-stretch gap-x-2 sm:gap-x-3 pt-1"
             >
+              {/* ROW 1: Clear label + System Element Count above each bar */}
+              <div className="flex flex-col items-end justify-end pb-1 pr-2.5 text-right leading-tight">
+                <span className="text-[12px] font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                  {tr(lang, 'Anzahl RSE / TSE', 'RSE / SSE Count')}
+                </span>
+                <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {tr(lang, '(Systembestand)', '(System State)')}
+                </span>
+              </div>
               {dataset.versions.map((ver, idx) => {
                 const kpi = kpisByVersionKey.get(ver.versionKey);
-                if (!kpi) return null;
+                if (!kpi) return <div key={`cnt-${ver.versionKey}`} />;
                 const sgeShare = sgeSharesByVersionKey.get(ver.versionKey);
                 const isSel = idx === selectedVersionIndex;
-                const barTotal =
-                  colorMode === 'variation'
-                    ? sgeShare?.total ?? 0
-                    : kpi.activeCount + kpi.removedHereCount;
-                const barHeightPx = Math.max(16, Math.round((barTotal / maxBarTotal) * 148));
-
+                const isHov = hoveredChartColIdx === idx;
+                const countVal =
+                  colorMode === 'variation' ? sgeShare?.total ?? 0 : kpi.activeCount;
                 return (
                   <button
-                    key={ver.versionKey}
+                    key={`cnt-${ver.versionKey}`}
                     type="button"
                     data-export-chart-bar-item="true"
                     data-export-neutral-selection={isSel ? 'bar' : undefined}
                     onClick={() => onSelectVersionIndex(idx)}
-                    className={`group flex flex-col items-center rounded-lg p-1.5 transition-colors ${
+                    onMouseEnter={() => setHoveredChartColIdx(idx)}
+                    onMouseLeave={() => setHoveredChartColIdx(null)}
+                    title={`${formatSgeCodeUnicode(ver.engineeringGenId)}: ${countVal} ${tr(lang, 'aktive RSE / TSE im Systembestand', 'active RSE / SSE in system state')}`}
+                    className={`flex items-end justify-center rounded-t-lg px-1 pt-1.5 pb-1 font-mono text-[13.5px] font-extrabold tabular-nums text-slate-900 transition-colors dark:text-white ${
                       isSel
-                        ? 'bg-blue-50/90 ring-1 ring-blue-300 dark:bg-blue-950/40 dark:ring-blue-700'
-                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                        ? 'bg-blue-50/90 dark:bg-blue-950/40'
+                        : isHov
+                          ? 'bg-slate-50 dark:bg-slate-800/50'
+                          : ''
                     }`}
                   >
-                    <span className="mb-1 font-mono text-[10px] font-bold text-slate-700 tabular-nums dark:text-slate-200">
-                      {colorMode === 'variation' ? barTotal : kpi.activeCount}
-                    </span>
+                    {countVal}
+                  </button>
+                );
+              })}
 
-                    {/* Stacked vertical bar (uniformly solid-filled segments matching tags) */}
+              {/* ROW 2: Y-Axis Ticks + Stacked Vertical Bars */}
+              <div className="flex flex-col items-end justify-between border-b-2 border-slate-300 py-0.5 pr-2.5 text-right font-mono text-[11px] font-semibold tabular-nums text-slate-400 dark:border-slate-600 dark:text-slate-500">
+                <span>{maxBarTotal}</span>
+                <span>{Math.round(maxBarTotal / 2)}</span>
+                <span>0</span>
+              </div>
+              {dataset.versions.map((ver, idx) => {
+                const kpi = kpisByVersionKey.get(ver.versionKey);
+                if (!kpi) return <div key={`bar-${ver.versionKey}`} />;
+                const sgeShare = sgeSharesByVersionKey.get(ver.versionKey);
+                const isSel = idx === selectedVersionIndex;
+                const isHov = hoveredChartColIdx === idx;
+                const barTotal =
+                  colorMode === 'variation'
+                    ? sgeShare?.total ?? 0
+                    : kpi.activeCount + kpi.removedHereCount;
+                const barHeightPx = Math.max(18, Math.round((barTotal / maxBarTotal) * 164));
+
+                return (
+                  <button
+                    key={`bar-${ver.versionKey}`}
+                    type="button"
+                    data-export-neutral-selection={isSel ? 'bar' : undefined}
+                    onClick={() => onSelectVersionIndex(idx)}
+                    onMouseEnter={() => setHoveredChartColIdx(idx)}
+                    onMouseLeave={() => setHoveredChartColIdx(null)}
+                    className={`flex items-end justify-center border-b-2 border-slate-300 px-1 transition-colors dark:border-slate-600 ${
+                      isSel
+                        ? 'bg-blue-50/90 dark:bg-blue-950/40'
+                        : isHov
+                          ? 'bg-slate-50 dark:bg-slate-800/50'
+                          : ''
+                    }`}
+                  >
                     <div
                       data-export-chart-bar-track="true"
-                      style={{ height: 152 }}
+                      style={{ height: 168 }}
                       className="flex w-full max-w-[54px] flex-col justify-end"
                     >
                       <div
@@ -546,6 +732,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                               const val = kpi.countsByGroup[seg.group];
                               if (!val) return null;
                               const pct = (val / Math.max(1, barTotal)) * 100;
+                              const segHeightPx = (val / Math.max(1, maxBarTotal)) * 164;
                               const sw = palette[seg.group];
                               return (
                                 <div
@@ -555,10 +742,10 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                     backgroundColor: sw.bg,
                                     color: sw.text,
                                   }}
-                                  title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} ${tr(lang, 'TSE', 'SSE')}`}
-                                  className="flex items-center justify-center overflow-hidden font-mono text-[9px] font-bold"
+                                  title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label} (${getIsemCategoryTitle(seg.group, lang)}): ${val} ${tr(lang, 'RSE / TSE', 'RSE / SSE')}`}
+                                  className="flex items-center justify-center overflow-hidden font-mono text-[11px] font-extrabold leading-none"
                                 >
-                                  {val >= 4 ? val : ''}
+                                  {segHeightPx >= 15 ? val : ''}
                                 </div>
                               );
                             })
@@ -567,6 +754,7 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                               const val = found?.count ?? 0;
                               if (!val) return null;
                               const pct = (val / Math.max(1, barTotal)) * 100;
+                              const segHeightPx = (val / Math.max(1, maxBarTotal)) * 164;
                               const vc = VARIATION_MARKER_COLORS[seg.group];
                               return (
                                 <div
@@ -577,41 +765,170 @@ export const RseMatrixView: React.FC<RseMatrixViewProps> = ({
                                     color: vc.text,
                                   }}
                                   title={`${formatSgeCodeUnicode(ver.engineeringGenId)} · ${seg.label}: ${val} (${found?.pct ?? 0}%)`}
-                                  className="flex items-center justify-center overflow-hidden font-mono text-[9px] font-bold"
+                                  className="flex items-center justify-center overflow-hidden font-mono text-[11px] font-extrabold leading-none"
                                 >
-                                  {val >= 4 ? val : ''}
+                                  {segHeightPx >= 15 ? val : ''}
                                 </div>
                               );
                             })}
                       </div>
                     </div>
+                  </button>
+                );
+              })}
 
-                    <div className="mt-1.5 text-[11px] font-bold text-slate-900 dark:text-white">
+              {/* ROW 3: Generation Identifiers */}
+              <div className="flex flex-col items-end justify-center pr-2.5 pt-1.5 pb-1 text-right leading-tight">
+                <span className="text-[12px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                  {tr(lang, 'Generation', 'Generation')}
+                </span>
+              </div>
+              {dataset.versions.map((ver, idx) => {
+                const isSel = idx === selectedVersionIndex;
+                const isHov = hoveredChartColIdx === idx;
+                return (
+                  <button
+                    key={`gen-${ver.versionKey}`}
+                    type="button"
+                    data-export-neutral-selection={isSel ? 'bar' : undefined}
+                    onClick={() => onSelectVersionIndex(idx)}
+                    onMouseEnter={() => setHoveredChartColIdx(idx)}
+                    onMouseLeave={() => setHoveredChartColIdx(null)}
+                    className={`flex flex-col items-center justify-center px-1 pt-1.5 pb-1 transition-colors ${
+                      isSel
+                        ? 'bg-blue-50/90 dark:bg-blue-950/40'
+                        : isHov
+                          ? 'bg-slate-50 dark:bg-slate-800/50'
+                          : ''
+                    }`}
+                  >
+                    <span className="text-[13.5px] font-extrabold leading-tight text-slate-900 dark:text-white">
                       <SgeIndexSpan code={ver.engineeringGenId} />
-                    </div>
-                    <div className="font-mono text-[9.5px] text-slate-500">
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold leading-tight text-slate-500 dark:text-slate-400">
                       <SgeIndexSpan code={ver.generationId} />
-                    </div>
-                    <div className="mt-0.5 flex flex-col items-center gap-0.5 text-[9px] tabular-nums text-slate-500 dark:text-slate-400">
-                      <span>{formatVariationCode('CV', lang)} {Math.round(kpi.carryoverRatio * 100)}%</span>
-                      <span
-                        className={
-                          kpi.unplannedDeviations > 0
-                            ? 'font-semibold text-amber-700 dark:text-amber-300'
-                            : ''
-                        }
-                      >
-                        UD {Math.round(kpi.unplannedRatio * 100)}%
-                      </span>
-                    </div>
+                    </span>
+                  </button>
+                );
+              })}
+
+              {/* ROW 4: Carryover (CV) Share of Active System Elements */}
+              <div className="flex flex-col items-end justify-center border-t border-slate-200/90 py-1.5 pr-2.5 text-right leading-tight dark:border-slate-700/80">
+                <span className="text-[12px] font-bold text-blue-900 dark:text-blue-200 whitespace-nowrap">
+                  {colorMode === 'planning' ? 'CV' : formatVariationCode('CV', lang)}-
+                  {tr(lang, 'Anteil', 'Share')}
+                </span>
+                <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {tr(lang, 'am Systembestand', 'of system state')}
+                </span>
+              </div>
+              {dataset.versions.map((ver, idx) => {
+                const kpi = kpisByVersionKey.get(ver.versionKey);
+                if (!kpi) return <div key={`cv-${ver.versionKey}`} />;
+                const isSel = idx === selectedVersionIndex;
+                const isHov = hoveredChartColIdx === idx;
+                const cvPct = Math.round(kpi.carryoverRatio * 100);
+                return (
+                  <button
+                    key={`cv-${ver.versionKey}`}
+                    type="button"
+                    data-export-neutral-selection={isSel ? 'bar' : undefined}
+                    onClick={() => onSelectVersionIndex(idx)}
+                    onMouseEnter={() => setHoveredChartColIdx(idx)}
+                    onMouseLeave={() => setHoveredChartColIdx(null)}
+                    title={`${formatSgeCodeUnicode(ver.engineeringGenId)}: ${cvPct} % ${formatVariationCode('CV', lang)} ${tr(lang, 'Anteil am Systembestand', 'share of system state')} (${kpi.countsByCode.CV}/${kpi.activeCount})`}
+                    className={`flex items-center justify-center border-t border-slate-200/90 px-1 py-1.5 font-mono text-[12.5px] font-bold tabular-nums transition-colors dark:border-slate-700/80 ${
+                      cvPct > 0
+                        ? 'text-blue-900 dark:text-blue-200'
+                        : 'text-slate-400 dark:text-slate-500'
+                    } ${
+                      isSel
+                        ? 'bg-blue-50/90 dark:bg-blue-950/40'
+                        : isHov
+                          ? 'bg-slate-50 dark:bg-slate-800/50'
+                          : ''
+                    }`}
+                  >
+                    {cvPct}&nbsp;%
+                  </button>
+                );
+              })}
+
+              {/* ROW 5: Unplanned Deviation (UD) Share of Changes */}
+              <div className="flex flex-col items-end justify-center border-t border-slate-200/90 py-1.5 pr-2.5 text-right leading-tight dark:border-slate-700/80">
+                <span className="text-[12px] font-bold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                  UD-{tr(lang, 'Anteil', 'Share')}
+                </span>
+                <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {tr(lang, 'an Änderungen', 'of changes')}
+                </span>
+              </div>
+              {dataset.versions.map((ver, idx) => {
+                const kpi = kpisByVersionKey.get(ver.versionKey);
+                if (!kpi) return <div key={`ud-${ver.versionKey}`} />;
+                const isSel = idx === selectedVersionIndex;
+                const isHov = hoveredChartColIdx === idx;
+                const udPct = Math.round(kpi.unplannedRatio * 100);
+                return (
+                  <button
+                    key={`ud-${ver.versionKey}`}
+                    type="button"
+                    data-export-neutral-selection={isSel ? 'bar' : undefined}
+                    onClick={() => onSelectVersionIndex(idx)}
+                    onMouseEnter={() => setHoveredChartColIdx(idx)}
+                    onMouseLeave={() => setHoveredChartColIdx(null)}
+                    title={`${formatSgeCodeUnicode(ver.engineeringGenId)}: ${udPct} % UD ${tr(lang, 'Anteil an allen Änderungen', 'share of all changes')} (${kpi.unplannedDeviations})`}
+                    className={`flex items-center justify-center rounded-b-lg border-t border-slate-200/90 px-1 py-1.5 font-mono text-[12.5px] font-bold tabular-nums transition-colors dark:border-slate-700/80 ${
+                      kpi.unplannedDeviations > 0
+                        ? 'text-amber-800 dark:text-amber-300'
+                        : 'text-slate-400 dark:text-slate-500'
+                    } ${
+                      isSel
+                        ? 'bg-blue-50/90 dark:bg-blue-950/40'
+                        : isHov
+                          ? 'bg-slate-50 dark:bg-slate-800/50'
+                          : ''
+                    }`}
+                  >
+                    {udPct}&nbsp;%
                   </button>
                 );
               })}
             </div>
+
+            {/* Integrated Full Color-Code Legend (automatically included in "mit Legende" export and hidden in "ohne Legende" export) */}
+            <div
+              data-export-chart-legend="true"
+              className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/90 px-2.5 py-2 dark:border-slate-700/80 dark:bg-slate-800/60"
+            >
+              <span className="mr-1 text-[11.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                {colorMode === 'planning'
+                  ? tr(lang, 'Farbcode (ISEM):', 'Color Code (ISEM):')
+                  : tr(lang, 'Farbcode (SGE):', 'Color Code (SGE):')}
+              </span>
+              {chartLegendItems.map((item) => (
+                <span
+                  key={item.key}
+                  style={{
+                    backgroundColor: item.bg,
+                    borderColor: item.border,
+                    color: item.text,
+                    borderStyle: item.dashed ? 'dashed' : 'solid',
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[12px] leading-snug"
+                >
+                  <span className="font-mono text-[12px] font-extrabold">{item.code}</span>
+                  <span className="font-medium">{item.label}</span>
+                </span>
+              ))}
+            </div>
           </div>
 
           {/* Right KPI Highlight Cards for Selected Version */}
-          <div data-export-chart-only-hide="true" className="grid grid-cols-2 gap-2.5 lg:col-span-4">
+          <div
+            data-export-chart-only-hide="true"
+            className="grid grid-cols-2 gap-2.5 lg:col-span-4 content-start"
+          >
             {(() => {
               const selKpi = kpisByVersionKey.get(selectedVersion.versionKey);
               if (!selKpi) return null;

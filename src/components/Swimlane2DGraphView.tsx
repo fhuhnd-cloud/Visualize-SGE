@@ -1202,7 +1202,9 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
       }
     >();
     const visibleDomainIds = new Set<SystemDomainId>(
-      SYSTEM_DOMAINS.filter((d) => domainFilter === 'all' || d.id === domainFilter).map((d) => d.id)
+      getSystemDomains(lang)
+        .filter((d) => domainFilter === 'all' || d.id === domainFilter)
+        .map((d) => d.id)
     );
 
     for (const rse of dataset.rseList) {

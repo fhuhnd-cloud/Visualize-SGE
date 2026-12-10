@@ -62,6 +62,8 @@ export interface ExportVisualizationOptions {
   activeVariationFilters?: SgeVariationFilterGroup[];
   /** Optional CSS selector to export a specific section instead of the entire view */
   targetSelector?: string;
+  /** Legend scope: 'view' (full active view) or 'matrix-chart' (color-code legend for the stacked bar chart only) */
+  legendScope?: 'view' | 'matrix-chart';
   /** Strip active/selected generation or row highlights in the export clone (default: true) */
   neutralizeSelection?: boolean;
 }
@@ -76,20 +78,21 @@ const LEGEND_ARROW_CATEGORIES: EdgeCategory[] = [
 function createCategoryChipEl(
   code: string,
   title: string,
-  style: { bg: string; border: string; text: string; dashed?: boolean }
+  style: { bg: string; border: string; text: string; dashed?: boolean },
+  large = false
 ): HTMLSpanElement {
   const chip = document.createElement('span');
   chip.style.display = 'inline-flex';
   chip.style.alignItems = 'center';
-  chip.style.gap = '4px';
+  chip.style.gap = large ? '6px' : '4px';
   chip.style.borderRadius = '6px';
   chip.style.borderWidth = '1px';
   chip.style.borderStyle = style.dashed ? 'dashed' : 'solid';
   chip.style.borderColor = style.border;
   chip.style.backgroundColor = style.bg;
   chip.style.color = style.text;
-  chip.style.padding = '2px 8px';
-  chip.style.fontSize = '10.5px';
+  chip.style.padding = large ? '4px 10px' : '2px 8px';
+  chip.style.fontSize = large ? '12.5px' : '10.5px';
   chip.style.lineHeight = '1.35';
   chip.style.fontWeight = '600';
   chip.style.whiteSpace = 'nowrap';
@@ -97,13 +100,13 @@ function createCategoryChipEl(
   const codeSpan = document.createElement('span');
   codeSpan.textContent = code;
   codeSpan.style.fontFamily = '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-  codeSpan.style.fontSize = '10px';
-  codeSpan.style.fontWeight = '700';
+  codeSpan.style.fontSize = large ? '12.5px' : '10px';
+  codeSpan.style.fontWeight = '800';
 
   const titleSpan = document.createElement('span');
   titleSpan.textContent = title;
   titleSpan.style.fontWeight = '500';
-  titleSpan.style.opacity = '0.92';
+  titleSpan.style.opacity = '0.95';
 
   chip.appendChild(codeSpan);
   chip.appendChild(titleSpan);
@@ -270,6 +273,7 @@ function resolveVisibleLegendItems(options: ExportVisualizationOptions): Visible
     colorMode,
     palette,
     lang = 'de',
+    activeView,
     detailLevel,
     showMinimalColors = true,
     showKombiLines,
@@ -277,7 +281,61 @@ function resolveVisibleLegendItems(options: ExportVisualizationOptions): Visible
     arrowMode,
     activeColorFilters = [],
     activeVariationFilters = [],
+    legendScope = 'view',
   } = options;
+
+  // Dedicated Matrix Stacked Bar Chart legend: always shows the exact color-code categories
+  // rendered in the chart (ISEM: BASE, CV, EC, UD, NEW, REM; SGE: BASE, CV/ÜV, AV, PV — no arrows/lifecycle frames)
+  if (legendScope === 'matrix-chart') {
+    const stripTrailingParen = (s: string) => s.replace(/\s*\([^)]+\)\s*$/, '').trim();
+    const chartCategories =
+      colorMode === 'planning'
+        ? [
+            { key: 'BASE', code: 'BASE', title: getIsemCategoryTitle('BASE', lang), sw: palette.BASE },
+            { key: 'CV', code: 'CV', title: getIsemCategoryTitle('CV', lang), sw: palette.CV },
+            { key: 'EC', code: 'EC', title: getIsemCategoryTitle('EC', lang), sw: palette.EC },
+            { key: 'UD', code: 'UD', title: getIsemCategoryTitle('UD', lang), sw: palette.UD },
+            { key: 'NEW', code: 'NEW', title: getIsemCategoryTitle('NEW', lang), sw: palette.NEW },
+            {
+              key: 'REM',
+              code: 'REM',
+              title: getIsemCategoryTitle('REM', lang),
+              sw: { ...palette.REM, dashed: true },
+            },
+          ]
+        : [
+            {
+              key: 'BASE',
+              code: 'BASE',
+              title: tr(lang, 'Referenzsystem (G₁)', 'Reference System (G₁)'),
+              sw: VARIATION_MARKER_COLORS.BASE,
+            },
+            {
+              key: 'CV',
+              code: formatVariationCode('CV', lang),
+              title: stripTrailingParen(getSgeCategoryTitle('CV', lang)),
+              sw: VARIATION_MARKER_COLORS.CV,
+            },
+            {
+              key: 'AV',
+              code: formatVariationCode('AV', lang),
+              title: stripTrailingParen(getSgeCategoryTitle('AV', lang)),
+              sw: VARIATION_MARKER_COLORS.AV,
+            },
+            {
+              key: 'PV',
+              code: formatVariationCode('PV', lang),
+              title: stripTrailingParen(getSgeCategoryTitle('PV', lang)),
+              sw: VARIATION_MARKER_COLORS.PV,
+            },
+          ];
+    return {
+      categories: chartCategories,
+      lifecycles: [],
+      arrows: [],
+      showKombiLine: false,
+    };
+  }
 
   const liveRoot =
     document.querySelector<HTMLElement>('[data-export-swimlane-content="true"]') ??
@@ -328,7 +386,7 @@ function resolveVisibleLegendItems(options: ExportVisualizationOptions): Visible
         ];
 
   let categories = allCategorySpecs;
-  if (detailLevel === 0 && !showMinimalColors) {
+  if (detailLevel === 0 && !showMinimalColors && activeView === 'swimlane2d') {
     categories = [];
   } else {
     if (colorMode === 'planning' && activeColorFilters.length > 0) {
@@ -338,7 +396,8 @@ function resolveVisibleLegendItems(options: ExportVisualizationOptions): Visible
       const allowed = new Set<string>(activeVariationFilters);
       categories = categories.filter((c) => allowed.has(c.key));
     }
-    if (!showCvCards) {
+    // Only hide CV in Swimlane when the CV tile toggle is OFF; Matrix & Board always display CV
+    if (activeView === 'swimlane2d' && !showCvCards) {
       categories = categories.filter((c) => c.key !== 'CV');
     }
   }
@@ -406,7 +465,8 @@ function buildLegendElement(
   options: ExportVisualizationOptions,
   layout: 'row' | 'box' | 'attached'
 ): HTMLDivElement {
-  const { colorMode, darkMode, lang = 'de' } = options;
+  const { colorMode, darkMode, lang = 'de', legendScope = 'view' } = options;
+  const isMatrixChartLegend = legendScope === 'matrix-chart';
   const visible = resolveVisibleLegendItems(options);
 
   const container = document.createElement('div');
@@ -420,23 +480,27 @@ function buildLegendElement(
 
   if (layout === 'attached') {
     container.style.borderRadius = '10px';
-    container.style.padding = '10px 14px';
+    container.style.padding = isMatrixChartLegend ? '10px 14px' : '10px 14px';
     container.style.width = '100%';
     container.style.boxSizing = 'border-box';
     container.style.flexShrink = '0';
   } else if (layout === 'row') {
     container.style.borderRadius = '10px';
-    container.style.padding = '8px 12px';
+    container.style.padding = isMatrixChartLegend ? '10px 14px' : '8px 12px';
     container.style.display = 'inline-flex';
     container.style.flexWrap = 'nowrap';
     container.style.alignItems = 'center';
-    container.style.gap = '6px';
+    container.style.gap = isMatrixChartLegend ? '8px' : '6px';
     container.style.whiteSpace = 'nowrap';
   } else {
-    // 'box': compact multi-row box (narrower width)
+    // 'box': compact multi-row box (narrower width for paper columns)
     container.style.borderRadius = '10px';
-    container.style.padding = '10px 12px';
-    container.style.width = '540px';
+    container.style.padding = isMatrixChartLegend ? '12px 14px' : '10px 12px';
+    container.style.width = isMatrixChartLegend
+      ? colorMode === 'planning'
+        ? '456px'
+        : '416px'
+      : '540px';
     container.style.display = 'flex';
     container.style.flexDirection = 'column';
     container.style.gap = '8px';
@@ -445,11 +509,11 @@ function buildLegendElement(
   const makeSectionTitle = (text: string): HTMLSpanElement => {
     const el = document.createElement('span');
     el.textContent = text;
-    el.style.fontSize = '10px';
+    el.style.fontSize = isMatrixChartLegend ? '12px' : '10px';
     el.style.fontWeight = '700';
     el.style.textTransform = 'uppercase';
     el.style.letterSpacing = '0.05em';
-    el.style.color = darkMode ? '#94A3B8' : '#64748B';
+    el.style.color = darkMode ? '#CBD5E1' : '#475569';
     el.style.whiteSpace = 'nowrap';
     return el;
   };
@@ -468,20 +532,27 @@ function buildLegendElement(
   const hasCategories = visible.categories.length > 0;
   const hasLifecycles = visible.lifecycles.length > 0;
   const hasRelations = visible.arrows.length > 0 || visible.showKombiLine;
+  const categoryTitlePrefix = isMatrixChartLegend
+    ? colorMode === 'planning'
+      ? tr(lang, 'Farbcode (ISEM):', 'Color Code (ISEM):')
+      : tr(lang, 'Farbcode (SGE):', 'Color Code (SGE):')
+    : colorMode === 'planning'
+      ? 'ISEM:'
+      : 'SGE:';
 
   if (layout === 'row' || layout === 'attached') {
     if (layout === 'attached') {
       container.style.display = 'flex';
       container.style.flexWrap = 'wrap';
       container.style.alignItems = 'center';
-      container.style.gap = '6px';
+      container.style.gap = isMatrixChartLegend ? '8px' : '6px';
     }
     let needsDivider = false;
 
     if (hasCategories) {
-      container.appendChild(makeSectionTitle(colorMode === 'planning' ? 'ISEM:' : 'SGE:'));
+      container.appendChild(makeSectionTitle(categoryTitlePrefix));
       for (const c of visible.categories) {
-        container.appendChild(createCategoryChipEl(c.code, c.title, c.sw));
+        container.appendChild(createCategoryChipEl(c.code, c.title, c.sw, isMatrixChartLegend));
       }
       needsDivider = true;
     }
@@ -507,6 +578,20 @@ function buildLegendElement(
   }
 
   // 'box' layout: compact structured multi-row box (only populated groups!)
+  if (isMatrixChartLegend) {
+    container.appendChild(makeSectionTitle(categoryTitlePrefix));
+    const chipsWrap = document.createElement('div');
+    chipsWrap.style.display = 'flex';
+    chipsWrap.style.flexWrap = 'wrap';
+    chipsWrap.style.alignItems = 'center';
+    chipsWrap.style.gap = '7px';
+    for (const c of visible.categories) {
+      chipsWrap.appendChild(createCategoryChipEl(c.code, c.title, c.sw, true));
+    }
+    container.appendChild(chipsWrap);
+    return container;
+  }
+
   const makeGroupRow = (labelText: string, nodes: HTMLElement[]): HTMLDivElement => {
     const row = document.createElement('div');
     row.style.display = 'flex';
@@ -922,59 +1007,56 @@ async function buildCleanExportFragment(
 
     const isMatrixChart = options.targetSelector === '[data-export-section="matrix-chart"]';
     if (isMatrixChart) {
-      outer.style.padding = '8px';
-      clone.style.padding = '10px 12px';
+      outer.style.padding = '10px';
+      clone.style.padding = '14px 16px';
       clone.querySelectorAll<HTMLElement>('[data-export-hide="true"]').forEach((el) => {
         el.style.setProperty('display', 'none', 'important');
       });
       clone.querySelectorAll<HTMLElement>('[data-export-chart-only-hide="true"]').forEach((el) => {
         el.style.setProperty('display', 'none', 'important');
       });
+      if (!includeLegend) {
+        clone.querySelectorAll<HTMLElement>('[data-export-chart-legend="true"]').forEach((el) => {
+          el.style.setProperty('display', 'none', 'important');
+        });
+      }
       clone.querySelectorAll<HTMLElement>('[data-export-chart-bars="true"]').forEach((el) => {
-        el.style.gridColumn = '1 / -1';
+        el.style.width = '100%';
+        el.style.maxWidth = 'none';
+        el.style.overflow = 'visible';
       });
       clone.querySelectorAll<HTMLElement>('[data-export-chart-header="true"]').forEach((el) => {
-        el.style.paddingBottom = '6px';
+        el.style.paddingBottom = '8px';
         el.style.gap = '6px';
         el.style.alignItems = 'flex-start';
-      });
-      clone.querySelectorAll<HTMLElement>('[data-export-chart-subtitle="true"]').forEach((el) => {
-        el.style.fontSize = '10px';
-        el.style.lineHeight = '1.3';
-        el.style.marginTop = '1px';
-      });
-      clone.querySelectorAll<HTMLElement>('[data-export-chart-legend="true"]').forEach((el) => {
-        el.style.gap = '6px';
-        el.style.fontSize = '9.5px';
       });
       clone.querySelectorAll<HTMLElement>('[data-export-chart-body="true"]').forEach((el) => {
         el.style.marginTop = '8px';
         el.style.gap = '0px';
+        el.style.display = 'block';
       });
+      const exportBarCount = Math.max(
+        1,
+        clone.querySelectorAll('[data-export-chart-bar-item="true"]').length
+      );
       clone.querySelectorAll<HTMLElement>('[data-export-chart-grid="true"]').forEach((el) => {
-        el.style.gap = '4px';
+        el.style.display = 'inline-grid';
+        el.style.gridTemplateColumns = `max-content repeat(${exportBarCount}, 54px)`;
+        el.style.columnGap = '3px';
         el.style.paddingTop = '2px';
-      });
-      clone.querySelectorAll<HTMLElement>('[data-export-chart-bar-item="true"]').forEach((el) => {
-        el.style.padding = '2px 2px';
+        el.style.width = 'max-content';
       });
       clone.querySelectorAll<HTMLElement>('[data-export-chart-bar-track="true"]').forEach((el) => {
-        el.style.height = '128px';
+        el.style.width = '46px';
         el.style.maxWidth = '46px';
-      });
-      clone.querySelectorAll<HTMLElement>('[data-export-chart-bar-fill="true"]').forEach((el) => {
-        const liveH = parseFloat(el.style.height || '0');
-        if (Number.isFinite(liveH) && liveH > 0) {
-          el.style.height = `${Math.max(14, Math.round(liveH * (128 / 152)))}px`;
-        }
       });
     }
 
     const barCount = clone.querySelectorAll('[data-export-chart-bar-item="true"]').length;
-    const targetWidth = isMatrixChart
-      ? Math.max(460, Math.min(720, Math.max(1, barCount) * 76 + 44))
+    const initialTargetWidth = isMatrixChart
+      ? Math.max(440, Math.max(1, barCount) * 57 + 150)
       : Math.max(targetEl.scrollWidth, targetEl.clientWidth, 720);
-    clone.style.width = `${targetWidth}px`;
+    clone.style.width = isMatrixChart ? 'max-content' : `${initialTargetWidth}px`;
 
     if (neutralizeSel) {
       neutralizeSelectionHighlights(clone);
@@ -982,9 +1064,11 @@ async function buildCleanExportFragment(
     hideUiChromePreservingLayout(clone);
     outer.appendChild(clone);
 
-    if (includeLegend) {
+    // For matrix-chart, the complete color-code legend is already embedded cleanly inside the chart
+    // (`[data-export-chart-legend="true"]`), so only attach an external legend for other target sections.
+    if (includeLegend && !isMatrixChart) {
       const legendEl = buildLegendElement(options, 'attached');
-      legendEl.style.width = `${targetWidth}px`;
+      legendEl.style.width = `${initialTargetWidth}px`;
       outer.appendChild(legendEl);
     }
 
@@ -998,6 +1082,16 @@ async function buildCleanExportFragment(
     document.body.appendChild(host);
 
     await waitForLayoutAndFonts();
+
+    // Lock the compressed matrix-chart export card tightly to the measured compressed bar-grid width
+    // so header, subtitle, and legend align cleanly without stretching to the wide live app width.
+    if (isMatrixChart) {
+      const clonedGrid = clone.querySelector<HTMLElement>('[data-export-chart-grid="true"]');
+      const clonedGridW = clonedGrid ? Math.ceil(clonedGrid.getBoundingClientRect().width) : 0;
+      const fittedChartW = Math.max(440, clonedGridW > 0 ? clonedGridW + 34 : initialTargetWidth);
+      clone.style.width = `${fittedChartW}px`;
+      await waitForLayoutAndFonts();
+    }
 
     const outerRect = outer.getBoundingClientRect();
     const measuredWidth = Math.ceil(Math.max(outer.scrollWidth, outerRect.width));
