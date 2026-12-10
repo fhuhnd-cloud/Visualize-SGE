@@ -902,10 +902,11 @@ function hideUiChromePreservingLayout(root: HTMLElement): void {
 function neutralizeSelectionHighlights(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>('[data-export-neutral-selection]').forEach((el) => {
     const kind = el.dataset.exportNeutralSelection;
-    const cleanedClasses = Array.from(el.classList).filter(
-      (cls) =>
-        !/^(?:dark:)?(?:bg-blue-|ring-blue-|text-blue-|ring-1$|ring-2$)/.test(cls)
-    );
+    const stripPattern =
+      kind === 'bar'
+        ? /^(?:dark:)?(?:bg-blue-|ring-blue-|ring-1$|ring-2$)/
+        : /^(?:dark:)?(?:bg-blue-|ring-blue-|text-blue-|ring-1$|ring-2$)/;
+    const cleanedClasses = Array.from(el.classList).filter((cls) => !stripPattern.test(cls));
     el.className = cleanedClasses.join(' ');
     el.style.backgroundColor = 'transparent';
     if (kind === 'bar') {
@@ -1021,10 +1022,50 @@ async function buildCleanExportFragment(
         });
       }
       clone.querySelectorAll<HTMLElement>('[data-export-chart-bars="true"]').forEach((el) => {
-        el.style.width = '100%';
+        if (includeLegend) {
+          // Place the legend vertically stacked on the right side at the exact same height as the chart
+          // so the exported figure spans a full A4 paper width while staying very compact vertically.
+          el.style.display = 'flex';
+          el.style.flexDirection = 'row';
+          el.style.alignItems = 'stretch';
+          el.style.gap = '16px';
+          el.style.width = 'max-content';
+        } else {
+          el.style.display = 'block';
+          el.style.width = '100%';
+        }
         el.style.maxWidth = 'none';
         el.style.overflow = 'visible';
       });
+      if (includeLegend) {
+        clone.querySelectorAll<HTMLElement>('[data-export-chart-legend="true"]').forEach((el) => {
+          el.style.marginTop = '0px';
+          el.style.display = 'flex';
+          el.style.flexDirection = 'column';
+          el.style.justifyContent = 'center';
+          el.style.alignItems = 'stretch';
+          el.style.gap = '7px';
+          el.style.padding = '10px 12px';
+          el.style.width = 'max-content';
+          el.style.minWidth = '210px';
+          el.style.flexShrink = '0';
+          Array.from(el.children).forEach((child, idx) => {
+            if (!(child instanceof HTMLElement)) return;
+            if (idx === 0) {
+              child.style.marginRight = '0px';
+              child.style.marginBottom = '2px';
+              child.style.display = 'block';
+            } else {
+              child.style.width = '100%';
+              child.style.display = 'flex';
+              child.style.alignItems = 'center';
+              child.style.justifyContent = 'flex-start';
+              child.style.padding = '4px 10px';
+              child.style.fontSize = '12px';
+            }
+          });
+        });
+      }
       clone.querySelectorAll<HTMLElement>('[data-export-chart-header="true"]').forEach((el) => {
         el.style.paddingBottom = '8px';
         el.style.gap = '6px';
@@ -1045,6 +1086,7 @@ async function buildCleanExportFragment(
         el.style.columnGap = '3px';
         el.style.paddingTop = '2px';
         el.style.width = 'max-content';
+        el.style.flexShrink = '0';
       });
       clone.querySelectorAll<HTMLElement>('[data-export-chart-bar-track="true"]').forEach((el) => {
         el.style.width = '46px';
@@ -1083,12 +1125,20 @@ async function buildCleanExportFragment(
 
     await waitForLayoutAndFonts();
 
-    // Lock the compressed matrix-chart export card tightly to the measured compressed bar-grid width
-    // so header, subtitle, and legend align cleanly without stretching to the wide live app width.
+    // Lock the compressed matrix-chart export card tightly to the measured compressed content width
+    // (bar grid alone when without legend, or bar grid + right-stacked legend when with legend).
     if (isMatrixChart) {
       const clonedGrid = clone.querySelector<HTMLElement>('[data-export-chart-grid="true"]');
+      const clonedLegend = includeLegend
+        ? clone.querySelector<HTMLElement>('[data-export-chart-legend="true"]')
+        : null;
       const clonedGridW = clonedGrid ? Math.ceil(clonedGrid.getBoundingClientRect().width) : 0;
-      const fittedChartW = Math.max(440, clonedGridW > 0 ? clonedGridW + 34 : initialTargetWidth);
+      const clonedLegendW = clonedLegend ? Math.ceil(clonedLegend.getBoundingClientRect().width) : 0;
+      const contentW =
+        clonedGridW > 0
+          ? clonedGridW + (includeLegend && clonedLegendW > 0 ? 16 + clonedLegendW : 0)
+          : initialTargetWidth;
+      const fittedChartW = Math.max(440, contentW + 34);
       clone.style.width = `${fittedChartW}px`;
       await waitForLayoutAndFonts();
     }
