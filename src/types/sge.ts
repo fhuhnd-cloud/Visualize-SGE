@@ -43,6 +43,9 @@ export type LabelDisplayMode = 'kennung' | 'laufnummer';
 /** Detail Drawer display layout: right sidebar vs near-fullscreen centered pop-up */
 export type DrawerDisplayMode = 'sidebar' | 'popup';
 
+/** Detail level behavior for tiles inside the DirectConnectionsStage on tile click */
+export type FocusDetailMode = 'fixed' | 'adaptive';
+
 /** Global application typography scale (persisted in localStorage) */
 export type FontScale = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
 

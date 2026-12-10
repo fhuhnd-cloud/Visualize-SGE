@@ -12,6 +12,7 @@ import {
   VARIATION_MARKER_COLORS,
   formatVariationCode,
 } from '../utils/sgeVisualConfig';
+import { tr } from '../utils/i18n';
 
 interface ReferenceBarAndTableProps {
   eventId: string;
@@ -86,7 +87,9 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
       <div className="flex flex-nowrap items-center justify-between gap-1.5 px-2 py-1 whitespace-nowrap">
         <div className="flex flex-nowrap items-center gap-1 min-w-0">
           {badgeItems.length === 0 ? (
-            <span className="text-[10px] italic text-slate-400">Keine Referenzen</span>
+            <span className="text-[10px] italic text-slate-400">
+              {tr(lang, 'Keine Referenzen', 'No references')}
+            </span>
           ) : (
             badgeItems.map(({ kind, count }) => {
               const col = VARIATION_MARKER_COLORS[kind];
@@ -114,7 +117,11 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
           type="button"
           onClick={() => setExpanded((p) => !p)}
           aria-expanded={expanded}
-          title={expanded ? 'Referenz-Tabelle einklappen' : 'Referenz-Tabelle ausklappen'}
+          title={
+            expanded
+              ? tr(lang, 'Referenz-Tabelle einklappen', 'Collapse reference table')
+              : tr(lang, 'Referenz-Tabelle ausklappen', 'Expand reference table')
+          }
           className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold transition-colors shrink-0 ${
             expanded
               ? 'border-slate-900 bg-slate-900 text-white dark:border-blue-500 dark:bg-blue-600'
@@ -144,12 +151,12 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
             <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1 dark:border-slate-800">
               <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <Layers className="h-3 w-3 text-blue-600" />
-                <span>Verwendete Referenzen ({counts.total})</span>
+                <span>{tr(lang, 'Verwendete Referenzen', 'Used References')} ({counts.total})</span>
               </span>
               <button
                 type="button"
                 onClick={() => setExpanded(false)}
-                title="Referenz-Tabelle schließen"
+                title={tr(lang, 'Referenz-Tabelle schließen', 'Close reference table')}
                 className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <X className="h-3.5 w-3.5" />
@@ -160,11 +167,11 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
             <table className="w-full border-collapse text-left text-[10.5px]">
               <thead>
                 <tr className="border-b border-slate-200 text-[9.5px] font-bold uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                  <th className="py-1 pr-2 whitespace-nowrap">RSE_ID</th>
-                  <th className="py-1 pr-2">Bezeichnung</th>
-                  <th className="py-1 pr-2 whitespace-nowrap">Herkunft</th>
-                  <th className="py-1 pr-2 whitespace-nowrap">Variationsart</th>
-                  <th className="py-1">Begründung</th>
+                  <th className="py-1 pr-2 whitespace-nowrap">{tr(lang, 'ID', 'ID')}</th>
+                  <th className="py-1 pr-2">{tr(lang, 'Bezeichnung', 'Name')}</th>
+                  <th className="py-1 pr-2 whitespace-nowrap">{tr(lang, 'Herkunft', 'Origin')}</th>
+                  <th className="py-1 pr-2 whitespace-nowrap">{tr(lang, 'Variationsart', 'Variation Type')}</th>
+                  <th className="py-1">{tr(lang, 'Begründung', 'Rationale')}</th>
                   {isEdit && <th className="py-1 pl-1 text-right" />}
                 </tr>
               </thead>
@@ -175,7 +182,7 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
                       colSpan={isEdit ? 6 : 5}
                       className="py-2 text-center italic text-slate-400"
                     >
-                      Noch keine Referenzen verknüpft.
+                      {tr(lang, 'Noch keine Referenzen verknüpft.', 'No references linked yet.')}
                     </td>
                   </tr>
                 ) : (
@@ -252,7 +259,7 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
                             <button
                               type="button"
                               onClick={() => onDeleteReference(eventId, ref.id)}
-                              title="Referenz entfernen"
+                              title={tr(lang, 'Referenz entfernen', 'Remove reference')}
                               className="rounded p-0.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
                             >
                               <Trash2 className="h-3 w-3" />
@@ -277,7 +284,7 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
                   className="inline-flex items-center gap-1 rounded border border-dashed border-blue-300 bg-blue-50/60 px-2 py-1 text-[10px] font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
                 >
                   <Plus className="h-3 w-3" />
-                  <span>Referenz hinzufügen</span>
+                  <span>{tr(lang, 'Referenz hinzufügen', 'Add reference')}</span>
                 </button>
               ) : (
                 <div className="space-y-1.5 rounded-md border border-blue-200 bg-blue-50/40 p-2 dark:border-blue-800 dark:bg-blue-950/30">
@@ -290,12 +297,16 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
                         setNewRef({
                           ...newRef,
                           refRseId: val,
-                          refName: found ? found.name : 'Externe Referenz',
+                          refName: found
+                            ? found.name
+                            : tr(lang, 'Externe Referenz', 'External Reference'),
                         });
                       }}
                       className="rounded border border-slate-300 bg-white px-1.5 py-1 text-[10px] dark:border-slate-700 dark:bg-slate-800"
                     >
-                      <option value="EXTERN">EXTERN (Fremdsystem / Zukauf)</option>
+                      <option value="EXTERN">
+                        {tr(lang, 'EXTERN (Fremdsystem / Zukauf)', 'EXTERNAL (External System / Purchased)')}
+                      </option>
                       {rseList.map((r) => (
                         <option key={r.rseId} value={r.rseId}>
                           {r.rseId} · {r.name.slice(0, 26)}
@@ -313,7 +324,7 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
                       >
                         <option value="G_1">G_1</option>
                         <option value="G_2">G_2</option>
-                        <option value="Extern">Extern</option>
+                        <option value="Extern">{tr(lang, 'Extern', 'External')}</option>
                       </select>
                       <select
                         value={newRef.variationType}
@@ -338,7 +349,11 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
                     type="text"
                     value={newRef.rationale}
                     onChange={(e) => setNewRef({ ...newRef, rationale: e.target.value })}
-                    placeholder="Anpassungs- / Übernahme-Begründung..."
+                    placeholder={tr(
+                      lang,
+                      'Anpassungs- / Übernahme-Begründung...',
+                      'Adaptation / carryover rationale...'
+                    )}
                     className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-[10px] dark:border-slate-700 dark:bg-slate-800"
                   />
 
@@ -348,7 +363,7 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
                       onClick={() => setAdding(false)}
                       className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                     >
-                      Abbrechen
+                      {tr(lang, 'Abbrechen', 'Cancel')}
                     </button>
                     <button
                       type="button"
@@ -359,7 +374,7 @@ export const ReferenceBarAndTable: React.FC<ReferenceBarAndTableProps> = ({
                       }}
                       className="rounded bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-blue-700"
                     >
-                      Übernehmen
+                      {tr(lang, 'Übernehmen', 'Apply')}
                     </button>
                   </div>
                 </div>

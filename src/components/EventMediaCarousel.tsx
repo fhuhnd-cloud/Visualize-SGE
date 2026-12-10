@@ -8,7 +8,8 @@ import {
   Trash2,
   ZoomIn,
 } from 'lucide-react';
-import { AppMode, MediaAttachment } from '../types/sge';
+import { AppMode, MediaAttachment, NomenclatureLang } from '../types/sge';
+import { tr } from '../utils/i18n';
 import { getEntityMediaList, getNextEntityMediaRefKey } from '../utils/storage';
 import { ImageCropModal } from './ImageCropModal';
 import { LightboxPayload } from './LightboxModal';
@@ -22,6 +23,7 @@ interface EventMediaCarouselProps {
   emptyLabel?: string;
   mediaMap: Record<string, MediaAttachment>;
   appMode: AppMode;
+  lang?: NomenclatureLang;
   compact?: boolean;
   /** When true (e.g. near-fullscreen detail pop-up), multiple photos render side-by-side in a responsive grid */
   galleryGrid?: boolean;
@@ -36,9 +38,10 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
   baseRefKey,
   mediaRef,
   title,
-  emptyLabel = 'Foto(s) zu diesem Schritt hinzufügen',
+  emptyLabel,
   mediaMap,
   appMode,
+  lang = 'de',
   compact = false,
   galleryGrid = false,
   onUploadFile,
@@ -197,7 +200,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                               refPath: item.fileName,
                             })
                           }
-                          title="Vergrößern"
+                          title={tr(lang, 'Vergrößern', 'Zoom in')}
                           className="inline-flex h-6 w-6 items-center justify-center rounded bg-slate-900/75 text-white hover:bg-slate-900"
                         >
                           <ZoomIn className="h-3 w-3" />
@@ -207,7 +210,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                             <button
                               type="button"
                               onClick={() => triggerUploadForKey(item.refKey)}
-                              title="Foto ersetzen (zuschneiden/drehen)"
+                              title={tr(lang, 'Foto ersetzen (zuschneiden/drehen)', 'Replace photo (crop/rotate)')}
                               className="inline-flex h-6 w-6 items-center justify-center rounded bg-slate-900/75 text-white hover:bg-slate-900"
                             >
                               <Camera className="h-3 w-3" />
@@ -215,7 +218,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                             <button
                               type="button"
                               onClick={() => onDelete(item.refKey)}
-                              title="Foto löschen"
+                              title={tr(lang, 'Foto löschen', 'Delete photo')}
                               className="inline-flex h-6 w-6 items-center justify-center rounded bg-red-600/90 text-white hover:bg-red-700"
                             >
                               <Trash2 className="h-3 w-3" />
@@ -236,7 +239,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
                         }}
-                        placeholder="Bildunterschrift..."
+                        placeholder={tr(lang, 'Bildunterschrift...', 'Caption...')}
                         className="mt-1.5 w-full rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       />
                     ) : (
@@ -256,7 +259,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                   className="inline-flex items-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/60 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
                 >
                   <Plus className="h-3 w-3" />
-                  <span>Weiteres Foto hinzufügen ({items.length})</span>
+                  <span>{tr(lang, 'Weiteres Foto hinzufügen', 'Add another photo')} ({items.length})</span>
                 </button>
               )}
             </div>
@@ -286,7 +289,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveIdx((safeIdx - 1 + items.length) % items.length)}
-                    aria-label="Vorheriges Foto"
+                    aria-label={tr(lang, 'Vorheriges Foto', 'Previous photo')}
                     className="absolute left-1 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/75 text-white shadow hover:bg-slate-900"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
@@ -294,7 +297,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveIdx((safeIdx + 1) % items.length)}
-                    aria-label="Nächstes Foto"
+                    aria-label={tr(lang, 'Nächstes Foto', 'Next photo')}
                     className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/75 text-white shadow hover:bg-slate-900"
                   >
                     <ChevronRight className="h-3.5 w-3.5" />
@@ -317,7 +320,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                       refPath: current.fileName,
                     })
                   }
-                  title="Vergrößern"
+                  title={tr(lang, 'Vergrößern', 'Zoom in')}
                   className="inline-flex h-6 w-6 items-center justify-center rounded bg-slate-900/75 text-white hover:bg-slate-900"
                 >
                   <ZoomIn className="h-3 w-3" />
@@ -327,7 +330,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                     <button
                       type="button"
                       onClick={() => triggerUploadForKey(undefined)}
-                      title="Weiteres Foto hinzufügen"
+                      title={tr(lang, 'Weiteres Foto hinzufügen', 'Add another photo')}
                       className="inline-flex h-6 w-6 items-center justify-center rounded bg-blue-600/90 text-white hover:bg-blue-700"
                     >
                       <Plus className="h-3 w-3" />
@@ -335,7 +338,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                     <button
                       type="button"
                       onClick={() => triggerUploadForKey(current.refKey)}
-                      title="Aktuelles Foto ersetzen (zuschneiden/drehen)"
+                      title={tr(lang, 'Aktuelles Foto ersetzen (zuschneiden/drehen)', 'Replace current photo (crop/rotate)')}
                       className="inline-flex h-6 w-6 items-center justify-center rounded bg-slate-900/75 text-white hover:bg-slate-900"
                     >
                       <Camera className="h-3 w-3" />
@@ -346,7 +349,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                         onDelete(current.refKey);
                         setActiveIdx((prev) => Math.max(0, prev - 1));
                       }}
-                      title="Foto löschen"
+                      title={tr(lang, 'Foto löschen', 'Delete photo')}
                       className="inline-flex h-6 w-6 items-center justify-center rounded bg-red-600/90 text-white hover:bg-red-700"
                     >
                       <Trash2 className="h-3 w-3" />
@@ -372,7 +375,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
                     }}
-                    placeholder="Bildunterschrift..."
+                    placeholder={tr(lang, 'Bildunterschrift...', 'Caption...')}
                     className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
                 ) : (
@@ -394,7 +397,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
                   className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/50 px-2 py-1 text-[10.5px] font-semibold text-blue-700 transition-colors hover:border-blue-400 hover:bg-blue-100/70 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300"
                 >
                   <Plus className="h-3 w-3" />
-                  <span>Weiteres Foto hinzufügen ({items.length})</span>
+                  <span>{tr(lang, 'Weiteres Foto hinzufügen', 'Add another photo')} ({items.length})</span>
                 </button>
               </div>
             )}
@@ -407,7 +410,7 @@ export const EventMediaCarousel: React.FC<EventMediaCarouselProps> = ({
             className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-slate-300 bg-slate-50/70 px-2.5 py-2 text-[11px] font-semibold text-slate-600 transition-colors hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300"
           >
             <ImagePlus className="h-3.5 w-3.5" />
-            <span>{emptyLabel}</span>
+            <span>{emptyLabel ?? tr(lang, 'Foto(s) zu diesem Schritt hinzufügen', 'Add photo(s) to this step')}</span>
           </button>
         )}
       </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, ImagePlus, Trash2, ZoomIn } from 'lucide-react';
-import { AppMode, MediaAttachment } from '../types/sge';
+import { AppMode, MediaAttachment, NomenclatureLang } from '../types/sge';
+import { tr } from '../utils/i18n';
 import { ImageCropModal } from './ImageCropModal';
 import { LightboxPayload } from './LightboxModal';
 
@@ -10,6 +11,7 @@ interface MediaDropzoneProps {
   title: string;
   attachment?: MediaAttachment;
   appMode?: AppMode;
+  lang?: NomenclatureLang;
   compact?: boolean;
   onUploadFile: (refKey: string, file: File) => void;
   onUpdateCaption: (refKey: string, caption: string) => void;
@@ -23,6 +25,7 @@ export const MediaDropzone: React.FC<MediaDropzoneProps> = ({
   title,
   attachment,
   appMode = 'edit',
+  lang = 'de',
   compact = false,
   onUploadFile,
   onUpdateCaption,
@@ -147,7 +150,7 @@ export const MediaDropzone: React.FC<MediaDropzoneProps> = ({
                       refPath: mediaRefLabel || attachment?.fileName,
                     })
                   }
-                  title="In Lightbox vergrößern"
+                  title={tr(lang, 'In Lightbox vergrößern', 'Zoom in lightbox')}
                   className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-slate-900/80 text-white hover:bg-slate-900"
                 >
                   <ZoomIn className="h-3.5 w-3.5" />
@@ -156,7 +159,7 @@ export const MediaDropzone: React.FC<MediaDropzoneProps> = ({
                   <button
                     type="button"
                     onClick={() => inputRef.current?.click()}
-                    title="Foto ersetzen & zuschneiden"
+                    title={tr(lang, 'Foto ersetzen & zuschneiden', 'Replace & crop photo')}
                     className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-slate-900/80 text-white hover:bg-slate-900"
                   >
                     <Camera className="h-3.5 w-3.5" />
@@ -169,7 +172,7 @@ export const MediaDropzone: React.FC<MediaDropzoneProps> = ({
                       e.stopPropagation();
                       onDelete(attachment.refKey);
                     }}
-                    title="Foto löschen"
+                    title={tr(lang, 'Foto löschen', 'Delete photo')}
                     className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-red-600/90 text-white hover:bg-red-700"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -192,7 +195,7 @@ export const MediaDropzone: React.FC<MediaDropzoneProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
                   }}
-                  placeholder="Bildunterschrift hinzufügen..."
+                  placeholder={tr(lang, 'Bildunterschrift hinzufügen...', 'Add caption...')}
                   className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
               ) : (
@@ -227,7 +230,7 @@ export const MediaDropzone: React.FC<MediaDropzoneProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
-                Foto ablegen / hochladen (mit Cropper)
+                {tr(lang, 'Foto ablegen / hochladen (mit Cropper)', 'Drop / upload photo (with cropper)')}
               </div>
               <div className="truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
                 {mediaRefLabel || 'PNG, JPG, WebP'}

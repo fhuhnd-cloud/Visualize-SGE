@@ -436,13 +436,13 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                     <div className="mt-1 font-semibold text-slate-900 dark:text-white">{c.title}</div>
                     <p className="mt-2 rounded-lg border-2 border-emerald-500 bg-emerald-50/50 p-2 text-[11px] dark:border-emerald-600 dark:bg-emerald-950/25">
                       <strong className="text-emerald-800 dark:text-emerald-300">
-                        Dokumentierte Beobachtung (Fakt):
+                        {tr(lang, 'Dokumentierte Beobachtung (Fakt):', 'Documented Observation (Fact):')}
                       </strong>{' '}
                       {c.observation}
                     </p>
                     <p className="mt-1.5 rounded-lg border-2 border-dashed border-amber-500 bg-amber-50/50 p-2 text-[11px] dark:border-amber-500/80 dark:bg-amber-950/25">
                       <strong className="text-amber-800 dark:text-amber-300">
-                        Hypothese / Grenze der Nachweiskraft:
+                        {tr(lang, 'Hypothese / Grenze der Nachweiskraft:', 'Hypothesis / Limit of Evidence:')}
                       </strong>{' '}
                       {c.hypothesis}
                     </p>
@@ -623,14 +623,14 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             </h2>
 
             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-400">
-              <span>Herkunft: {rse.origin}</span>
+              <span>{tr(lang, 'Herkunft:', 'Origin:')} {rse.origin}</span>
               <span>·</span>
-              <span>Erstversion: {rse.firstVersion}</span>
+              <span>{tr(lang, 'Erstversion:', 'Initial Version:')} {rse.firstVersion}</span>
               {rse.removalVersion && (
                 <>
                   <span>·</span>
                   <span className="font-semibold text-red-700 dark:text-red-400">
-                    Entfall: {rse.removalVersion}
+                    {tr(lang, 'Entfall:', 'Removed:')} {rse.removalVersion}
                   </span>
                 </>
               )}
@@ -642,11 +642,11 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenModal({ kind: 'edit-rse', rse })}
-                title="TSE-Stammdaten bearbeiten / löschen"
+                title={tr(lang, 'TSE-Stammdaten bearbeiten / löschen', 'Edit / delete SSE master data')}
                 className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <Edit3 className="h-3.5 w-3.5" />
-                <span>TSE</span>
+                <span>{tr(lang, 'TSE', 'SSE')}</span>
               </button>
             )}
             <button
@@ -654,13 +654,13 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
               onClick={() => onChangeDisplayMode(isPopup ? 'sidebar' : 'popup')}
               title={
                 isPopup
-                  ? 'An den rechten Rand minimieren'
-                  : 'Als Fast-Vollbild-Pop-up vergrößern'
+                  ? tr(lang, 'An den rechten Rand minimieren', 'Dock to right sidebar')
+                  : tr(lang, 'Als Fast-Vollbild-Pop-up vergrößern', 'Expand as pop-up modal')
               }
               aria-label={
                 isPopup
-                  ? 'An den rechten Rand minimieren'
-                  : 'Als Fast-Vollbild-Pop-up vergrößern'
+                  ? tr(lang, 'An den rechten Rand minimieren', 'Dock to right sidebar')
+                  : tr(lang, 'Als Fast-Vollbild-Pop-up vergrößern', 'Expand as pop-up modal')
               }
               className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
             >
@@ -669,8 +669,8 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              title="Schließen"
-              aria-label="Deep-Dive schließen"
+              title={tr(lang, 'Schließen', 'Close')}
+              aria-label={tr(lang, 'Deep-Dive schließen', 'Close detail view')}
               className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
             >
               <X className="h-4 w-4" />
@@ -685,14 +685,20 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             onClick={() => jumpToTarget('overview', activeOverviewVerKey)}
             title={
               activeRseTab
-                ? `${activeRseTab.totalRse} betroffene Teilsystemelemente — zum Generationsabschnitt springen`
-                : 'Zum aktiven Generationsabschnitt springen'
+                ? tr(
+                    lang,
+                    `${activeRseTab.totalRse} betroffene Teilsystemelemente — zum Generationsabschnitt springen`,
+                    `${activeRseTab.totalRse} affected subsystem elements — jump to generation section`
+                  )
+                : tr(lang, 'Zum aktiven Generationsabschnitt springen', 'Jump to active generation section')
             }
             className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-900 shadow-2xs transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
           >
             <Box className="h-3 w-3 shrink-0" />
             <span>
-              {activeRseTab ? `${activeRseTab.totalRse} TSE` : '1 TSE'}
+              {activeRseTab
+                ? `${activeRseTab.totalRse} ${tr(lang, 'TSE', 'SSE')}`
+                : `1 ${tr(lang, 'TSE', 'SSE')}`}
             </span>
           </button>
 
@@ -700,14 +706,18 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             <button
               type="button"
               onClick={() => jumpToTarget('micros', firstMicroVerKey)}
-              title={`${activeVerMicros.length > 0 ? activeVerMicros.length : microIterations.length} Mikro-Iteration(en) — direkt dorthin springen`}
+              title={tr(
+                lang,
+                `${activeVerMicros.length > 0 ? activeVerMicros.length : microIterations.length} Mikro-Iteration(en) — direkt dorthin springen`,
+                `${activeVerMicros.length > 0 ? activeVerMicros.length : microIterations.length} micro-iteration(s) — jump directly`
+              )}
               className="inline-flex items-center gap-1 rounded-md border border-blue-300 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-900 shadow-2xs transition-colors hover:bg-blue-100 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-900/60"
             >
               <RefreshCw className="h-3 w-3 shrink-0" />
               <span>
                 {activeVerMicros.length > 0
-                  ? `${activeVerMicros.length} Mikro-It.`
-                  : `${microIterations.length} Mikro-It. (ges.)`}
+                  ? `${activeVerMicros.length} ${tr(lang, 'Mikro-It.', 'Micro-It.')}`
+                  : `${microIterations.length} ${tr(lang, 'Mikro-It. (ges.)', 'Micro-It. (all)')}`}
               </span>
             </button>
           )}
@@ -716,14 +726,18 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             <button
               type="button"
               onClick={() => jumpToTarget('causes', firstCauseVerKey)}
-              title={`${activeVerCauses.length > 0 ? activeVerCauses.length : totalCausesCount} Test-/Ursachen-Befund(e) — direkt dorthin springen`}
+              title={tr(
+                lang,
+                `${activeVerCauses.length > 0 ? activeVerCauses.length : totalCausesCount} Test-/Ursachen-Befund(e) — direkt dorthin springen`,
+                `${activeVerCauses.length > 0 ? activeVerCauses.length : totalCausesCount} test/cause finding(s) — jump directly`
+              )}
               className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900 shadow-2xs transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
             >
               <FlaskConical className="h-3 w-3 shrink-0" />
               <span>
                 {activeVerCauses.length > 0
-                  ? `${activeVerCauses.length} Befunde`
-                  : `${totalCausesCount} Befunde (ges.)`}
+                  ? `${activeVerCauses.length} ${tr(lang, 'Befunde', 'Findings')}`
+                  : `${totalCausesCount} ${tr(lang, 'Befunde (ges.)', 'Findings (all)')}`}
               </span>
             </button>
           )}
@@ -732,14 +746,18 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             <button
               type="button"
               onClick={() => jumpToTarget('learnings', firstLearningVerKey)}
-              title={`${activeVerLearnings.length > 0 ? activeVerLearnings.length : totalLearningsCount} Learning(s) — direkt dorthin springen`}
+              title={tr(
+                lang,
+                `${activeVerLearnings.length > 0 ? activeVerLearnings.length : totalLearningsCount} Learning(s) — direkt dorthin springen`,
+                `${activeVerLearnings.length > 0 ? activeVerLearnings.length : totalLearningsCount} learning(s) — jump directly`
+              )}
               className="inline-flex items-center gap-1 rounded-md border border-purple-300 bg-purple-50 px-2 py-0.5 text-[10px] font-bold text-purple-900 shadow-2xs transition-colors hover:bg-purple-100 dark:border-purple-700 dark:bg-purple-950/60 dark:text-purple-200 dark:hover:bg-purple-900/60"
             >
               <Lightbulb className="h-3 w-3 shrink-0" />
               <span>
                 {activeVerLearnings.length > 0
                   ? `${activeVerLearnings.length} Learnings`
-                  : `${totalLearningsCount} Learnings (ges.)`}
+                  : `${totalLearningsCount} ${tr(lang, 'Learnings (ges.)', 'Learnings (all)')}`}
               </span>
             </button>
           )}
@@ -751,7 +769,11 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                 key={kId}
                 type="button"
                 onClick={() => jumpToTarget('kombi')}
-                title={`Funktionsintegration ${kId} — direkt dorthin springen`}
+                title={tr(
+                  lang,
+                  `Funktionsintegration ${kId} — direkt dorthin springen`,
+                  `Functional integration ${kId} — jump directly`
+                )}
                 style={{
                   backgroundColor: kColor.bg,
                   borderColor: kColor.stroke,
@@ -786,10 +808,22 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                 type="button"
                 title={
                   hasSection
-                    ? `Zu ${formatSgeCodeUnicode(ver.engineeringGenId)} (${stripVersionPrefix(ver.phaseName)}) springen`
+                    ? tr(
+                        lang,
+                        `Zu ${formatSgeCodeUnicode(ver.engineeringGenId)} (${stripVersionPrefix(ver.phaseName)}) springen`,
+                        `Jump to ${formatSgeCodeUnicode(ver.engineeringGenId)} (${stripVersionPrefix(ver.phaseName)})`
+                      )
                     : isEdit
-                      ? `Neues Event für ${formatSgeCodeUnicode(ver.engineeringGenId)} anlegen`
-                      : `${formatSgeCodeUnicode(ver.engineeringGenId)}: kein Eintrag`
+                      ? tr(
+                          lang,
+                          `Neues Event für ${formatSgeCodeUnicode(ver.engineeringGenId)} anlegen`,
+                          `Create new event for ${formatSgeCodeUnicode(ver.engineeringGenId)}`
+                        )
+                      : tr(
+                          lang,
+                          `${formatSgeCodeUnicode(ver.engineeringGenId)}: kein Eintrag`,
+                          `${formatSgeCodeUnicode(ver.engineeringGenId)}: no entry`
+                        )
                 }
                 onClick={() => {
                   onSelectVersionIndex(idx);
@@ -855,14 +889,14 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
         <section className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/50">
           <div>
             <div className="font-semibold text-slate-700 dark:text-slate-300">
-              Funktionsbeschreibung & Historie im Überblick
+              {tr(lang, 'Funktionsbeschreibung & Historie im Überblick', 'Function Summary & History Overview')}
             </div>
             <p className="mt-1 leading-relaxed text-slate-800 dark:text-slate-200">
-              {rse.functionSummary || 'Keine Funktionsbeschreibung hinterlegt.'}
+              {rse.functionSummary || tr(lang, 'Keine Funktionsbeschreibung hinterlegt.', 'No function summary recorded.')}
             </p>
             {rse.predecessorOrReplacement && (
               <div className="mt-2 border-t border-slate-200/80 pt-2 text-[11px] font-medium text-amber-900 dark:border-slate-800 dark:text-amber-300">
-                Vorgänger / Ersatz: {rse.predecessorOrReplacement}
+                {tr(lang, 'Vorgänger / Ersatz:', 'Predecessor / Replacement:')} {rse.predecessorOrReplacement}
               </div>
             )}
           </div>
@@ -873,6 +907,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
             title={`${rse.rseId} – ${rse.name}`}
             attachment={mediaMap[`rse:${rse.rseId}`]}
             appMode={appMode}
+            lang={lang}
             compact
             onUploadFile={onUploadMedia}
             onUpdateCaption={onUpdateMediaCaption}
@@ -884,7 +919,9 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
         {/* Edit Mode Quick Creation Bar */}
         {isEdit && (
           <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/60 p-2 text-[11px] dark:border-amber-900/60 dark:bg-amber-950/30">
-            <span className="mr-1 font-bold text-amber-950 dark:text-amber-200">Hinzufügen:</span>
+            <span className="mr-1 font-bold text-amber-950 dark:text-amber-200">
+              {tr(lang, 'Hinzufügen:', 'Add:')}
+            </span>
             <button
               type="button"
               onClick={() =>
@@ -909,14 +946,14 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
               }
               className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-100"
             >
-              <Plus className="h-3 w-3 text-violet-600" /> Wirkpfeil
+              <Plus className="h-3 w-3 text-violet-600" /> {tr(lang, 'Wirkpfeil', 'Causal Arrow')}
             </button>
             <button
               type="button"
               onClick={() => onOpenModal({ kind: 'upsert-cause' })}
               className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-100"
             >
-              <Plus className="h-3 w-3 text-amber-600" /> Ursache
+              <Plus className="h-3 w-3 text-amber-600" /> {tr(lang, 'Ursache', 'Cause')}
             </button>
             <button
               type="button"
@@ -936,7 +973,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
               }
               className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-100"
             >
-              <Plus className="h-3 w-3 text-teal-600" /> Mikro-It.
+              <Plus className="h-3 w-3 text-teal-600" /> {tr(lang, 'Mikro-It.', 'Micro-It.')}
             </button>
           </div>
         )}
@@ -967,7 +1004,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
           >
             <div className="flex items-center gap-1.5 text-xs font-bold text-teal-800 dark:text-teal-300">
               <Link2 className="h-4 w-4" />
-              <span>Funktionsintegrationen ({kombis.length})</span>
+              <span>{tr(lang, 'Funktionsintegrationen', 'Functional Integrations')} ({kombis.length})</span>
             </div>
 
             {kombis.map((kombi) => {
@@ -995,7 +1032,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span className="rounded bg-white/75 px-1.5 py-0.5 font-mono text-[10px] font-medium">
-                        ab {kombi.integratedFromPhase}
+                        {tr(lang, 'ab', 'from')} {kombi.integratedFromPhase}
                       </span>
                       {isEdit && (
                         <button
@@ -1052,6 +1089,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                       title={`${kombi.kombiId}: ${kombi.partName}`}
                       attachment={mediaMap[refKey] ?? mediaMap[`kombi:${kombi.kombiId}`]}
                       appMode={appMode}
+                      lang={lang}
                       compact
                       onUploadFile={onUploadMedia}
                       onUpdateCaption={onUpdateMediaCaption}
@@ -1070,8 +1108,8 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
           <h3 className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
             <GitCommitHorizontal className="h-4 w-4 text-blue-600 dark:text-blue-400" />
             <span>
-              Chronologische Versions-Historie ({rseEvents.length} Events ·{' '}
-              {microIterations.length} Mikro-Iterationen)
+              {tr(lang, 'Chronologische Versions-Historie', 'Chronological Version History')} ({rseEvents.length} Events ·{' '}
+              {microIterations.length} {tr(lang, 'Mikro-Iterationen', 'Micro-Iterations')})
             </span>
           </h3>
 
@@ -1185,7 +1223,11 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                 existing: ev ?? undefined,
                               })
                             }
-                            title={ev ? 'Event bearbeiten / löschen' : 'Event anlegen'}
+                            title={
+                              ev
+                                ? tr(lang, 'Event bearbeiten / löschen', 'Edit / delete event')
+                                : tr(lang, 'Event anlegen', 'Create event')
+                            }
                             className="rounded bg-white/80 p-1 text-slate-800 hover:bg-white"
                           >
                             <Edit3 className="h-3 w-3" />
@@ -1197,7 +1239,11 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                     <div className="space-y-3 p-3 text-xs">
                       {!ev ? (
                         <p className="italic text-slate-500 dark:text-slate-400">
-                          Unverändert übernommen (Carry over / CV) aus vorheriger Version.
+                          {tr(
+                            lang,
+                            'Unverändert übernommen (Carry over / CV) aus vorheriger Version.',
+                            'Carried over unchanged (CV) from previous version.'
+                          )}
                         </p>
                       ) : (
                         <>
@@ -1209,7 +1255,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
 
                           <div>
                             <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                              Zustand
+                              {tr(lang, 'Zustand', 'State')}
                             </div>
                             <p className="mt-0.5 leading-relaxed text-slate-900 dark:text-slate-100">
                               {ev.stateDescription || '—'}
@@ -1219,7 +1265,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                           {ev.rationale && (
                             <div>
                               <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                                Begründung
+                                {tr(lang, 'Begründung', 'Rationale')}
                               </div>
                               <p className="mt-0.5 leading-relaxed text-slate-700 dark:text-slate-300">
                                 {ev.rationale}
@@ -1231,7 +1277,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                             <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-slate-50/80 p-2 text-[11px] dark:border-slate-700 dark:bg-slate-950/40">
                               <div>
                                 <div className="text-[9.5px] font-bold uppercase tracking-wide text-blue-700 dark:text-blue-400">
-                                  Soll ({ev.metricLabel || 'Planung'})
+                                  {tr(lang, 'Soll', 'Target')} ({ev.metricLabel || tr(lang, 'Planung', 'Planned')})
                                 </div>
                                 <div className="font-mono font-bold text-slate-900 dark:text-white">
                                   {ev.plannedValue || '—'} {ev.plannedValue ? ev.metricUnit || '' : ''}
@@ -1239,7 +1285,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                               </div>
                               <div>
                                 <div className="text-[9.5px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">
-                                  Ist ({ev.isPlanned ? 'EC' : 'UD'})
+                                  {tr(lang, 'Ist', 'Actual')} ({ev.isPlanned ? 'EC' : 'UD'})
                                 </div>
                                 <div className="font-mono font-bold text-slate-900 dark:text-white">
                                   {ev.actualValue || '—'} {ev.actualValue ? ev.metricUnit || '' : ''}
@@ -1263,7 +1309,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                               <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                                   <FlaskConical className="h-3.5 w-3.5" />
-                                  <span>Ursachen & Befunde ({linkedCauses.length})</span>
+                                  <span>{tr(lang, 'Ursachen & Befunde', 'Causes & Findings')} ({linkedCauses.length})</span>
                                 </div>
                                 {isEdit && (
                                   <button
@@ -1276,7 +1322,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                     }
                                     className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900"
                                   >
-                                    <Plus className="h-2.5 w-2.5" /> Ursache
+                                    <Plus className="h-2.5 w-2.5" /> {tr(lang, 'Ursache', 'Cause')}
                                   </button>
                                 )}
                               </div>
@@ -1313,17 +1359,17 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                     {(cause.plannedValue || cause.actualValue) && (
                                       <div className="flex items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2 py-1 font-mono text-[10.5px] dark:border-slate-700 dark:bg-slate-900">
                                         <span className="font-sans font-semibold text-slate-500">
-                                          {cause.metricLabel || 'Soll / Ist'}
+                                          {cause.metricLabel || tr(lang, 'Soll / Ist', 'Target / Actual')}
                                         </span>
                                         <span className="font-bold text-slate-800 dark:text-slate-100">
-                                          Soll {cause.plannedValue || '—'} → Ist {cause.actualValue || '—'}{' '}
+                                          {tr(lang, 'Soll', 'Target')} {cause.plannedValue || '—'} → {tr(lang, 'Ist', 'Actual')} {cause.actualValue || '—'}{' '}
                                           {cause.metricUnit || ''}
                                         </span>
                                       </div>
                                     )}
                                     <div className="rounded-lg border-2 border-emerald-500 bg-emerald-50/50 p-2 dark:border-emerald-600 dark:bg-emerald-950/25">
                                       <span className="font-bold text-emerald-800 dark:text-emerald-300">
-                                        Dokumentierte Beobachtung (Fakt):{' '}
+                                        {tr(lang, 'Dokumentierte Beobachtung (Fakt):', 'Documented Observation (Fact):')}{' '}
                                       </span>
                                       <span className="text-slate-800 dark:text-slate-100">
                                         {cause.observation || '—'}
@@ -1331,7 +1377,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                     </div>
                                     <div className="rounded-lg border-2 border-dashed border-amber-500 bg-amber-50/50 p-2 dark:border-amber-500/80 dark:bg-amber-950/25">
                                       <span className="font-bold text-amber-800 dark:text-amber-300">
-                                        Hypothese / Grenze der Nachweiskraft:{' '}
+                                        {tr(lang, 'Hypothese / Grenze der Nachweiskraft:', 'Hypothesis / Limit of Evidence:')}{' '}
                                       </span>
                                       <span className="text-slate-700 dark:text-slate-200">
                                         {cause.hypothesis || '—'}
@@ -1417,7 +1463,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                   )}
                                 </div>
                                 <p className="mt-1 leading-relaxed text-slate-800 dark:text-slate-200">
-                                  <strong>Prinzip:</strong> {l.principle}
+                                  <strong>{tr(lang, 'Prinzip:', 'Principle:')}</strong> {l.principle}
                                 </p>
                                 {l.scientificContext && (
                                   <p className="mt-1 text-slate-600 dark:text-slate-400">
@@ -1449,6 +1495,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                             title={`${rse.rseId} (${ver.versionKey}) – ${ev.eventId}`}
                             mediaMap={mediaMap}
                             appMode={appMode}
+                            lang={lang}
                             compact={!isPopup}
                             galleryGrid={isPopup}
                             onUploadFile={onUploadMedia}
@@ -1475,7 +1522,8 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                             <div className="flex items-center gap-1.5 text-[11px] font-bold text-blue-800 dark:text-blue-300">
                               <RefreshCw className="h-3.5 w-3.5" />
                               <span>
-                                Mikro-Iterationen in {formatSgeCodeUnicode(ver.engineeringGenId)} ({verMicros.length})
+                                {tr(lang, 'Mikro-Iterationen in', 'Micro-Iterations in')}{' '}
+                                {formatSgeCodeUnicode(ver.engineeringGenId)} ({verMicros.length})
                               </span>
                             </div>
                             {isEdit && (
@@ -1491,7 +1539,7 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                 }
                                 className="inline-flex items-center gap-0.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-900 hover:bg-blue-200 dark:bg-blue-900/60 dark:text-blue-200"
                               >
-                                <Plus className="h-2.5 w-2.5" /> Hinzufügen
+                                <Plus className="h-2.5 w-2.5" /> {tr(lang, 'Hinzufügen', 'Add')}
                               </button>
                             )}
                           </div>
@@ -1571,7 +1619,11 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                               onClick={() => {
                                                 if (
                                                   window.confirm(
-                                                    `Mikro-Iteration "${m.subVersionId}" wirklich löschen?`
+                                                    tr(
+                                                      lang,
+                                                      `Mikro-Iteration "${m.subVersionId}" wirklich löschen?`,
+                                                      `Delete micro-iteration "${m.subVersionId}"?`
+                                                    )
                                                   )
                                                 ) {
                                                   onDeleteMicroIteration(m.id);
@@ -1616,49 +1668,57 @@ export const RseDeepDiveDrawer: React.FC<RseDeepDiveDrawerProps> = ({
                                             }
                                             className="flex-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-800"
                                           />
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setEditingMicroId(null);
-                                              setMicroDraft(null);
-                                            }}
-                                            className="rounded border border-slate-300 px-2 py-0.5 text-[10px]"
-                                          >
-                                            Abbrechen
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              onEditMicroIteration(m.id, microDraft);
-                                              setEditingMicroId(null);
-                                              setMicroDraft(null);
-                                            }}
-                                            className="rounded bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white"
-                                          >
-                                            Speichern
-                                          </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setEditingMicroId(null);
+                                                setMicroDraft(null);
+                                              }}
+                                              className="rounded border border-slate-300 px-2 py-0.5 text-[10px]"
+                                            >
+                                              {tr(lang, 'Abbrechen', 'Cancel')}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                onEditMicroIteration(m.id, microDraft);
+                                                setEditingMicroId(null);
+                                                setMicroDraft(null);
+                                              }}
+                                              className="rounded bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white"
+                                            >
+                                              {tr(lang, 'Speichern', 'Save')}
+                                            </button>
+                                          </div>
                                         </div>
-                                      </div>
-                                    ) : (
-                                      <div className="mt-1 space-y-0.5 text-[11px]">
-                                        <p className="text-slate-800 dark:text-slate-200">
-                                          <strong className="text-slate-500">Änderung: </strong>
-                                          {m.change || '—'}
-                                        </p>
-                                        <p className="text-slate-700 dark:text-slate-300">
-                                          <strong className="text-slate-500">Ergebnis: </strong>
-                                          {m.result || '—'}
-                                        </p>
-                                      </div>
-                                    )}
+                                      ) : (
+                                        <div className="mt-1 space-y-0.5 text-[11px]">
+                                          <p className="text-slate-800 dark:text-slate-200">
+                                            <strong className="text-slate-500">
+                                              {tr(lang, 'Änderung:', 'Change:')}{' '}
+                                            </strong>
+                                            {m.change || '—'}
+                                          </p>
+                                          <p className="text-slate-700 dark:text-slate-300">
+                                            <strong className="text-slate-500">
+                                              {tr(lang, 'Ergebnis:', 'Result:')}{' '}
+                                            </strong>
+                                            {m.result || '—'}
+                                          </p>
+                                        </div>
+                                      )}
 
-                                    <div className="mt-2">
-                                      <EventMediaCarousel
-                                        eventId={m.id}
-                                        baseRefKey={`micro:${m.id}`}
-                                        mediaRef={m.mediaRef}
-                                        title={`${m.subVersionId || m.id} (${m.detailBox})`}
-                                        emptyLabel="Foto(s) zu dieser Mikro-Iteration hinzufügen"
+                                      <div className="mt-2">
+                                        <EventMediaCarousel
+                                          eventId={m.id}
+                                          baseRefKey={`micro:${m.id}`}
+                                          mediaRef={m.mediaRef}
+                                          title={`${m.subVersionId || m.id} (${m.detailBox})`}
+                                          emptyLabel={tr(
+                                            lang,
+                                            'Foto(s) zu dieser Mikro-Iteration hinzufügen',
+                                            'Add photo(s) to this micro-iteration'
+                                          )}
                                         mediaMap={mediaMap}
                                         appMode={appMode}
                                         compact={!isPopup}

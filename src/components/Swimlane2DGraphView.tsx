@@ -29,6 +29,7 @@ import {
   DrawerDisplayMode,
   DrawerFocusSection,
   EdgeCategory,
+  FocusDetailMode,
   LabelDisplayMode,
   MediaAttachment,
   NomenclatureLang,
@@ -125,6 +126,7 @@ interface Swimlane2DGraphViewProps {
   initialTopAnchorRseId?: string | null;
   onTopAnchorRseChange?: (rseId: string | null) => void;
   drawerDisplayMode: DrawerDisplayMode;
+  focusDetailMode?: FocusDetailMode;
   selectedVersionKey?: string;
   onClearSelection?: () => void;
   arrowMode: ArrowDisplayMode;
@@ -256,6 +258,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
   initialTopAnchorRseId = null,
   onTopAnchorRseChange,
   drawerDisplayMode,
+  focusDetailMode = 'fixed',
   selectedVersionKey,
   onClearSelection,
   arrowMode,
@@ -4452,7 +4455,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                           setSelectedNodeKey(nodeKey);
                                                           onSelectRse(rse.rseId, verIdx, 'learnings');
                                                         }}
-                                                        title={`${linkedLearnings.length} Methodik-Learnings (${linkedLearnings.map((l) => l.id).join(', ')}) – direkt zu Learnings springen`}
+                                                        title={tr(
+                                                          lang,
+                                                          `${linkedLearnings.length} Methodik-Learnings (${linkedLearnings.map((l) => l.id).join(', ')}) – direkt zu Learnings springen`,
+                                                          `${linkedLearnings.length} methodology learnings (${linkedLearnings.map((l) => l.id).join(', ')}) – jump to learnings`
+                                                        )}
                                                         className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-indigo-300 bg-indigo-50 px-1.5 py-[2.5px] font-mono text-[8.5px] font-bold leading-none text-indigo-800 transition-colors hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200"
                                                       >
                                                         <Lightbulb className="h-2.5 w-2.5 shrink-0 text-indigo-600 dark:text-indigo-300" />
@@ -4744,7 +4751,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                                   existing: activeEv,
                                                                 });
                                                               }}
-                                                              title="Schritt / Soll-Ist bearbeiten"
+                                                              title={tr(lang, 'Schritt / Soll-Ist bearbeiten', 'Edit step / target-actual')}
                                                               className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
                                                             >
                                                               <Edit3 className="h-2.5 w-2.5" />
@@ -4804,7 +4811,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                               >
                                                                 <RefreshCw className="h-2.5 w-2.5 shrink-0 text-blue-600 dark:text-blue-400" />
                                                                 <span className="truncate">
-                                                                  Mikro-Iteration{' '}
+                                                                  {tr(lang, 'Mikro-Iteration', 'Micro-Iteration')}{' '}
                                                                   {uniqueMicroBoxLabels.join(', ')}
                                                                 </span>
                                                               </button>
@@ -4838,7 +4845,7 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                             {kombiPartners.length > 0 && (
                                                               <div className="flex flex-wrap items-center gap-1">
                                                                 <span className="font-semibold text-teal-800 dark:text-teal-300">
-                                                                  Kombination mit:
+                                                                  {tr(lang, 'Kombination mit:', 'Combined with:')}
                                                                 </span>
                                                                 {kombiPartners.map((partner) => {
                                                                   const pCol = getKombiColor(
@@ -4872,7 +4879,11 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
                                                                         borderColor: pCol.stroke,
                                                                         color: pCol.text,
                                                                       }}
-                                                                      title={`${partner.kombiId}: Partner ${stripRsePrefix(partner.rseId)} (${partner.rseName}) öffnen`}
+                                                                      title={tr(
+                                                                        lang,
+                                                                        `${partner.kombiId}: Partner ${stripRsePrefix(partner.rseId)} (${partner.rseName}) öffnen`,
+                                                                        `${partner.kombiId}: Open partner ${stripRsePrefix(partner.rseId)} (${partner.rseName})`
+                                                                      )}
                                                                       className="inline-flex items-center rounded border px-1 py-[1px] font-mono text-[8.5px] font-extrabold leading-none hover:brightness-95"
                                                                     >
                                                                       {labelMode === 'laufnummer' ? (
@@ -5368,6 +5379,8 @@ export const Swimlane2DGraphView: React.FC<Swimlane2DGraphViewProps> = ({
           incoming={sidebarFocusData.incoming}
           outgoing={sidebarFocusData.outgoing}
           dataset={dataset}
+          detailLevel={detailLevel}
+          focusDetailMode={focusDetailMode}
           colorMode={colorMode}
           labelMode={labelMode}
           lang={lang}

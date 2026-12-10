@@ -16,7 +16,9 @@ import {
   ColorMode,
   ConnectionArrow,
   CustomPalette,
+  DetailLevel,
   DrawerFocusSection,
+  FocusDetailMode,
   LabelDisplayMode,
   MediaAttachment,
   NomenclatureLang,
@@ -71,6 +73,8 @@ interface DirectConnectionsStageProps {
   incoming: FocusConnectionItem[];
   outgoing: FocusConnectionItem[];
   dataset: SgeDataset;
+  detailLevel?: DetailLevel;
+  focusDetailMode?: FocusDetailMode;
   colorMode: ColorMode;
   labelMode: LabelDisplayMode;
   lang: NomenclatureLang;
@@ -113,6 +117,8 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
   incoming,
   outgoing,
   dataset,
+  detailLevel = 3,
+  focusDetailMode = 'fixed',
   colorMode,
   labelMode,
   lang,
@@ -340,7 +346,17 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
   useLayoutEffect(() => {
     const raf = requestAnimationFrame(measureBoxes);
     return () => cancelAnimationFrame(raf);
-  }, [measureBoxes, centerNode, incoming, outgoing, layoutMetrics, colorMode, labelMode]);
+  }, [
+    measureBoxes,
+    centerNode,
+    incoming,
+    outgoing,
+    layoutMetrics,
+    colorMode,
+    labelMode,
+    detailLevel,
+    focusDetailMode,
+  ]);
 
   useEffect(() => {
     const el = canvasRef.current;
@@ -437,6 +453,24 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
     return paths;
   }, [rects, incoming, outgoing, centerNode]);
 
+  // Effective card detail levels based on Einstellungen ("Immer Detail" vs. "Wie Ansicht"):
+  // - 'fixed': main tile always Level 3, connected neighbor tiles always Level 2
+  // - 'adaptive': Level 3 -> (3 / 2), Level 2 -> (2 / 2), Level 1 & Level 0 -> (1 / 1)
+  const centerEffectiveLevel: 1 | 2 | 3 =
+    focusDetailMode === 'fixed'
+      ? 3
+      : detailLevel === 3
+        ? 3
+        : detailLevel === 2
+          ? 2
+          : 1;
+  const neighborEffectiveLevel: 1 | 2 =
+    focusDetailMode === 'fixed'
+      ? 2
+      : detailLevel >= 2
+        ? 2
+        : 1;
+
   const renderTileCard = (
     node: FocusNodeDescriptor,
     focusCardId: string,
@@ -445,6 +479,9 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
   ) => {
     const { rse, event, version, colLabelTop, isFirstCol } = node;
     const isCenter = role === 'center';
+    const cardLevel: 1 | 2 | 3 = isCenter ? centerEffectiveLevel : neighborEffectiveLevel;
+    const isCompactCard = cardLevel === 1;
+    const isDeepDiveCard = cardLevel === 3;
     const cardWidth = isCenter ? layoutMetrics.centerCardW : layoutMetrics.sideCardW;
 
     const allRseEvents = eventsByRseId.get(rse.rseId) ?? [];
@@ -483,7 +520,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
     const compactCardTitle =
       explicitShortTitle ||
       makeCompactHeadline(primaryStep?.title || event?.stateDescription || rse.name, rse.name);
-    const shownHeadline = isCenter ? fullCardTitle : compactCardTitle;
+    const shownHeadline = isDeepDiveCard ? fullCardTitle : compactCardTitle;
     const descText =
       event?.stateDescription && event.stateDescription.trim() !== shownHeadline.trim()
         ? event.stateDescription
@@ -514,7 +551,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                 e.stopPropagation();
                 onSelectArrow(arr.id);
               }}
-              title={arr.rationale || `${st.shortLabel} (${arr.id})`}
+              title={arr.rationale || `${getEdgeShortLabel(arr.category, lang)} (${arr.id})`}
               className={`inline-flex items-center gap-1 rounded border px-1.5 py-[1px] text-[9px] font-semibold transition-opacity hover:opacity-85 ${st.badgeClass}`}
             >
               {role === 'incoming' ? (
@@ -558,7 +595,11 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectNode(node, 'overview')}
-                  title={`${rseTab.totalRse} betroffene Teilsystemelemente – Details öffnen`}
+                  title={tr(
+                    lang,
+                    `${rseTab.totalRse} betroffene Teilsystemelemente – Details öffnen`,
+                    `${rseTab.totalRse} affected subsystem elements – open details`
+                  )}
                   className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-slate-50 px-1.5 py-[2.5px] font-mono text-[8.5px] font-bold leading-none text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <Box className="h-2.5 w-2.5 shrink-0 text-slate-600 dark:text-slate-300" />
@@ -580,7 +621,11 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectNode(node, 'micros')}
-                  title={`${micros.length} Mikro-Iterationen – direkt zu Mikro-Iterationen springen`}
+                  title={tr(
+                    lang,
+                    `${micros.length} Mikro-Iterationen – direkt zu Mikro-Iterationen springen`,
+                    `${micros.length} micro-iterations – jump directly to micro-iterations`
+                  )}
                   className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-blue-300 bg-blue-50 px-1.5 py-[2.5px] font-mono text-[8.5px] font-bold leading-none text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
                 >
                   <RefreshCw className="h-2.5 w-2.5 shrink-0 text-blue-600 dark:text-blue-400" />
@@ -592,7 +637,11 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectNode(node, 'causes')}
-                  title={`${linkedCauses.length} Tests, Ursachen & Befunde – direkt zu Befunden springen`}
+                  title={tr(
+                    lang,
+                    `${linkedCauses.length} Tests, Ursachen & Befunde – direkt zu Befunden springen`,
+                    `${linkedCauses.length} tests, causes & findings – jump directly to findings`
+                  )}
                   className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-slate-300 bg-white px-1.5 py-[2.5px] font-mono text-[8.5px] font-extrabold leading-none text-slate-950 transition-colors hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
                 >
                   <FlaskConical className="h-2.5 w-2.5 shrink-0 text-slate-950 dark:text-slate-100" />
@@ -604,7 +653,11 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectNode(node, 'learnings')}
-                  title={`${linkedLearnings.length} Methodik-Learnings – direkt zu Learnings springen`}
+                  title={tr(
+                    lang,
+                    `${linkedLearnings.length} Methodik-Learnings – direkt zu Learnings springen`,
+                    `${linkedLearnings.length} methodology learnings – jump directly to learnings`
+                  )}
                   className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 border-indigo-300 bg-indigo-50 px-1.5 py-[2.5px] font-mono text-[8.5px] font-bold leading-none text-indigo-800 transition-colors hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200"
                 >
                   <Lightbulb className="h-2.5 w-2.5 shrink-0 text-indigo-600 dark:text-indigo-300" />
@@ -627,7 +680,11 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                         borderColor: kCol.stroke,
                         color: kCol.text,
                       }}
-                      title={`${kId} – direkt zur Bauteil-Integration springen`}
+                      title={tr(
+                        lang,
+                        `${kId} – direkt zur Bauteil-Integration springen`,
+                        `${kId} – jump directly to component integration`
+                      )}
                       className="inline-flex shrink-0 items-center gap-0.5 rounded-t-md border border-b-0 px-1.5 py-[2.5px] font-mono text-[8.5px] font-extrabold leading-none transition-all hover:brightness-95"
                     >
                       <Link2 className="h-2.5 w-2.5 shrink-0" />
@@ -640,7 +697,7 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
           </div>
         )}
 
-        {/* Card Body: Center is ALWAYS Level 3 (Deep Dive expanded); Surrounding cards are ALWAYS Level 2 (Standard) */}
+        {/* Card Body: adapts to cardLevel (1 = Compact, 2 = Standard, 3 = Deep Dive) */}
         <div
           data-focus-card-id={focusCardId}
           data-interactive-node="true"
@@ -666,131 +723,181 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
               : 'hover:shadow-md hover:ring-2 hover:ring-slate-400/70'
           }`}
         >
-          <div className="flex items-start justify-between gap-1">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="inline-flex shrink-0 min-w-[54px] items-center justify-center rounded-br-lg border-b border-r border-slate-300/90 bg-slate-50/90 px-2 py-1 text-[12.5px] font-extrabold leading-none text-slate-900 dark:border-slate-600 dark:bg-slate-800/90 dark:text-white">
-                {renderKennungOrLaufnr()}
-              </span>
-              <span className="truncate py-1 font-sans text-[9.5px] font-medium text-slate-500 dark:text-slate-400">
-                {laneName}
-              </span>
+          {isCompactCard ? (
+            /* LEVEL 1 (COMPACT) CARD LAYOUT: flush left Kennung/Laufnr. mini-tile + compact headline (+ optional photo) */
+            <div className="flex flex-col">
+              <div className="flex items-stretch min-w-0">
+                <div className="flex shrink-0 min-w-[54px] items-center justify-center self-stretch border-r border-slate-300/90 bg-slate-50/90 px-2 py-2 text-[13px] font-extrabold leading-none text-slate-900 dark:border-slate-600 dark:bg-slate-800/90 dark:text-white">
+                  {renderKennungOrLaufnr()}
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col justify-center px-2.5 py-1.5">
+                  <h4 className="line-clamp-2 text-[11.5px] font-bold leading-snug text-slate-900 dark:text-white">
+                    {compactCardTitle}
+                  </h4>
+                  <span className="mt-0.5 truncate font-sans text-[9.5px] font-medium text-slate-500 dark:text-slate-400">
+                    {laneName} · {seqLabel}
+                  </span>
+                </div>
+              </div>
+              {showPhotos && eventPhotos.length > 0 && (
+                <div className="border-t border-slate-200/80 bg-slate-50/80 p-1.5 dark:border-slate-700 dark:bg-slate-800/70">
+                  <img
+                    src={eventPhotos[0].dataUrl}
+                    alt={eventPhotos[0].caption || compactCardTitle}
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.display = 'none';
+                    }}
+                    className="max-h-20 w-full object-contain"
+                  />
+                </div>
+              )}
             </div>
-            <span className="pr-2 pt-1 font-mono text-[9px] font-semibold text-slate-500 shrink-0">
-              {seqLabel}
-            </span>
-          </div>
+          ) : (
+            /* LEVEL 2 (STANDARD) & LEVEL 3 (DEEP DIVE) CARD LAYOUT */
+            <>
+              <div className="flex items-start justify-between gap-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="inline-flex shrink-0 min-w-[54px] items-center justify-center rounded-br-lg border-b border-r border-slate-300/90 bg-slate-50/90 px-2 py-1 text-[12.5px] font-extrabold leading-none text-slate-900 dark:border-slate-600 dark:bg-slate-800/90 dark:text-white">
+                    {renderKennungOrLaufnr()}
+                  </span>
+                  <span className="truncate py-1 font-sans text-[9.5px] font-medium text-slate-500 dark:text-slate-400">
+                    {laneName}
+                  </span>
+                </div>
+                <span className="pr-2 pt-1 font-mono text-[9px] font-semibold text-slate-500 shrink-0">
+                  {seqLabel}
+                </span>
+              </div>
 
-          <div className="mt-1 w-full px-2.5 pb-2">
-            <h4 className="line-clamp-2 text-[11.5px] font-bold leading-snug text-slate-900 dark:text-white">
-              {shownHeadline}
-            </h4>
-            {descText && (
-              <p
-                className={`mt-1 text-[10px] leading-snug text-slate-600 dark:text-slate-300 ${
-                  isCenter ? 'line-clamp-4' : 'line-clamp-2'
-                }`}
-              >
-                {descText}
-              </p>
-            )}
-
-            {/* LEVEL 3 DEEP DIVE DETAILS FOR CLICKED CENTER TILE */}
-            {isCenter && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="mt-2 space-y-1.5 border-t border-dashed border-slate-300/90 pt-1.5 text-[10px] dark:border-slate-700"
-              >
-                {event?.rationale && (
-                  <p className="line-clamp-3 italic text-slate-600 dark:text-slate-300">
-                    <span className="font-semibold not-italic text-slate-700 dark:text-slate-200">
-                      Begründung:{' '}
-                    </span>
-                    {event.rationale}
+              <div className="mt-1 w-full px-2.5 pb-2">
+                <h4 className="line-clamp-2 text-[11.5px] font-bold leading-snug text-slate-900 dark:text-white">
+                  {shownHeadline}
+                </h4>
+                {descText && (
+                  <p
+                    className={`mt-1 text-[10px] leading-snug text-slate-600 dark:text-slate-300 ${
+                      isDeepDiveCard ? 'line-clamp-4' : 'line-clamp-2'
+                    }`}
+                  >
+                    {descText}
                   </p>
                 )}
 
-                {(event?.plannedValue || event?.actualValue) && (
-                  <div className="flex items-center justify-between gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-[9.5px] text-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
-                    <span className="truncate font-sans font-medium text-slate-500">
-                      {event.metricLabel || 'Kennwert'}
-                    </span>
-                    <span className="shrink-0 font-bold">
-                      Soll {event.plannedValue || '—'} → Ist {event.actualValue || '—'}{' '}
-                      {event.metricUnit || ''}
-                    </span>
-                  </div>
-                )}
-
-                {uniqueMicroBoxLabels.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => onSelectNode(node, 'micros')}
-                    className="flex w-full items-center gap-1 text-left font-medium text-blue-800 hover:underline dark:text-blue-300"
-                  >
-                    <RefreshCw className="h-2.5 w-2.5 shrink-0 text-blue-600 dark:text-blue-400" />
-                    <span className="truncate">
-                      Mikro-Iterationen ({micros.length}): {uniqueMicroBoxLabels.join(', ')}
-                    </span>
-                  </button>
-                )}
-
-                {linkedLearnings.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span className="font-semibold text-slate-600 dark:text-slate-300">
-                      Learnings:
-                    </span>
-                    {linkedLearnings.map((l) => (
-                      <button
-                        key={l.id}
-                        type="button"
-                        onClick={() => onSelectNode(node, 'learnings')}
-                        title={`${l.id}: ${l.title}`}
-                        className="rounded bg-indigo-50 px-1 py-[1px] font-mono text-[8.5px] font-bold text-indigo-700 ring-1 ring-indigo-200/80 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:ring-indigo-800"
-                      >
-                        {l.id}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {linkedCauses.length > 0 && (
-                  <div className="space-y-1 pt-0.5">
-                    <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
-                      Ursachen, Tests & Befunde · {linkedCauses.length}
-                    </div>
-                    {linkedCauses.slice(0, 3).map((c, idx) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => onSelectNode(node, 'causes')}
-                        className="flex w-full items-center gap-1.5 rounded-md border border-slate-200/90 bg-slate-50/90 px-1.5 py-1 text-left hover:border-blue-400 hover:bg-blue-50/50 dark:border-slate-700 dark:bg-slate-800/70"
-                      >
-                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white font-mono text-[9px] font-bold text-slate-700 ring-1 ring-slate-300 dark:bg-slate-900 dark:text-slate-200">
-                          {idx + 1}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate font-semibold text-slate-800 dark:text-slate-100">
-                          {c.id}: {c.title}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {showPhotos && eventPhotos.length > 0 && (
-                  <div className="mt-1 flex justify-center rounded border border-slate-200/80 bg-slate-50/80 p-1 dark:border-slate-700 dark:bg-slate-800/70">
+                {/* LEVEL 2 OPTIONAL PHOTO */}
+                {!isDeepDiveCard && showPhotos && eventPhotos.length > 0 && (
+                  <div className="mt-1.5 flex justify-center rounded border border-slate-200/80 bg-slate-50/80 p-1 dark:border-slate-700 dark:bg-slate-800/70">
                     <img
                       src={eventPhotos[0].dataUrl}
                       alt={eventPhotos[0].caption || shownHeadline}
                       onError={(e) => {
                         (e.currentTarget as HTMLImageElement).style.display = 'none';
                       }}
-                      className="max-h-24 w-full object-contain"
+                      className="max-h-20 w-full object-contain"
                     />
                   </div>
                 )}
+
+                {/* LEVEL 3 DEEP DIVE DETAILS */}
+                {isDeepDiveCard && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="mt-2 space-y-1.5 border-t border-dashed border-slate-300/90 pt-1.5 text-[10px] dark:border-slate-700"
+                  >
+                    {event?.rationale && (
+                      <p className="line-clamp-3 italic text-slate-600 dark:text-slate-300">
+                        <span className="font-semibold not-italic text-slate-700 dark:text-slate-200">
+                          {tr(lang, 'Begründung:', 'Rationale:')}{' '}
+                        </span>
+                        {event.rationale}
+                      </p>
+                    )}
+
+                    {(event?.plannedValue || event?.actualValue) && (
+                      <div className="flex items-center justify-between gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 font-mono text-[9.5px] text-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+                        <span className="truncate font-sans font-medium text-slate-500">
+                          {event.metricLabel || tr(lang, 'Kennwert', 'Metric')}
+                        </span>
+                        <span className="shrink-0 font-bold">
+                          {tr(lang, 'Soll', 'Target')} {event.plannedValue || '—'} → {tr(lang, 'Ist', 'Actual')}{' '}
+                          {event.actualValue || '—'} {event.metricUnit || ''}
+                        </span>
+                      </div>
+                    )}
+
+                    {uniqueMicroBoxLabels.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectNode(node, 'micros')}
+                        className="flex w-full items-center gap-1 text-left font-medium text-blue-800 hover:underline dark:text-blue-300"
+                      >
+                        <RefreshCw className="h-2.5 w-2.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                        <span className="truncate">
+                          {tr(lang, 'Mikro-Iterationen', 'Micro-Iterations')} ({micros.length}):{' '}
+                          {uniqueMicroBoxLabels.join(', ')}
+                        </span>
+                      </button>
+                    )}
+
+                    {linkedLearnings.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="font-semibold text-slate-600 dark:text-slate-300">
+                          Learnings:
+                        </span>
+                        {linkedLearnings.map((l) => (
+                          <button
+                            key={l.id}
+                            type="button"
+                            onClick={() => onSelectNode(node, 'learnings')}
+                            title={`${l.id}: ${l.title}`}
+                            className="rounded bg-indigo-50 px-1 py-[1px] font-mono text-[8.5px] font-bold text-indigo-700 ring-1 ring-indigo-200/80 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:ring-indigo-800"
+                          >
+                            {l.id}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {linkedCauses.length > 0 && (
+                      <div className="space-y-1 pt-0.5">
+                        <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
+                          {tr(lang, 'Ursachen, Tests & Befunde', 'Causes, Tests & Findings')} ·{' '}
+                          {linkedCauses.length}
+                        </div>
+                        {linkedCauses.slice(0, 3).map((c, idx) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => onSelectNode(node, 'causes')}
+                            className="flex w-full items-center gap-1.5 rounded-md border border-slate-200/90 bg-slate-50/90 px-1.5 py-1 text-left hover:border-blue-400 hover:bg-blue-50/50 dark:border-slate-700 dark:bg-slate-800/70"
+                          >
+                            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white font-mono text-[9px] font-bold text-slate-700 ring-1 ring-slate-300 dark:bg-slate-900 dark:text-slate-200">
+                              {idx + 1}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate font-semibold text-slate-800 dark:text-slate-100">
+                              {c.id}: {c.title}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {showPhotos && eventPhotos.length > 0 && (
+                      <div className="mt-1 flex justify-center rounded border border-slate-200/80 bg-slate-50/80 p-1 dark:border-slate-700 dark:bg-slate-800/70">
+                        <img
+                          src={eventPhotos[0].dataUrl}
+                          alt={eventPhotos[0].caption || shownHeadline}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).style.display = 'none';
+                          }}
+                          className="max-h-24 w-full object-contain"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </>
+          )}
         </div>
 
         {/* Bottom ISEM / SGE register tags */}
@@ -907,8 +1014,8 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
                 setIsStageFit(false);
                 setStageZoom((z) => Math.max(0.35, Number((z - 0.1).toFixed(2))));
               }}
-              title="Verkleinern (Strg + Mausrad)"
-              aria-label="Fokusansicht verkleinern"
+              title={tr(lang, 'Verkleinern (Strg + Mausrad)', 'Zoom out (Ctrl + wheel)')}
+              aria-label={tr(lang, 'Fokusansicht verkleinern', 'Zoom out focus view')}
               className="rounded p-0.5 text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-700"
             >
               <ZoomOut className="h-3.5 w-3.5" />
@@ -1140,7 +1247,11 @@ export const DirectConnectionsStage: React.FC<DirectConnectionsStageProps> = ({
 
               {!hasIncoming && !hasOutgoing && (
                 <p className="mt-3 max-w-[260px] text-center text-[11px] text-slate-500 dark:text-slate-400">
-                  Keine direkten Entwicklungs- oder Wirkpfeile für diese Kachel vorhanden.
+                  {tr(
+                    lang,
+                    'Keine direkten Entwicklungs- oder Wirkpfeile für diese Kachel vorhanden.',
+                    'No direct development or causal arrows for this tile.'
+                  )}
                 </p>
               )}
             </div>

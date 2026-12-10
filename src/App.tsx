@@ -20,6 +20,7 @@ import {
   DrawerDisplayMode,
   DrawerFocusSection,
   EdgeCategory,
+  FocusDetailMode,
   FontScale,
   LabelDisplayMode,
   MediaAttachment,
@@ -246,6 +247,22 @@ export default function App() {
   const [labelMode, setLabelMode] = useState<LabelDisplayMode>('kennung');
   const [defaultDrawerMode, setDefaultDrawerMode] = useState<DrawerDisplayMode>('sidebar');
   const [drawerDisplayMode, setDrawerDisplayMode] = useState<DrawerDisplayMode>('sidebar');
+  const [focusDetailMode, setFocusDetailMode] = useState<FocusDetailMode>(() => {
+    try {
+      const saved = window.localStorage.getItem('sge_focus_detail_mode_v1');
+      if (saved === 'fixed' || saved === 'adaptive') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'fixed';
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('sge_focus_detail_mode_v1', focusDetailMode);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [focusDetailMode]);
   const [drawerFocusRequest, setDrawerFocusRequest] = useState<DrawerFocusRequest | null>(null);
   const [showPhotos, setShowPhotos] = useState<boolean>(true);
   const [showMinimalColors, setShowMinimalColors] = useState<boolean>(true);
@@ -1066,6 +1083,8 @@ export default function App() {
             setDefaultDrawerMode(m);
             if (selectedRseId || selectedArrowId) setDrawerDisplayMode(m);
           }}
+          focusDetailMode={focusDetailMode}
+          onChangeFocusDetailMode={setFocusDetailMode}
           showPhotos={showPhotos}
           onToggleShowPhotos={() => setShowPhotos((p) => !p)}
           showMinimalColors={showMinimalColors}
@@ -1259,6 +1278,7 @@ export default function App() {
                 initialTopAnchorRseId={sharedTopAnchorRseId}
                 onTopAnchorRseChange={setSharedTopAnchorRseId}
                 drawerDisplayMode={drawerDisplayMode}
+                focusDetailMode={focusDetailMode}
                 selectedVersionKey={selectedVersion.versionKey}
                 onClearSelection={() => {
                   setSelectedRseId(null);

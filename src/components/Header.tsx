@@ -49,6 +49,7 @@ import {
   ColorMode,
   DetailLevel,
   DrawerDisplayMode,
+  FocusDetailMode,
   FontScale,
   LabelDisplayMode,
   NomenclatureLang,
@@ -72,6 +73,8 @@ interface HeaderProps {
   onChangeLabelMode: (mode: LabelDisplayMode) => void;
   defaultDrawerMode: DrawerDisplayMode;
   onChangeDefaultDrawerMode: (mode: DrawerDisplayMode) => void;
+  focusDetailMode: FocusDetailMode;
+  onChangeFocusDetailMode: (mode: FocusDetailMode) => void;
   showPhotos: boolean;
   onToggleShowPhotos: () => void;
   showMinimalColors: boolean;
@@ -138,6 +141,8 @@ export const Header: React.FC<HeaderProps> = ({
   onChangeLabelMode,
   defaultDrawerMode,
   onChangeDefaultDrawerMode,
+  focusDetailMode,
+  onChangeFocusDetailMode,
   showPhotos,
   onToggleShowPhotos,
   showMinimalColors,
@@ -1313,6 +1318,60 @@ export const Header: React.FC<HeaderProps> = ({
                       >
                         <Maximize2 className="h-3 w-3 shrink-0" />
                         <span>{tr(lang, 'Pop-up', 'Pop-up')}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 2b) Fokus-Kacheln bei Klick: Immer Detail (3/2) vs. Ansichtsstufe (0–3) */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="font-medium text-slate-700 dark:text-slate-200"
+                      title={tr(
+                        lang,
+                        'Steuert die Detailtiefe der Kacheln im Fokus-Netzwerk links neben dem Detailfenster',
+                        'Controls tile detail depth in the focus network beside the detail drawer'
+                      )}
+                    >
+                      {tr(lang, 'Fokus-Kacheln', 'Focus Tiles')}
+                    </span>
+                    <div
+                      role="group"
+                      aria-label={tr(lang, 'Detailtiefe der Fokus-Kacheln', 'Focus tile detail behavior')}
+                      className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/80"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onChangeFocusDetailMode('fixed')}
+                        aria-pressed={focusDetailMode === 'fixed'}
+                        title={tr(
+                          lang,
+                          'Immer wie bisher: Hauptkachel Stufe 3, verbundene Kacheln Stufe 2',
+                          'Always detailed: main tile Level 3, connected tiles Level 2'
+                        )}
+                        className={`rounded-md px-2 py-0.5 font-semibold transition-colors ${
+                          focusDetailMode === 'fixed'
+                            ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        {tr(lang, 'Immer Detail', 'Always Detail')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onChangeFocusDetailMode('adaptive')}
+                        aria-pressed={focusDetailMode === 'adaptive'}
+                        title={tr(
+                          lang,
+                          'Passt sich der Ansichtsstufe an (Stufe 0 & 1 → Kompakt, 2 → Standard, 3 → Deep Dive)',
+                          'Adapts to active view level (Level 0 & 1 → Compact, 2 → Standard, 3 → Deep Dive)'
+                        )}
+                        className={`rounded-md px-2 py-0.5 font-semibold transition-colors ${
+                          focusDetailMode === 'adaptive'
+                            ? 'bg-white text-slate-950 shadow-2xs dark:bg-slate-900 dark:text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        {tr(lang, 'Wie Ansicht', 'Match Level')}
                       </button>
                     </div>
                   </div>

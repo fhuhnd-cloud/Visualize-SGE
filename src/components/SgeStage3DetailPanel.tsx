@@ -309,12 +309,12 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
                 {currentCause ? (
                   <>
                     <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                      {currentCause.id} · {currentCause.category || 'Befund / Fehlerbild'}
+                      {currentCause.id} · {currentCause.category || tr(lang, 'Befund / Fehlerbild', 'Finding / Failure Mode')}
                     </span>
                     {currentCause.triggeredStepId && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
                         <ArrowRight className="h-2.5 w-2.5" />
-                        Ausgelöster Schritt: {currentCause.triggeredStepId}
+                        {tr(lang, 'Ausgelöster Schritt:', 'Triggered Step:')} {currentCause.triggeredStepId}
                       </span>
                     )}
                   </>
@@ -341,7 +341,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
                   className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <Edit3 className="h-3 w-3" />
-                  <span>Bearbeiten</span>
+                  <span>{tr(lang, 'Bearbeiten', 'Edit')}</span>
                 </button>
               )}
             </div>
@@ -357,7 +357,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
               <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <span className="inline-flex items-center gap-1.5">
                   <Gauge className="h-3.5 w-3.5 text-blue-600" />
-                  <span>Soll- / Planungsdaten vs. Ist-Messwert</span>
+                  <span>{tr(lang, 'Soll- / Planungsdaten vs. Ist-Messwert', 'Target / Planned vs. Actual Measurement')}</span>
                 </span>
                 {metricLabel && (
                   <span className="rounded bg-white px-2 py-0.5 font-sans text-[10.5px] font-semibold normal-case text-slate-700 shadow-2xs dark:bg-slate-800 dark:text-slate-200">
@@ -368,7 +368,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
               <div className="mt-2 grid grid-cols-2 gap-2.5">
                 <div className="rounded-lg border border-blue-200 bg-white p-2.5 dark:border-blue-900/60 dark:bg-slate-900">
                   <div className="text-[10px] font-bold uppercase tracking-wide text-blue-700 dark:text-blue-400">
-                    Soll (Planungswert)
+                    {tr(lang, 'Soll (Planungswert)', 'Target (Planned)')}
                   </div>
                   <div className="mt-0.5 font-mono text-lg font-bold text-slate-900 dark:text-white">
                     {plannedValue || '—'}{' '}
@@ -385,7 +385,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
                   }`}
                 >
                   <div className="text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                    Ist (Messwert · {focus.event.isPlanned ? 'EC' : 'UD'})
+                    {tr(lang, 'Ist (Messwert', 'Actual (Measured')} · {focus.event.isPlanned ? 'EC' : 'UD'})
                   </div>
                   <div className="mt-0.5 font-mono text-lg font-bold text-slate-900 dark:text-white">
                     {actualValue || '—'}{' '}
@@ -402,7 +402,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
           <section className="rounded-xl border-2 border-emerald-500 bg-emerald-50/45 p-4 dark:border-emerald-600 dark:bg-emerald-950/20">
             <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Dokumentierte Beobachtung (Fakt)</span>
+              <span>{tr(lang, 'Dokumentierte Beobachtung (Fakt)', 'Documented Observation (Fact)')}</span>
             </div>
 
             {factTiles.length > 0 && (
@@ -432,7 +432,7 @@ export const SgeStage3DetailPanel: React.FC<SgeStage3DetailPanelProps> = ({
           <section className="rounded-xl border-2 border-dashed border-amber-500 bg-amber-50/45 p-4 dark:border-amber-500/80 dark:bg-amber-950/20">
             <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
               <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>Hypothese / Grenze der Nachweiskraft</span>
+              <span>{tr(lang, 'Hypothese / Grenze der Nachweiskraft', 'Hypothesis / Limit of Evidence')}</span>
             </div>
 
             {hypothesisTiles.length > 0 && (
